@@ -5,6 +5,8 @@ import com.konfigyr.data.SettableRecord;
 import com.konfigyr.data.converter.EncryptionConverter;
 import com.konfigyr.data.converter.JsonByteArrayConverter;
 import com.konfigyr.data.converter.MessageDigestConverter;
+import com.konfigyr.identity.authentication.AccountIdentity;
+import com.konfigyr.identity.authentication.AccountIdentityUser;
 import com.konfigyr.io.ByteArray;
 import io.micrometer.observation.annotation.Observed;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +20,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.jspecify.annotations.NonNull;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
@@ -37,6 +42,7 @@ import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -62,8 +68,18 @@ class DefaultAuthorizationService implements AuthorizationService {
 	static final OAuth2TokenType AUTHORIZATION_CODE_TOKEN_TYPE = new OAuth2TokenType(OAuth2ParameterNames.CODE);
 	static final OAuth2TokenType OIDC_TOKEN_TYPE = new OAuth2TokenType(OidcParameterNames.ID_TOKEN);
 
+	/**
+	 * The attribute under which the factor authorities of the login are stored, in place of the
+	 * serialized {@link Authentication}.
+	 */
+	static final String AUTHENTICATION_FACTORS_ATTRIBUTE = "konfigyr.authentication-factors";
+
+	private static final String FACTOR_AUTHORITY = "authority";
+	private static final String FACTOR_ISSUED_AT = "issued_at";
+
 	private final DSLContext context;
 	private final ApplicationEventPublisher publisher;
+	private final PrincipalResolver resolver;
 
 	/* jOOQ Converters */
 	private final EncryptionConverter encryptionConverter;
@@ -91,10 +107,11 @@ class DefaultAuthorizationService implements AuthorizationService {
 
 	DefaultAuthorizationService(
 			DSLContext context, ApplicationEventPublisher publisher, ObjectMapper mapper,
-			KeysetOperations operations, RegisteredClientRepository repository
+			KeysetOperations operations, RegisteredClientRepository repository, PrincipalResolver resolver
 	) {
 		this.context = context;
 		this.publisher = publisher;
+		this.resolver = resolver;
 		this.attributeConverter = JsonByteArrayConverter.create(mapper, mapper.constructType(Map.class));
 		this.hashingConverter = MessageDigestConverter.create("BLAKE2s-256", BouncyCastleProvider.PROVIDER_NAME);
 		this.encryptionConverter = EncryptionConverter.create(operations);
@@ -115,8 +132,12 @@ class DefaultAuthorizationService implements AuthorizationService {
 				authorization.getAccessToken() != null
 		);
 
+		final PrincipalReference reference = reference(authorization);
+
 		final SettableRecord record = SettableRecord.of(context, OAUTH_AUTHORIZATIONS)
 				.set(OAUTH_AUTHORIZATIONS.REGISTERED_CLIENT_ID, authorization.getRegisteredClientId())
+				.set(OAUTH_AUTHORIZATIONS.PRINCIPAL_TYPE, reference.type().name())
+				.set(OAUTH_AUTHORIZATIONS.PRINCIPAL_ID, reference.id())
 				.set(OAUTH_AUTHORIZATIONS.PRINCIPAL_NAME, authorization.getPrincipalName())
 				.set(OAUTH_AUTHORIZATIONS.AUTHORIZATION_GRANT_TYPE, authorization.getAuthorizationGrantType(), grantTypeConverter)
 				.set(OAUTH_AUTHORIZATIONS.AUTHORIZED_SCOPES, authorization.getAuthorizedScopes(), scopesConverter)
@@ -347,7 +368,7 @@ class DefaultAuthorizationService implements AuthorizationService {
 	@Transactional(propagation = Propagation.REQUIRES_NEW, label = "authorization-service.authorization-consent-revoked")
 	void onConsentRevoked(AuthorizationConsentEvent.Revoked event) {
 		final OAuth2AuthorizationConsent consent = event.consent();
-		remove(consent.getPrincipalName(), consent.getRegisteredClientId());
+		remove(consent.getRegisteredClientId(), consent.getPrincipalName());
 	}
 
 	void remove(String registeredClientId, String principalName) {
@@ -381,6 +402,8 @@ class DefaultAuthorizationService implements AuthorizationService {
 		return context.select(
 					OAUTH_AUTHORIZATIONS.ID,
 					OAUTH_AUTHORIZATIONS.REGISTERED_CLIENT_ID,
+					OAUTH_AUTHORIZATIONS.PRINCIPAL_TYPE,
+					OAUTH_AUTHORIZATIONS.PRINCIPAL_ID,
 					OAUTH_AUTHORIZATIONS.PRINCIPAL_NAME,
 					OAUTH_AUTHORIZATIONS.AUTHORIZATION_GRANT_TYPE,
 					OAUTH_AUTHORIZATIONS.AUTHORIZED_SCOPES,
@@ -425,10 +448,15 @@ class DefaultAuthorizationService implements AuthorizationService {
 	@NonNull
 	private UnaryOperator<SettableRecord> applyAttributes(@NonNull OAuth2Authorization authorization) {
 		final ByteArray context = ByteArray.fromString(authorization.getId());
+		final Map<String, Object> attributes = new LinkedHashMap<>(authorization.getAttributes());
+
+		// the authentication is never stored, only the factors that the login was authenticated with are kept
+		final Object authentication = attributes.remove(Principal.class.getName());
+		attributes.put(AUTHENTICATION_FACTORS_ATTRIBUTE, writeFactors(authentication));
 
 		return record -> {
 			final Converter<ByteArray, Map> converter = encryptionConverter.with(context).andThen(attributeConverter);
-			return record.set(OAUTH_AUTHORIZATIONS.ATTRIBUTES, authorization.getAttributes(), converter);
+			return record.set(OAUTH_AUTHORIZATIONS.ATTRIBUTES, attributes, converter);
 		};
 	}
 
@@ -500,6 +528,7 @@ class DefaultAuthorizationService implements AuthorizationService {
 	}
 
 	@SuppressWarnings("unchecked")
+	@Nullable
 	private OAuth2Authorization createAuthorization(@NonNull Record record) {
 		final String id = record.get(OAUTH_AUTHORIZATIONS.ID);
 		Assert.hasText(id, "OAuth authorization must have a unique identifier");
@@ -507,12 +536,30 @@ class DefaultAuthorizationService implements AuthorizationService {
 		final RegisteredClient client = record.get(OAUTH_AUTHORIZATIONS.REGISTERED_CLIENT_ID, registeredClientConverter);
 		Assert.notNull(client, () -> "Registered client not found for authorization: " + id);
 
+		final PrincipalReference reference = new PrincipalReference(
+				PrincipalType.from(record.get(OAUTH_AUTHORIZATIONS.PRINCIPAL_TYPE)),
+				record.get(OAUTH_AUTHORIZATIONS.PRINCIPAL_ID)
+		);
+
+		final Object principal = resolver.resolve(reference);
+
+		// an authorization of a principal that is no longer valid can't be used anymore, so it is treated as not found
+		if (principal == null) {
+			log.debug("Ignoring OAuth2 Authorization of a principal that is no longer valid: [id={}, type={}]",
+					id, reference.type());
+			return null;
+		}
+
+		final Map<String, Object> attributes = readAttributes(record);
+		final List<FactorGrantedAuthority> factors = readFactors(attributes.remove(AUTHENTICATION_FACTORS_ATTRIBUTE));
+		attributes.put(Principal.class.getName(), new ResolvedPrincipalAuthentication(principal, factors));
+
 		final OAuth2Authorization.Builder builder = OAuth2Authorization.withRegisteredClient(client)
 				.id(id)
 				.principalName(record.get(OAUTH_AUTHORIZATIONS.PRINCIPAL_NAME))
 				.authorizationGrantType(record.get(OAUTH_AUTHORIZATIONS.AUTHORIZATION_GRANT_TYPE, grantTypeConverter))
 				.authorizedScopes(record.get(OAUTH_AUTHORIZATIONS.AUTHORIZED_SCOPES, scopesConverter))
-				.attributes(consumeAttributes(record, OAUTH_AUTHORIZATIONS.ATTRIBUTES));
+				.attributes(values -> values.putAll(attributes));
 
 		if (record.get(OAUTH_AUTHORIZATIONS.AUTHORIZATION_CODE_VALUE) != null) {
 			builder.token(
@@ -585,20 +632,18 @@ class DefaultAuthorizationService implements AuthorizationService {
 	}
 
 	private Consumer<Map<String, Object>> consumeAttributes(@NonNull Record record, @NonNull Field<ByteArray> field) {
-		Converter<ByteArray, Map> converter;
+		return attributes -> attributes.putAll(createAttributes(record, field, attributeConverter));
+	}
+
+	private Map<String, Object> readAttributes(@NonNull Record record) {
+		final String id = record.get(OAUTH_AUTHORIZATIONS.ID);
+		Assert.hasText(id, "OAuth authorization must have a unique identifier");
 
 		// the OAuth authorization attributes are encrypted; therefore, we need to decrypt them
-		// first before we can use the JSON attributes converter and consume them
-		if (OAUTH_AUTHORIZATIONS.ATTRIBUTES.equals(field)) {
-			final String id = record.get(OAUTH_AUTHORIZATIONS.ID);
-			Assert.hasText(id, "OAuth authorization must have a unique identifier");
+		// first before we can use the JSON attributes converter
+		final Converter<ByteArray, Map> converter = encryptionConverter.with(id).andThen(attributeConverter);
 
-			converter = encryptionConverter.with(id).andThen(attributeConverter);
-		} else {
-			converter = attributeConverter;
-		}
-
-		return attributes -> attributes.putAll(createAttributes(record, field, converter));
+		return new LinkedHashMap<>(createAttributes(record, OAUTH_AUTHORIZATIONS.ATTRIBUTES, converter));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -617,6 +662,80 @@ class DefaultAuthorizationService implements AuthorizationService {
 
 		final ByteArray value = record.get(field, encryptionConverter.with(id));
 		return value == null ? null : new String(value.array(), StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * Resolves the {@link PrincipalReference} of the principal that the authorization is granted for.
+	 * <p>
+	 * The {@code client_credentials} and the token exchange grants are granted for the registered client
+	 * itself. Every other grant is granted for the user account of the stored authentication.
+	 *
+	 * @param authorization the authorization to be stored, can't be {@literal null}
+	 * @return the principal reference, never {@literal null}
+	 * @throws IllegalStateException when the authorization is not granted for an account or a client
+	 */
+	@NonNull
+	private static PrincipalReference reference(@NonNull OAuth2Authorization authorization) {
+		final AuthorizationGrantType grantType = authorization.getAuthorizationGrantType();
+
+		if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(grantType)
+				|| AuthorizationGrantType.TOKEN_EXCHANGE.equals(grantType)) {
+			return PrincipalReference.client(authorization.getRegisteredClientId());
+		}
+
+		if (authorization.getAttribute(Principal.class.getName()) instanceof Authentication authentication) {
+			if (authentication.getPrincipal() instanceof AccountIdentityUser user) {
+				return PrincipalReference.account(user.getId());
+			}
+
+			if (authentication.getPrincipal() instanceof AccountIdentity identity) {
+				return PrincipalReference.account(identity.getId());
+			}
+		}
+
+		throw new IllegalStateException("OAuth2 Authorization can only be stored for an account or a client principal");
+	}
+
+	/**
+	 * Keeps the {@link FactorGrantedAuthority factors} of the authentication as plain values, so that nothing
+	 * else of the authentication is stored and no class needs to be deserialized when reading them back.
+	 *
+	 * @param authentication the authentication of the login, can be {@literal null}
+	 * @return the factors of the authentication, never {@literal null}
+	 */
+	@NonNull
+	private static List<Map<String, String>> writeFactors(@Nullable Object authentication) {
+		final List<Map<String, String>> factors = new ArrayList<>();
+
+		if (authentication instanceof Authentication value) {
+			for (GrantedAuthority authority : value.getAuthorities()) {
+				if (authority instanceof FactorGrantedAuthority factor) {
+					final Map<String, String> entry = new LinkedHashMap<>();
+					entry.put(FACTOR_AUTHORITY, factor.getAuthority());
+					entry.put(FACTOR_ISSUED_AT, factor.getIssuedAt().toString());
+					factors.add(entry);
+				}
+			}
+		}
+
+		return factors;
+	}
+
+	@NonNull
+	private static List<FactorGrantedAuthority> readFactors(@Nullable Object stored) {
+		final List<FactorGrantedAuthority> factors = new ArrayList<>();
+
+		if (stored instanceof Collection<?> entries) {
+			for (Object entry : entries) {
+				if (entry instanceof Map<?, ?> factor) {
+					factors.add(FactorGrantedAuthority.withAuthority((String) factor.get(FACTOR_AUTHORITY))
+							.issuedAt(Instant.parse((String) factor.get(FACTOR_ISSUED_AT)))
+							.build());
+				}
+			}
+		}
+
+		return factors;
 	}
 
 	@NonNull

@@ -42,6 +42,33 @@ There are two distinct token personas. Code that reads JWT claims must account f
 >
 > The claim is added whenever the *registered client's* `ClientSettings` carries a `NamespaceClientSettingNames.NAMESPACE` setting (`TokenCustomizer.customize(...)`, `konfigyr-identity`) — independent of grant or authentication type, and independent of `NamespaceClientType`. It's still absent from every user token issued today only because no currently provisioned registered client that can authorize a Konfigyr account is namespace-owned: the frontend's own client isn't one, and none of `SERVICE_ACCOUNT`, `AGENT`, or `WORKLOAD` currently has a client provisioned that authenticates a real member. If that ever changes for any of these types, the resulting token would carry the `namespace` claim despite being a user token by grant shape.
 
+### Stored authorizations: principal references
+
+`konfigyr-identity` never persists a serialized `Authentication`. An `oauth_authorizations` row keeps a reference to
+the principal it was granted for, and the principal is resolved again every time the authorization is read.
+
+| Column | Value |
+|--------|-------|
+| `principal_type` | `ACCOUNT` or `CLIENT` (`PrincipalType`) |
+| `principal_id` | The serialized account `EntityId` for `ACCOUNT`, the registered client id for `CLIENT` |
+| `principal_name` | The Authorization Server principal name: the account id, or the subject token's `sub` for token exchange |
+
+The type follows the grant: `client_credentials` and token exchange are granted for the client itself (`CLIENT`),
+every other grant is granted for the account of the stored authentication (`ACCOUNT`). Any other principal is
+rejected when the authorization is saved.
+
+On read, `PrincipalResolver` resolves the reference to an `AccountIdentity` (through `AccountIdentityService`) or
+to a `RegisteredClient`. A missing client, or an account that does not exist or is not enabled, makes the
+authorization read as not found, so nothing is issued from it. Account lookups are cached by the
+`AccountIdentityService`, so a suspended account stops resolving once its cache entry expires.
+
+The authentication handed to Spring Authorization Server is a `ResolvedPrincipalAuthentication`: the resolved
+principal and the `FactorGrantedAuthority` factors of the login, nothing else. The factors are the only part of
+the login that is stored, as plain maps under the `konfigyr.authentication-factors` attribute. Because the
+reloaded authentication is not the original token type, code that customizes tokens must not branch on the
+`Authentication` class. `TokenCustomizer` adds the client `name` claim for the `client_credentials` and token
+exchange grants, and reads account claims from an `AccountIdentity` principal.
+
 ### Workload token exchange: subject token validation
 
 For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `subject_token` through the
