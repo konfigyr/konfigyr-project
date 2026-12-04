@@ -98,7 +98,13 @@ import java.util.stream.Collectors;
 @NullMarked
 final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterBinder {
 
-	private static final String ERROR_URI = "https://datatracker.ietf.org/doc/html/rfc6749#section-5.2";
+	/**
+	 * Error URI that points to the OAuth 2.0 error response specification (RFC 6749, section 5.2).
+	 * <p>
+	 * It is attached to the {@link OAuth2Error errors} raised when a trusted issuer can't be resolved.
+	 */
+	static final String OAUTH2_ERROR_URI = "https://datatracker.ietf.org/doc/html/rfc6749#section-5.2";
+
 	private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
 			new ParameterizedTypeReference<>() { /* noop */ };
 
@@ -146,7 +152,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"Can't find any trusted issuer for this OAuth2 Client that matches this issuer URI: %s".formatted(issuerUri),
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			));
 		}
 
@@ -181,7 +187,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"Failed to parse JWKS URI of '%s' for Issuer: %s".formatted(keysetUri, issuer.issuerUri()),
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			), ex);
 		}
 
@@ -208,7 +214,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		throw new OAuth2AuthenticationException(new OAuth2Error(
 				OAuth2ErrorCodes.INVALID_CLIENT,
 				"No JWKS URI or issuer URI found",
-				ERROR_URI
+				OAUTH2_ERROR_URI
 		));
 	}
 
@@ -229,7 +235,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"Failed to fetch OIDC discovery document from: " + endpoint,
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			), ex);
 		}
 
@@ -237,7 +243,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"No OIDC discovery document found at: " + endpoint,
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			));
 		}
 
@@ -254,7 +260,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		throw new OAuth2AuthenticationException(new OAuth2Error(
 				OAuth2ErrorCodes.INVALID_CLIENT,
 				"No 'jwks_uri' claim found in OIDC discovery document at: " + endpoint,
-				ERROR_URI
+				OAUTH2_ERROR_URI
 		));
 	}
 

@@ -28,7 +28,8 @@ import java.util.Set;
  * @param jwksUri explicit JWKS endpoint URI; when {@code null} the authorization server
  *                resolves the endpoint via OIDC discovery ({@code /.well-known/openid-configuration})
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty set
- *                          disables audience validation for this issuer
+ *                          disables audience validation for this issuer, which is only
+ *                          allowed for the built-in issuers
  * @param customClaims claim assertions that subject tokens must satisfy; empty claims disable
  *                     the custom claim validation for this issuer
  * @author Vladimir Spasic
