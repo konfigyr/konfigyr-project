@@ -34,6 +34,7 @@ import java.util.Map;
  * The token type is bound to {@link ClaimAccessor} and {@link OAuth2Token} so that it can validate
  * a decoded JWT without this module depending on the JOSE support.
  *
+ * @param <T> the type of the validated token
  * @author Vladimir Spasic
  * @since 1.0.0
  */

@@ -90,6 +90,9 @@ public sealed interface NamespaceApplicationSettings
 		/**
 		 * Creates workload settings.
 		 *
+		 * @param issuerUri      the OIDC issuer URI of the external identity provider
+		 * @param subjectPattern the optional regular expression for the {@code sub} claim
+		 * @param conditions     the claim conditions of the subject token, {@literal null} is treated as none
 		 * @throws IllegalArgumentException when the issuer URI is blank or when the subject pattern
 		 * is not a valid regular expression
 		 */
