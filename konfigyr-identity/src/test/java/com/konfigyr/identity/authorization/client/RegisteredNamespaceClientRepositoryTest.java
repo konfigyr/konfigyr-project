@@ -5,6 +5,7 @@ import com.konfigyr.identity.AbstractIntegrationTest;
 import com.konfigyr.identity.authorization.AuthorizationProperties;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.NamespaceClientType;
+import com.konfigyr.security.PatternClaimCondition;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +19,7 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,8 +153,8 @@ class RegisteredNamespaceClientRepositoryTest extends AbstractIntegrationTest im
 				.satisfies(it -> assertThat(it.getClientSettings())
 						.returns("https://token.actions.githubusercontent.com",
 								settings -> settings.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI))
-						.returns("repo:konfigyr/*:ref:refs/heads/main",
-								settings -> settings.getSetting(NamespaceClientSettingNames.WORKLOAD_SUBJECT_PATTERN))
+						.returns(List.of(new PatternClaimCondition("sub", "repo:konfigyr/*:ref:refs/heads/main")),
+								settings -> settings.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS))
 				)
 				.satisfies(assertRedirectUris())
 				.satisfies(assertLogoutRedirectUris());

@@ -5,6 +5,10 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.WorkloadIdentityStubs;
+import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.PatternClaimCondition;
+import com.konfigyr.security.ValueClaimCondition;
 import com.nimbusds.jwt.JWTClaimsSet;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -20,6 +24,10 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.Closeable;
@@ -33,6 +41,7 @@ import java.util.Map;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class NimbusTrustedIssuerRegistryTest {
@@ -66,7 +75,7 @@ class NimbusTrustedIssuerRegistryTest {
 		final var registration = registration(stubs.keysetUri());
 		doReturn(registration).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		final var issuer = registry.get(NAMESPACE, stubs.issuerUri());
+		final var issuer = registry.get(client());
 
 		assertThat(issuer)
 				.isNotNull()
@@ -78,7 +87,7 @@ class NimbusTrustedIssuerRegistryTest {
 	void verifiesValidTokenWithExplicitJwksUri() {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		final var claims = registry.get(NAMESPACE, stubs.issuerUri())
+		final var claims = registry.get(client())
 				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300)));
 
 		assertThat(claims.getSubject()).isEqualTo("repo:acme/api:ref:refs/heads/main");
@@ -89,7 +98,7 @@ class NimbusTrustedIssuerRegistryTest {
 	void resolvesJwksUriViaOidcDiscovery() {
 		doReturn(registration(null)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		final var claims = registry.get(NAMESPACE, stubs.issuerUri())
+		final var claims = registry.get(client())
 				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300)));
 
 		assertThat(claims.getSubject()).isEqualTo("repo:acme/api:ref:refs/heads/main");
@@ -100,8 +109,8 @@ class NimbusTrustedIssuerRegistryTest {
 	void cachesJwkSourceAcrossCalls() {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		assertThatNoException().isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()));
-		assertThatNoException().isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()));
+		assertThatNoException().isThrownBy(() -> registry.get(client()));
+		assertThatNoException().isThrownBy(() -> registry.get(client()));
 
 		assertThat(registry.sourceCache().stats())
 				.returns(1L, CacheStats::loadCount)
@@ -114,13 +123,121 @@ class NimbusTrustedIssuerRegistryTest {
 		doReturn(null).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatExceptionOfType(OAuth2AuthenticationException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()))
+				.isThrownBy(() -> registry.get(client()))
 				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
 				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
 				.returns(
 						"Can't find any trusted issuer for this OAuth2 Client that matches this issuer URI: %s".formatted(stubs.issuerUri()),
 						OAuth2Error::getDescription
 				);
+	}
+
+	@Test
+	@DisplayName("should throw invalid_client when the client does not specify its namespace")
+	void throwsWhenNamespaceMissing() {
+		final var client = createClient(ClientSettings.builder()
+				.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, stubs.issuerUri())
+				.build());
+
+		assertThatExceptionOfType(OAuth2AuthenticationException.class)
+				.isThrownBy(() -> registry.get(client))
+				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
+				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
+				.returns(null, OAuth2Error::getDescription);
+
+		verifyNoInteractions(repository);
+	}
+
+	@Test
+	@DisplayName("should throw invalid_client when the client does not specify its trusted issuer")
+	void throwsWhenIssuerUriMissing() {
+		final var client = createClient(ClientSettings.builder()
+				.setting(NamespaceClientSettingNames.NAMESPACE, NAMESPACE)
+				.build());
+
+		assertThatExceptionOfType(OAuth2AuthenticationException.class)
+				.isThrownBy(() -> registry.get(client))
+				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
+				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
+				.returns("Trusted issuer is not specified for this OAuth2 Client", OAuth2Error::getDescription);
+
+		verifyNoInteractions(repository);
+	}
+
+	@Test
+	@DisplayName("should throw invalid_client when neither the registration nor the client has a condition")
+	void throwsWhenThereAreNoConditions() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatExceptionOfType(OAuth2AuthenticationException.class)
+				.isThrownBy(() -> registry.get(clientWithConditions()))
+				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
+				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
+				.satisfies(error -> assertThat(error.getDescription())
+						.contains("at least one claim condition", stubs.issuerUri()));
+	}
+
+	@Test
+	@DisplayName("should not require client conditions when the registration has a condition")
+	void acceptsRegistrationConditionsWithoutClientConditions() {
+		final var registration = TrustedIssuerRegistration.from(registration(stubs.keysetUri()))
+				.condition(WellKnownTrustedIssuers.AnySubjectClaimCondition.INSTANCE)
+				.build();
+
+		doReturn(registration).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var claims = registry.get(clientWithConditions())
+				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300)));
+
+		assertThat(claims.getSubject()).isEqualTo("repo:acme/api:ref:refs/heads/main");
+	}
+
+	@Test
+	@DisplayName("should verify a token that satisfies all the conditions of the client")
+	void verifiesTokenThatSatisfiesClientConditions() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var claims = registry.get(clientWithConditions(
+				new ValueClaimCondition("tid", "72f988bf"),
+				new PatternClaimCondition("sub", "repo:acme/.*")
+		)).verify(signToken(Map.of("tid", "72f988bf")));
+
+		assertThat(claims.getClaimAsString("tid")).isEqualTo("72f988bf");
+	}
+
+	@Test
+	@DisplayName("should reject a token that fails a condition of the client with invalid_request")
+	void rejectsTokenThatFailsClientCondition() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var issuer = registry.get(clientWithConditions(
+				new ValueClaimCondition("tid", "72f988bf"),
+				new ValueClaimCondition("oid", "a1b2")
+		));
+		final var token = signToken(Map.of("tid", "72f988bf", "oid", "other"));
+
+		assertThatExceptionOfType(JwtValidationException.class)
+				.isThrownBy(() -> issuer.verify(token))
+				.satisfies(ex -> assertThat(ex.getErrors()).singleElement().satisfies(error -> {
+					assertThat(error.getErrorCode()).isEqualTo(OAuth2ErrorCodes.INVALID_REQUEST);
+					assertThat(error.getDescription()).contains("'oid'").doesNotContain("a1b2");
+				}));
+	}
+
+	@Test
+	@DisplayName("should reject a token that does not carry the claim of a condition of the client")
+	void rejectsTokenWithoutConditionClaim() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var issuer = registry.get(clientWithConditions(new ValueClaimCondition("tid", "72f988bf")));
+		final var token = signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300));
+
+		assertThatExceptionOfType(JwtValidationException.class)
+				.isThrownBy(() -> issuer.verify(token))
+				.satisfies(ex -> assertThat(ex.getErrors())
+						.extracting(OAuth2Error::getDescription)
+						.singleElement(InstanceOfAssertFactories.STRING)
+						.contains("'tid'"));
 	}
 
 	@Test
@@ -132,7 +249,7 @@ class NimbusTrustedIssuerRegistryTest {
 		doReturn(registration(null)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatExceptionOfType(OAuth2AuthenticationException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()))
+				.isThrownBy(() -> registry.get(client()))
 				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
 				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode);
 	}
@@ -146,7 +263,7 @@ class NimbusTrustedIssuerRegistryTest {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatExceptionOfType(JwtException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
 	}
 
@@ -156,7 +273,7 @@ class NimbusTrustedIssuerRegistryTest {
 		doReturn(registration(stubs.keysetUri(), "konfigyr-api")).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatExceptionOfType(JwtException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300), "wrong-audience")));
 	}
 
@@ -167,7 +284,7 @@ class NimbusTrustedIssuerRegistryTest {
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300), "konfigyr-api")));
 	}
 
@@ -182,7 +299,7 @@ class NimbusTrustedIssuerRegistryTest {
 						.expirationTime(Date.from(Instant.now().plusSeconds(300))));
 
 		assertThatExceptionOfType(JwtException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()).verify(tokenFromOtherIssuer));
+				.isThrownBy(() -> registry.get(client()).verify(tokenFromOtherIssuer));
 	}
 
 	@Test
@@ -192,7 +309,7 @@ class NimbusTrustedIssuerRegistryTest {
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken(Map.of("environment", "production", "org", "konfigyr"))));
 	}
 
@@ -203,7 +320,7 @@ class NimbusTrustedIssuerRegistryTest {
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken(Map.of("groups", List.of("platform", "ops", "backend")))));
 	}
 
@@ -213,7 +330,7 @@ class NimbusTrustedIssuerRegistryTest {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken(Map.of("environment", "anything"))));
 	}
 
@@ -284,7 +401,7 @@ class NimbusTrustedIssuerRegistryTest {
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken(Map.of("level", 1, "verified", true))));
 	}
 
@@ -295,7 +412,7 @@ class NimbusTrustedIssuerRegistryTest {
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken(Map.of("levels", List.of(1, true, "admin", Map.of("a", "b"))))));
 	}
 
@@ -326,7 +443,7 @@ class NimbusTrustedIssuerRegistryTest {
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatExceptionOfType(JwtValidationException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+				.isThrownBy(() -> registry.get(client())
 						.verify(signToken(Map.of("environment", "other-value"))))
 				.satisfies(ex -> assertThat(ex.getErrors())
 						.extracting(OAuth2Error::getDescription)
@@ -341,7 +458,7 @@ class NimbusTrustedIssuerRegistryTest {
 		final var registration = registration(stubs.keysetUri());
 		doReturn(registration).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		assertThatNoException().isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()));
+		assertThatNoException().isThrownBy(() -> registry.get(client()));
 
 		final var source = registry.sourceCache().getIfPresent(registration.id());
 		assertThat(source).isNotNull().isInstanceOf(Closeable.class);
@@ -352,7 +469,7 @@ class NimbusTrustedIssuerRegistryTest {
 
 		assertThat(registry.sourceCache().getIfPresent(registration.id())).isNull();
 
-		registry.get(NAMESPACE, stubs.issuerUri());
+		registry.get(client());
 		assertThat(registry.sourceCache().stats())
 				.returns(2L, CacheStats::loadCount);
 	}
@@ -365,6 +482,31 @@ class NimbusTrustedIssuerRegistryTest {
 		registry.bindTo(meterRegistry);
 
 		assertThat(meterRegistry.find("cache.gets").meters()).isNotEmpty();
+	}
+
+	private RegisteredClient client() {
+		return clientWithConditions(new PatternClaimCondition("sub", ".*"));
+	}
+
+	private RegisteredClient clientWithConditions(ClaimCondition... conditions) {
+		final var settings = ClientSettings.builder()
+				.setting(NamespaceClientSettingNames.NAMESPACE, NAMESPACE)
+				.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, stubs.issuerUri());
+
+		if (conditions.length > 0) {
+			settings.setting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS, List.of(conditions));
+		}
+
+		return createClient(settings.build());
+	}
+
+	private static RegisteredClient createClient(ClientSettings settings) {
+		return RegisteredClient.withId("test-workload-client")
+				.clientId("kfg-test-workload-client")
+				.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+				.authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
+				.clientSettings(settings)
+				.build();
 	}
 
 	private TrustedIssuerRegistration registration(String jwksUri, String... audiences) {
@@ -387,7 +529,7 @@ class NimbusTrustedIssuerRegistryTest {
 
 	private void assertClaimRejected(String token, String claim) {
 		assertThatExceptionOfType(JwtValidationException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()).verify(token))
+				.isThrownBy(() -> registry.get(client()).verify(token))
 				.satisfies(ex -> assertThat(ex.getErrors())
 						.extracting(OAuth2Error::getDescription)
 						.singleElement(InstanceOfAssertFactories.STRING)

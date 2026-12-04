@@ -1,7 +1,5 @@
 package com.konfigyr.identity.authorization.workload;
 
-import com.konfigyr.entity.EntityId;
-import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.identity.authorization.issuer.TrustedIssuer;
 import com.konfigyr.identity.authorization.issuer.TrustedIssuerRegistry;
 import com.konfigyr.identity.authorization.issuer.TrustedIssuerRepository;
@@ -26,7 +24,6 @@ import org.springframework.security.oauth2.server.authorization.settings.OAuth2T
 import org.springframework.security.oauth2.server.authorization.token.DefaultOAuth2TokenContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.StringUtils;
 
 import java.security.Principal;
 import java.util.*;
@@ -88,7 +85,7 @@ class WorkloadTokenExchangeAuthenticationProvider implements AuthenticationProvi
 
 		validateSubjectTokenType(tokenExchange);
 
-		final TrustedIssuer trustedIssuer = lookupTrustedIssuer(registeredClient);
+		final TrustedIssuer trustedIssuer = trustedIssuerRegistry.get(registeredClient);
 
 		if (log.isDebugEnabled()) {
 			log.debug("Found a matching trusted issuer for the OAuth2 client: [client_id={}, issuer={}]",
@@ -96,14 +93,6 @@ class WorkloadTokenExchangeAuthenticationProvider implements AuthenticationProvi
 		}
 
 		final JwtClaimAccessor subjectJwt = decodeSubjectToken(trustedIssuer, tokenExchange);
-
-		if (!hasMatchingSubject(registeredClient, subjectJwt)) {
-			throw new OAuth2AuthenticationException(new OAuth2Error(
-					OAuth2ErrorCodes.INVALID_REQUEST,
-					"Subject token sub claim does not match the required pattern",
-					ERROR_URI
-			));
-		}
 
 		final DefaultOAuth2TokenContext tokenContext = DefaultOAuth2TokenContext.builder()
 				.registeredClient(registeredClient)
@@ -167,30 +156,6 @@ class WorkloadTokenExchangeAuthenticationProvider implements AuthenticationProvi
 		return OAuth2TokenExchangeAuthenticationToken.class.isAssignableFrom(authentication);
 	}
 
-	private TrustedIssuer lookupTrustedIssuer(RegisteredClient registeredClient) {
-		final EntityId namespace = registeredClient.getClientSettings().getSetting(
-				NamespaceClientSettingNames.NAMESPACE
-		);
-
-		if (namespace == null) {
-			throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
-		}
-
-		final String issuerUri = registeredClient.getClientSettings().getSetting(
-				NamespaceClientSettingNames.WORKLOAD_ISSUER_URI
-		);
-
-		if (!StringUtils.hasText(issuerUri)) {
-			throw new OAuth2AuthenticationException(new OAuth2Error(
-					OAuth2ErrorCodes.INVALID_CLIENT,
-					"Trusted issuer is not specified for this OAuth2 Client",
-					ERROR_URI
-			));
-		}
-
-		return trustedIssuerRegistry.get(namespace, issuerUri);
-	}
-
 	private static JwtClaimAccessor decodeSubjectToken(TrustedIssuer issuer, OAuth2TokenExchangeAuthenticationToken exchange) {
 		try {
 			return issuer.verify(exchange.getSubjectToken());
@@ -208,19 +173,6 @@ class WorkloadTokenExchangeAuthenticationProvider implements AuthenticationProvi
 					ERROR_URI
 			), ex);
 		}
-	}
-
-	private static boolean hasMatchingSubject(RegisteredClient registeredClient, JwtClaimAccessor jwt) {
-		final String subjectPattern = registeredClient.getClientSettings().getSetting(
-				NamespaceClientSettingNames.WORKLOAD_SUBJECT_PATTERN
-		);
-
-		if (!StringUtils.hasText(subjectPattern)) {
-			return true;
-		}
-
-		final String subject = jwt.getSubject();
-		return StringUtils.hasText(subject) && subject.matches(subjectPattern);
 	}
 
 	private static void validateSubjectTokenType(OAuth2TokenExchangeAuthenticationToken exchange) {

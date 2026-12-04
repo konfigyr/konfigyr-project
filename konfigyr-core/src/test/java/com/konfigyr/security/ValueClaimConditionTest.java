@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +47,16 @@ class ValueClaimConditionTest {
 	void shouldMatchScalarValuesByText() {
 		assertThat(new ValueClaimCondition("count", "5").matches(5)).isTrue();
 		assertThat(new ValueClaimCondition("verified", "true").matches(true)).isTrue();
+	}
+
+	@Test
+	@DisplayName("should match URIs and URLs by their text")
+	void shouldMatchUriValuesByText() throws Exception {
+		final var condition = new ValueClaimCondition("issuer_url", "https://issuer.example.com/");
+
+		assertThat(condition.matches(URI.create("https://issuer.example.com/"))).isTrue();
+		assertThat(condition.matches(URI.create("https://issuer.example.com/").toURL())).isTrue();
+		assertThat(condition.matches(URI.create("https://other.example.com/"))).isFalse();
 	}
 
 	@Test

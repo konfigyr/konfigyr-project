@@ -7,6 +7,10 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
 
+import java.io.Serializable;
+import java.net.URI;
+import java.net.URL;
+
 /**
  * A condition that a claim of a subject token must satisfy.
  * <p>
@@ -30,7 +34,7 @@ import org.springframework.util.Assert;
 		@JsonSubTypes.Type(value = ValueClaimCondition.class, name = "value"),
 		@JsonSubTypes.Type(value = PatternClaimCondition.class, name = "pattern")
 })
-public interface ClaimCondition {
+public interface ClaimCondition extends Serializable {
 
 	/**
 	 * Returns the path of the claim that this condition applies to.
@@ -45,7 +49,7 @@ public interface ClaimCondition {
 	/**
 	 * Tests the resolved value of the claim.
 	 * <p>
-	 * Values that are not text, numbers or booleans never match.
+	 * Values that are not text, numbers, booleans or URIs never match.
 	 *
 	 * @param value the resolved claim value, can't be {@literal null}
 	 * @return {@literal true} when the value satisfies this condition
@@ -71,10 +75,12 @@ public interface ClaimCondition {
 	 * Converts a scalar claim value to text.
 	 *
 	 * @param value the resolved claim value
-	 * @return the text of a string, number or boolean value, or {@literal null} for any other value
+	 * @return the text of a string, number, boolean, {@link URI} or {@link URL} value, or {@literal null}
+	 * for any other value
 	 */
 	static @Nullable String scalarToText(Object value) {
-		if (value instanceof CharSequence || value instanceof Number || value instanceof Boolean) {
+		if (value instanceof CharSequence || value instanceof Number || value instanceof Boolean
+				|| value instanceof URI || value instanceof URL) {
 			return value.toString();
 		}
 		return null;

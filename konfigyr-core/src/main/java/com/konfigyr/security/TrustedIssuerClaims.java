@@ -6,17 +6,22 @@ import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.core.ClaimAccessor;
+import org.springframework.security.oauth2.core.OAuth2Token;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 
 /**
@@ -108,6 +113,26 @@ public final class TrustedIssuerClaims implements ClaimAccessor, Serializable {
 	@Override
 	public Map<String, Object> getClaims() {
 		return Collections.unmodifiableMap(claims);
+	}
+
+	/**
+	 * Creates the {@link OAuth2TokenValidator} that asserts these claims on a token.
+	 * <p>
+	 * The token must carry every expected value of each claim: an array claim must contain all of
+	 * them and a scalar claim must be equal to the only expected value. A token that doesn't carry
+	 * the claim fails the validation. Without any claim assertion the validator always succeeds.
+	 *
+	 * @param <T> the type of the validated token
+	 * @return the claim validator, never {@literal null}
+	 * @see ClaimConditionValidator
+	 */
+	public <T extends ClaimAccessor & OAuth2Token> OAuth2TokenValidator<T> toValidator() {
+		final List<ClaimCondition> conditions = new ArrayList<>();
+
+		new TreeMap<>(claims).forEach((claim, values) ->
+				values.forEach(value -> conditions.add(new ValueClaimCondition(claim, value))));
+
+		return new ClaimConditionValidator<>(conditions);
 	}
 
 	/**

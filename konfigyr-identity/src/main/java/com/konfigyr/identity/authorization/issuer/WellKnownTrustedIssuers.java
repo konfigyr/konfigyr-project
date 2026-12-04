@@ -1,8 +1,10 @@
 package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.security.ClaimCondition;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.util.function.SingletonSupplier;
 
 import java.util.Map;
@@ -24,6 +26,9 @@ import java.util.stream.Stream;
  * Self-hosted or per-tenant issuers (Jenkins, HashiCorp Vault, Spacelift, GitLab
  * self-managed, etc.) have instance-specific URIs and must be registered through a
  * namespace-scoped repository instead.
+ * <p>
+ * These issuers are shared by all namespaces, so they carry a {@link AnySubjectClaimCondition}
+ * that is always satisfied. It lets clients of these issuers exist without conditions of their own.
  * <p>
  * The single instance is obtained via {@link #getInstance()} and is thread-safe. No audience
  * validation is applied by default; audience constraints can be added at the namespace level
@@ -53,10 +58,12 @@ final class WellKnownTrustedIssuers implements TrustedIssuerRepository {
 				TrustedIssuerRegistration.withId("github-actions")
 						.name("GitHub Actions")
 						.issuerUri("https://token.actions.githubusercontent.com")
+						.condition(AnySubjectClaimCondition.INSTANCE)
 						.build(),
 				TrustedIssuerRegistration.withId("gitlab")
 						.name("GitLab")
 						.issuerUri("https://gitlab.com")
+						.condition(AnySubjectClaimCondition.INSTANCE)
 						.build()
 		).collect(Collectors.toUnmodifiableMap(
 				TrustedIssuerRegistration::issuerUri,
@@ -73,6 +80,31 @@ final class WellKnownTrustedIssuers implements TrustedIssuerRepository {
 	@Override
 	public @Nullable TrustedIssuerRegistration lookup(EntityId namespace, String issuerUri) {
 		return issuers.get(issuerUri);
+	}
+
+	/**
+	 * A {@link ClaimCondition} that is satisfied by any {@code sub} claim value.
+	 * <p>
+	 * It is used by the built-in issuers so that their registrations carry a condition. A token that
+	 * has no {@code sub} claim still fails, as the claim must be present to be evaluated.
+	 * <p>
+	 * This type is deliberately not registered for JSON serialization and is not visible outside of
+	 * this package, so it can't be persisted or submitted as a condition of an OAuth2 client.
+	 */
+	enum AnySubjectClaimCondition implements ClaimCondition {
+
+		INSTANCE;
+
+		@Override
+		public String claim() {
+			return StandardClaimNames.SUB;
+		}
+
+		@Override
+		public boolean matches(Object value) {
+			return true;
+		}
+
 	}
 
 }

@@ -5,6 +5,9 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.RemovalCause;
 import com.github.benmanes.caffeine.cache.RemovalListener;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionValidator;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -19,6 +22,8 @@ import org.springframework.http.RequestEntity;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -35,8 +40,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Nimbus-backed {@link TrustedIssuerRegistry} that resolves and verifies JWT subject
@@ -134,18 +137,38 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 	}
 
 	/**
-	 * Looks up the {@link TrustedIssuerRegistration} for the given namespace and issuer URI,
-	 * builds or retrieves a cached {@link JWKSource} for that registration, and returns a
+	 * Looks up the {@link TrustedIssuerRegistration} for the namespace and issuer URI of the given
+	 * client, builds or retrieves a cached {@link JWKSource} for that registration, and returns a
 	 * {@link TrustedIssuer} ready to verify subject tokens.
+	 * <p>
+	 * The decoder of the returned issuer asserts the conditions of the registration and the conditions
+	 * of the client. The decoder is created for each call, only the {@link JWKSource} is cached.
 	 *
-	 * @param namespace the namespace on whose behalf the lookup is performed
-	 * @param issuerUri the OIDC issuer URI to resolve
+	 * @param client the workload client on whose behalf the lookup is performed
 	 * @return a {@link TrustedIssuer} backed by a live JWK source, never {@code null}
-	 * @throws OAuth2AuthenticationException with {@code invalid_client} if no trusted issuer
-	 *         is registered for the given namespace and issuer URI combination
+	 * @throws OAuth2AuthenticationException with {@code invalid_client} if the client has no namespace
+	 *         or issuer URI, if no trusted issuer is registered for them, or if there is no claim
+	 *         condition to assert
 	 */
 	@Override
-	public TrustedIssuer get(EntityId namespace, String issuerUri) {
+	public TrustedIssuer get(RegisteredClient client) {
+		final ClientSettings settings = client.getClientSettings();
+		final EntityId namespace = settings.getSetting(NamespaceClientSettingNames.NAMESPACE);
+
+		if (namespace == null) {
+			throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
+		}
+
+		final String issuerUri = settings.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI);
+
+		if (!StringUtils.hasText(issuerUri)) {
+			throw new OAuth2AuthenticationException(new OAuth2Error(
+					OAuth2ErrorCodes.INVALID_CLIENT,
+					"Trusted issuer is not specified for this OAuth2 Client",
+					OAUTH2_ERROR_URI
+			));
+		}
+
 		final TrustedIssuerRegistration issuer = repository.lookup(namespace, issuerUri);
 
 		if (issuer == null) {
@@ -156,12 +179,27 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			));
 		}
 
+		final List<ClaimCondition> conditions = new ArrayList<>(issuer.conditions());
+		final List<ClaimCondition> clientConditions = settings.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS);
+
+		if (clientConditions != null) {
+			conditions.addAll(clientConditions);
+		}
+
+		if (conditions.isEmpty()) {
+			throw new OAuth2AuthenticationException(new OAuth2Error(
+					OAuth2ErrorCodes.INVALID_CLIENT,
+					"This OAuth2 Client must define at least one claim condition for the trusted issuer: %s".formatted(issuerUri),
+					OAUTH2_ERROR_URI
+			));
+		}
+
 		if (log.isDebugEnabled()) {
 			log.debug("Resolving trusted issuer for: [issuer_id={}, issuer_url={}]", issuer.id(), issuer.issuerUri());
 		}
 
 		final JWKSource<SecurityContext> source = cache.get(issuer.id(), ignore -> buildSource(issuer));
-		return new TrustedIssuer(issuer, buildDecoder(issuer, source));
+		return new TrustedIssuer(issuer, buildDecoder(issuer, source, conditions));
 	}
 
 	/**
@@ -264,7 +302,11 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		));
 	}
 
-	private static JwtDecoder buildDecoder(TrustedIssuerRegistration issuer, JWKSource<SecurityContext> source) {
+	private static JwtDecoder buildDecoder(
+			TrustedIssuerRegistration issuer,
+			JWKSource<SecurityContext> source,
+			List<ClaimCondition> conditions
+	) {
 		final NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(source).build();
 
 		final List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
@@ -274,41 +316,11 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			validators.add(new AnyAudienceValidator(issuer.allowedAudiences()));
 		}
 
-		issuer.customClaims().forEach((claim, expected) ->
-				validators.add(new JwtClaimValidator<>(claim, value -> carriesAll(value, expected))));
+		validators.add(issuer.customClaims().toValidator());
+		validators.add(new ClaimConditionValidator<>(conditions));
 
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(validators));
 		return decoder;
-	}
-
-	/**
-	 * Checks that the token claim value carries all of the expected values. Scalar values (strings,
-	 * numbers, booleans and URIs) are compared by their text form. A scalar claim carries only itself,
-	 * an array claim carries its scalar items, and any other type carries nothing.
-	 *
-	 * @param value the token claim value, may be {@literal null} when the claim is missing
-	 * @param expected the values that the claim must carry
-	 * @return {@literal true} when the claim carries all of the expected values
-	 */
-	private static boolean carriesAll(@Nullable Object value, Set<String> expected) {
-		if (isScalar(value)) {
-			return expected.size() == 1 && expected.contains(value.toString());
-		}
-
-		if (value instanceof Collection<?> values) {
-			return values.stream()
-					.filter(NimbusTrustedIssuerRegistry::isScalar)
-					.map(Object::toString)
-					.collect(Collectors.toUnmodifiableSet())
-					.containsAll(expected);
-		}
-
-		return false;
-	}
-
-	private static boolean isScalar(@Nullable Object value) {
-		return value instanceof String || value instanceof Number || value instanceof Boolean
-				|| value instanceof URI || value instanceof URL;
 	}
 
 	/**
