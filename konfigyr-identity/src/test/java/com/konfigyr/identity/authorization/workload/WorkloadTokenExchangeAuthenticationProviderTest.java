@@ -102,46 +102,14 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should throw invalid_request for unsupported subject_token_type")
 	void throwsForUnsupportedSubjectTokenType() {
-		final var client = workloadClient(null);
+		final var client = workloadClient();
 		final var exchange = tokenExchange(client, "any-token", ACCESS_TOKEN_TYPE);
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_REQUEST)
 				.extracting(OAuth2Error::getDescription, InstanceOfAssertFactories.STRING)
 				.isEqualTo("Unsupported subject_token_type: %s", ACCESS_TOKEN_TYPE);
 
-		verify(registry, never()).get(any(), any());
-	}
-
-	@Test
-	@DisplayName("should throw invalid_client when NAMESPACE setting is missing from client settings")
-	void throwsWhenNamespaceMissing() {
-		final var client = createClient(
-				ClientSettings.builder()
-						.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, ISSUER_URI)
-						.build()
-		);
-
-		final var exchange = tokenExchange(client, "any-token", JWT_TOKEN_TYPE);
-
-		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_CLIENT)
-				.returns(null, OAuth2Error::getDescription);
-	}
-
-	@Test
-	@DisplayName("should throw invalid_client when issuer URI is not configured on the client")
-	void throwsWhenIssuerUriMissing() {
-		final var client = createClient(
-				ClientSettings.builder()
-						.setting(NamespaceClientSettingNames.NAMESPACE, NAMESPACE)
-						.build()
-		);
-
-		final var exchange = tokenExchange(client, "any-token", JWT_TOKEN_TYPE);
-
-		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_CLIENT)
-				.returns("Trusted issuer is not specified for this OAuth2 Client", OAuth2Error::getDescription);
-
-		verify(registry, never()).get(any(), any());
+		verify(registry, never()).get(any());
 	}
 
 	@Test
@@ -151,9 +119,9 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 				OAuth2ErrorCodes.INVALID_CLIENT,
 				"Can't find any trusted issuer for this OAuth2 Client that matches this issuer URI: " + ISSUER_URI,
 				null
-		))).when(registry).get(NAMESPACE, ISSUER_URI);
+		))).when(registry).get(any(RegisteredClient.class));
 
-		final var exchange = tokenExchange(workloadClient(null), "any-token", JWT_TOKEN_TYPE);
+		final var exchange = tokenExchange(workloadClient(), "any-token", JWT_TOKEN_TYPE);
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_CLIENT)
 				.extracting(OAuth2Error::getDescription, InstanceOfAssertFactories.STRING)
@@ -163,10 +131,10 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should throw invalid_request for a malformed subject_token that cannot be parsed as JWT")
 	void throwsForMalformedSubjectToken() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 		doThrow(new JwtException("Malformed token")).when(jwtDecoder).decode("not-a-jwt");
 
-		final var exchange = tokenExchange(workloadClient(null), "not-a-jwt", JWT_TOKEN_TYPE);
+		final var exchange = tokenExchange(workloadClient(), "not-a-jwt", JWT_TOKEN_TYPE);
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_REQUEST)
 				.extracting(OAuth2Error::getDescription, InstanceOfAssertFactories.STRING)
@@ -178,13 +146,13 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should throw invalid_request when subject_token audience does not match trusted issuer")
 	void throwsForAudienceMismatch() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 
 		final var audError = new OAuth2Error("invalid_token", "The aud claim is not valid", null);
 		doThrow(new JwtValidationException("Validation failed", List.of(audError)))
 				.when(jwtDecoder).decode(any());
 
-		final var exchange = tokenExchange(workloadClient(null), "any-token", JWT_TOKEN_TYPE);
+		final var exchange = tokenExchange(workloadClient(), "any-token", JWT_TOKEN_TYPE);
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_REQUEST)
 				.extracting(OAuth2Error::getDescription, InstanceOfAssertFactories.STRING)
@@ -194,16 +162,23 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	}
 
 	@Test
-	@DisplayName("should throw invalid_request when subject_token sub claim does not match the configured pattern")
-	void throwsForSubjectPatternMismatch() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
-		doReturn(jwt).when(jwtDecoder).decode(any());
-		doReturn("repo:other/repo:ref:refs/heads/main").when(jwt).getSubject();
+	@DisplayName("should throw invalid_request with the description of a claim condition that is not satisfied")
+	void throwsForUnsatisfiedClaimCondition() {
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 
-		final var exchange = tokenExchange(workloadClient("repo:acme/.*"), "any-token", JWT_TOKEN_TYPE);
+		final var conditionError = new OAuth2Error(
+				OAuth2ErrorCodes.INVALID_REQUEST,
+				"Subject token claim 'tid' does not satisfy the required condition",
+				null
+		);
+		doThrow(new JwtValidationException("Validation failed", List.of(conditionError)))
+				.when(jwtDecoder).decode(any());
+
+		final var exchange = tokenExchange(workloadClient(), "any-token", JWT_TOKEN_TYPE);
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_REQUEST)
-				.returns("Subject token sub claim does not match the required pattern", OAuth2Error::getDescription);
+				.extracting(OAuth2Error::getDescription, InstanceOfAssertFactories.STRING)
+				.isEqualTo("Invalid subject_token: Subject token claim 'tid' does not satisfy the required condition");
 
 		verify(authorizationService, never()).save(any());
 	}
@@ -211,11 +186,11 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should throw server_error when the token generator returns null")
 	void throwsWhenTokenGeneratorReturnsNull() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 		doReturn(jwt).when(jwtDecoder).decode(any());
 		doReturn(null).when(tokenGenerator).generate(any());
 
-		final var exchange = tokenExchange(workloadClient(null), "any-token", JWT_TOKEN_TYPE);
+		final var exchange = tokenExchange(workloadClient(), "any-token", JWT_TOKEN_TYPE);
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.SERVER_ERROR)
 				.returns("Unexpected error occurred while generating the access token", OAuth2Error::getDescription);
@@ -226,11 +201,11 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should issue access token with requested scopes on successful exchange")
 	void issuesAccessTokenWithRequestedScopes() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 		doReturn(jwt).when(jwtDecoder).decode(any());
 		doReturn(mockAccessToken("namespaces")).when(tokenGenerator).generate(any());
 
-		final var exchange = tokenExchange(workloadClient(null), "any-token", JWT_TOKEN_TYPE, "namespaces");
+		final var exchange = tokenExchange(workloadClient(), "any-token", JWT_TOKEN_TYPE, "namespaces");
 		final var result = provider.authenticate(exchange);
 
 		assertThat(result)
@@ -256,7 +231,7 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should fall back to all client scopes when none are requested in the exchange")
 	void usesClientScopesWhenNoneRequested() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 		doReturn(jwt).when(jwtDecoder).decode(any());
 		doReturn(mockAccessToken("namespaces", "namespaces:read")).when(tokenGenerator).generate(any());
 
@@ -282,10 +257,10 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 	@Test
 	@DisplayName("should throw invalid_scope when requested scope is not registered on the client")
 	void throwsForUnregisteredScope() {
-		doReturn(trustedIssuer()).when(registry).get(NAMESPACE, ISSUER_URI);
+		doReturn(trustedIssuer()).when(registry).get(any(RegisteredClient.class));
 		doReturn(jwt).when(jwtDecoder).decode(any());
 
-		final var exchange = tokenExchange(workloadClient(null), "any-token", JWT_TOKEN_TYPE, "vaults:write");
+		final var exchange = tokenExchange(workloadClient(), "any-token", JWT_TOKEN_TYPE, "vaults:write");
 
 		assertOAuthError(exchange, OAuth2ErrorCodes.INVALID_SCOPE)
 				.returns(null, OAuth2Error::getDescription);
@@ -308,16 +283,11 @@ class WorkloadTokenExchangeAuthenticationProviderTest {
 		return new TrustedIssuer(registration, jwtDecoder);
 	}
 
-	private static RegisteredClient workloadClient(String subjectPattern) {
-		final var settings = ClientSettings.builder()
+	private static RegisteredClient workloadClient() {
+		return createClient(ClientSettings.builder()
 				.setting(NamespaceClientSettingNames.NAMESPACE, NAMESPACE)
-				.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, ISSUER_URI);
-
-		if (subjectPattern != null) {
-			settings.setting(NamespaceClientSettingNames.WORKLOAD_SUBJECT_PATTERN, subjectPattern);
-		}
-
-		return createClient(settings.build());
+				.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, ISSUER_URI)
+				.build());
 	}
 
 	private static RegisteredClient createClient(ClientSettings settings) {

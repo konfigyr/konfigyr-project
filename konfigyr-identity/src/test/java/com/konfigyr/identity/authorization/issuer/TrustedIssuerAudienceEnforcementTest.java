@@ -2,6 +2,8 @@ package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.AbstractIntegrationTest;
+import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.PatternClaimCondition;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,11 +15,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.web.client.RestOperations;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,7 +67,7 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 	@DisplayName("should fail with invalid_client when a stored namespace issuer has no audience")
 	void rejectsStoredIssuerWithoutAudience() {
 		assertThatExceptionOfType(OAuth2AuthenticationException.class)
-				.isThrownBy(() -> registry.get(NAMESPACE, "https://ci-staging.konfigyr.com"))
+				.isThrownBy(() -> registry.get(client("https://ci-staging.konfigyr.com")))
 				.satisfies(ex -> assertThat(ex.getError())
 						.returns(OAuth2ErrorCodes.INVALID_CLIENT, error -> error.getErrorCode())
 						.extracting(error -> error.getDescription())
@@ -72,7 +79,7 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 	@Test
 	@DisplayName("should resolve a stored namespace issuer that has an audience")
 	void resolvesStoredIssuerWithAudience() {
-		assertThat(registry.get(NAMESPACE, "https://ci.konfigyr.com").registration().allowedAudiences())
+		assertThat(registry.get(client("https://ci.konfigyr.com")).registration().allowedAudiences())
 				.containsExactly("konfigyr-api");
 	}
 
@@ -80,9 +87,23 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 	@DisplayName("should resolve the built-in issuers without an audience")
 	@ValueSource(strings = { "https://token.actions.githubusercontent.com", "https://gitlab.com" })
 	void resolvesBuiltInIssuersWithoutAudience(String issuerUri) {
-		assertThat(registry.get(NAMESPACE, issuerUri).registration())
+		assertThat(registry.get(client(issuerUri)).registration())
 				.returns(issuerUri, TrustedIssuerRegistration::issuerUri)
 				.satisfies(it -> assertThat(it.allowedAudiences()).isEmpty());
+	}
+
+	private static RegisteredClient client(String issuerUri) {
+		return RegisteredClient.withId("test-workload-client")
+				.clientId("kfg-test-workload-client")
+				.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+				.authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
+				.clientSettings(ClientSettings.builder()
+						.setting(NamespaceClientSettingNames.NAMESPACE, NAMESPACE)
+						.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, issuerUri)
+						.setting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS,
+								List.of(new PatternClaimCondition("sub", ".*")))
+						.build())
+				.build();
 	}
 
 }

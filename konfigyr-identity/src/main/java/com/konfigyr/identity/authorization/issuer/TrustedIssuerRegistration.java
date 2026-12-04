@@ -1,5 +1,6 @@
 package com.konfigyr.identity.authorization.issuer;
 
+import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.TrustedIssuerClaims;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -8,9 +9,11 @@ import org.springframework.util.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +35,9 @@ import java.util.Set;
  *                          allowed for the built-in issuers
  * @param customClaims claim assertions that subject tokens must satisfy; empty claims disable
  *                     the custom claim validation for this issuer
+ * @param conditions conditions that the claims of subject tokens must satisfy in addition to the
+ *                   conditions of the OAuth2 client; the built-in issuers define a condition that is
+ *                   always satisfied so that clients of those issuers may have no conditions of their own
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -42,7 +48,8 @@ public record TrustedIssuerRegistration(
 		String name,
 		@Nullable String jwksUri,
 		Set<String> allowedAudiences,
-		TrustedIssuerClaims customClaims
+		TrustedIssuerClaims customClaims,
+		List<ClaimCondition> conditions
 ) implements Serializable {
 
 	@Serial
@@ -54,6 +61,7 @@ public record TrustedIssuerRegistration(
 		Assert.hasText(name, "Trusted issuer name must not be blank");
 		Assert.notNull(customClaims, "Trusted issuer custom claims must not be null");
 		allowedAudiences = Set.copyOf(allowedAudiences);
+		conditions = List.copyOf(conditions);
 	}
 
 	/**
@@ -80,7 +88,8 @@ public record TrustedIssuerRegistration(
 				.name(registration.name())
 				.jwksUri(registration.jwksUri())
 				.allowedAudiences(registration.allowedAudiences())
-				.customClaims(registration.customClaims());
+				.customClaims(registration.customClaims())
+				.conditions(registration.conditions());
 	}
 
 	/**
@@ -98,6 +107,7 @@ public record TrustedIssuerRegistration(
 		@Nullable private String jwksUri;
 		@Nullable private TrustedIssuerClaims customClaims;
 		private final Set<String> allowedAudiences = new HashSet<>();
+		private final List<ClaimCondition> conditions = new ArrayList<>();
 
 		private Builder(String id) {
 			Assert.hasText(id, "Trusted issuer registration identifier must not be blank");
@@ -204,6 +214,32 @@ public record TrustedIssuerRegistration(
 		}
 
 		/**
+		 * Adds a single condition that the claims of subject tokens must satisfy. May be called
+		 * multiple times to accumulate more than one condition.
+		 *
+		 * @param condition the condition to be added, must not be {@code null}
+		 * @return this builder
+		 */
+		public Builder condition(ClaimCondition condition) {
+			Assert.notNull(condition, "Trusted issuer condition must not be null");
+			this.conditions.add(condition);
+			return this;
+		}
+
+		/**
+		 * Adds all the given conditions that the claims of subject tokens must satisfy.
+		 *
+		 * @param conditions the conditions to be added, or {@code null} to add none
+		 * @return this builder
+		 */
+		public Builder conditions(@Nullable Collection<? extends ClaimCondition> conditions) {
+			if (conditions != null) {
+				conditions.forEach(this::condition);
+			}
+			return this;
+		}
+
+		/**
 		 * Builds and returns the {@link TrustedIssuerRegistration}.
 		 *
 		 * @return the registration
@@ -211,7 +247,7 @@ public record TrustedIssuerRegistration(
 		 */
 		public TrustedIssuerRegistration build() {
 			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences,
-					customClaims == null ? TrustedIssuerClaims.empty() : customClaims);
+					customClaims == null ? TrustedIssuerClaims.empty() : customClaims, conditions);
 		}
 
 	}

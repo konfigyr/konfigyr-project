@@ -61,7 +61,8 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 				.returns("https://ci.john-doe.example.com", TrustedIssuerRegistration::issuerUri)
 				.returns(null, TrustedIssuerRegistration::jwksUri)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims().isEmpty()).isTrue());
+				.satisfies(it -> assertThat(it.customClaims().isEmpty()).isTrue())
+				.satisfies(it -> assertThat(it.conditions()).isEmpty());
 	}
 
 	@Test

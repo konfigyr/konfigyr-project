@@ -1,5 +1,6 @@
 package com.konfigyr.security;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import jakarta.validation.constraints.NotBlank;
@@ -8,8 +9,12 @@ import org.hibernate.validator.constraints.URL;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -57,17 +62,66 @@ public sealed interface NamespaceApplicationSettings
 	 *                       token exchange flow. The authorization server fetches
 	 *                       {@code <issuerUri>/.well-known/openid-configuration} to validate
 	 *                       incoming subject tokens. Must not be {@literal null} or blank.
-	 * @param subjectPattern an optional glob or regex pattern applied to the {@code sub} claim of
-	 *                       the incoming subject token before the exchange is approved. Use this to
-	 *                       restrict access to a specific project, repository, or branch
-	 *                       (e.g. {@code "repo:acme/api:ref:refs/heads/main"} for GitHub Actions).
-	 *                       When {@literal null}, any {@code sub} value from the trusted issuer is accepted.
+	 * @param subjectPattern an optional regular expression that the {@code sub} claim of the incoming
+	 *                       subject token must match completely. Kept for clients that were created
+	 *                       before the {@code conditions} were introduced. It is treated as a
+	 *                       {@link PatternClaimCondition} on the {@code sub} claim.
+	 * @param conditions     the conditions that the claims of the incoming subject token must satisfy
+	 *                       before the exchange is approved. All of them must be satisfied. Use them to
+	 *                       restrict access to a specific project, repository, tenant or identity.
+	 *                       Can be empty, but never {@literal null}.
 	 */
-	record WorkloadSettings(@NonNull @NotBlank @URL String issuerUri, @Nullable String subjectPattern)
-			implements NamespaceApplicationSettings {
+	record WorkloadSettings(
+			@NonNull @NotBlank @URL String issuerUri,
+			@Nullable String subjectPattern,
+			@NonNull List<ClaimCondition> conditions
+	) implements NamespaceApplicationSettings {
 
+		/**
+		 * Creates workload settings that have no claim conditions.
+		 *
+		 * @param issuerUri      the OIDC issuer URI of the external identity provider
+		 * @param subjectPattern the optional regular expression for the {@code sub} claim
+		 */
+		public WorkloadSettings(String issuerUri, @Nullable String subjectPattern) {
+			this(issuerUri, subjectPattern, List.of());
+		}
+
+		/**
+		 * Creates workload settings.
+		 *
+		 * @param issuerUri      the OIDC issuer URI of the external identity provider
+		 * @param subjectPattern the optional regular expression for the {@code sub} claim
+		 * @param conditions     the claim conditions of the subject token, {@literal null} is treated as none
+		 * @throws IllegalArgumentException when the issuer URI is blank or when the subject pattern
+		 * is not a valid regular expression
+		 */
 		public WorkloadSettings {
 			Assert.hasText(issuerUri, "WorkloadSettings requires a non-blank issuer URI");
+			conditions = CollectionUtils.isEmpty(conditions) ? List.of() : List.copyOf(conditions);
+
+			if (StringUtils.hasText(subjectPattern)) {
+				new PatternClaimCondition(StandardClaimNames.SUB, subjectPattern);
+			}
+		}
+
+		/**
+		 * Returns all the conditions that a subject token must satisfy.
+		 * <p>
+		 * These are the {@link #conditions()} and, when it is defined, the {@link #subjectPattern()}
+		 * as a {@link PatternClaimCondition} on the {@code sub} claim.
+		 *
+		 * @return the conditions to be evaluated, never {@literal null}
+		 */
+		@JsonIgnore
+		public List<ClaimCondition> effectiveConditions() {
+			if (!StringUtils.hasText(subjectPattern)) {
+				return conditions;
+			}
+
+			final List<ClaimCondition> effective = new ArrayList<>(conditions);
+			effective.add(new PatternClaimCondition(StandardClaimNames.SUB, subjectPattern));
+			return List.copyOf(effective);
 		}
 
 	}

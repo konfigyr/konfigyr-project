@@ -1,7 +1,7 @@
 package com.konfigyr.identity.authorization.issuer;
 
-import com.konfigyr.entity.EntityId;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 
 /**
  * Strategy interface that resolves a {@link TrustedIssuer} capable of verifying JWT
@@ -21,12 +21,15 @@ import org.jspecify.annotations.NullMarked;
  *   <li>asserting that the token has not expired ({@code exp} / {@code nbf})</li>
  *   <li>when the {@link TrustedIssuerRegistration} declares allowed audiences, asserting
  *       that at least one appears in the token's {@code aud} claim</li>
+ *   <li>asserting that the claims of the token satisfy the conditions of the
+ *       {@link TrustedIssuerRegistration} and the conditions of the OAuth2 client</li>
  * </ul>
  * Implementations must throw
  * {@link org.springframework.security.oauth2.core.OAuth2AuthenticationException} with
- * error code {@code invalid_client} when no registration is found for the given namespace
- * and issuer URI, so that the caller can treat an unresolved issuer as an authentication
- * failure.
+ * error code {@code invalid_client} when the client doesn't specify its namespace or issuer URI,
+ * when no registration is found for the namespace and issuer URI of the client, or when there
+ * is no condition at all to assert, so that the caller can treat an unresolved issuer as an
+ * authentication failure.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -36,14 +39,17 @@ import org.jspecify.annotations.NullMarked;
 public interface TrustedIssuerRegistry {
 
 	/**
-	 * Resolves the {@link TrustedIssuer} for the given namespace and issuer URI.
+	 * Resolves the {@link TrustedIssuer} that the given workload client is bound to.
+	 * <p>
+	 * The namespace, the issuer URI and the claim conditions are read from the settings of the client.
+	 * The conditions of the client are enforced in addition to the conditions of the registration.
 	 *
-	 * @param namespace the namespace on whose behalf the lookup is performed
-	 * @param issuerUri the OIDC issuer URI identifying the external identity provider
+	 * @param client the workload client on whose behalf the lookup is performed
 	 * @return a {@link TrustedIssuer} ready to verify subject tokens, never {@code null}
 	 * @throws org.springframework.security.oauth2.core.OAuth2AuthenticationException with
-	 *         {@code invalid_client} if no trusted issuer is registered for the combination
+	 *         {@code invalid_client} if the trusted issuer can't be resolved or if there is
+	 *         no claim condition to assert
 	 */
-	TrustedIssuer get(EntityId namespace, String issuerUri);
+	TrustedIssuer get(RegisteredClient client);
 
 }
