@@ -26,6 +26,9 @@ import java.util.function.BiConsumer;
  * <p>
  * The value is serialized as a plain JSON object, for example {@code {"groups":["a","b"]}}.
  * Use {@link #of(Map)} or the {@link Builder} to create an instance.
+ * <p>
+ * The {@link #RESERVED_CLAIMS reserved claims} can't be asserted as they are converted by the JWT
+ * decoder before validation and are already verified by the default validators.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -33,6 +36,14 @@ import java.util.function.BiConsumer;
 @NullMarked
 @ValueObject
 public final class TrustedIssuerClaims implements ClaimAccessor, Serializable {
+
+	/**
+	 * Names of the registered JWT claims that can't be used as custom claim assertions.
+	 * <p>
+	 * The JWT decoder converts these claims to non-text types before they are validated, and the
+	 * issuer, expiration, not-before and issued-at claims are already verified by the default validators.
+	 */
+	public static final Set<String> RESERVED_CLAIMS = Set.of("iss", "exp", "nbf", "iat");
 
 	private static final TrustedIssuerClaims EMPTY = new TrustedIssuerClaims(Map.of());
 
@@ -146,7 +157,7 @@ public final class TrustedIssuerClaims implements ClaimAccessor, Serializable {
 		 * @param claim claim name
 		 * @param values expected claim values
 		 * @return this builder
-		 * @throws IllegalArgumentException when the claim name is blank, or when there are no values
+		 * @throws IllegalArgumentException when the claim name is blank or reserved, or when there are no values
 		 * or a value is blank
 		 */
 		public Builder claim(String claim, String... values) {
@@ -160,11 +171,13 @@ public final class TrustedIssuerClaims implements ClaimAccessor, Serializable {
 		 * @param claim claim name
 		 * @param values expected claim values
 		 * @return this builder
-		 * @throws IllegalArgumentException when the claim name is blank, or when there are no values
+		 * @throws IllegalArgumentException when the claim name is blank or reserved, or when there are no values
 		 * or a value is blank
 		 */
 		public Builder claim(String claim, @Nullable Collection<String> values) {
 			Assert.hasText(claim, "Trusted issuer claim name must not be blank");
+			Assert.isTrue(!RESERVED_CLAIMS.contains(claim),
+					() -> "Trusted issuer claim '%s' is reserved and can't be asserted".formatted(claim));
 			Assert.notEmpty(values, () -> "Trusted issuer claim '%s' must have at least one value".formatted(claim));
 			values.forEach(value -> Assert.isTrue(StringUtils.hasText(value),
 					() -> "Trusted issuer claim '%s' must not have blank values".formatted(claim)));

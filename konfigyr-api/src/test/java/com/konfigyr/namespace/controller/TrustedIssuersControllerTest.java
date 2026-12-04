@@ -7,6 +7,7 @@ import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.NamespaceTrustedIssuer;
 import com.konfigyr.namespace.NamespaceTrustedIssuerNotFoundException;
 import com.konfigyr.security.OAuthScope;
+import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -22,6 +23,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -220,6 +222,45 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 								.containsExactlyInAnyOrder("name", "issuerUri", "jwksUri", "allowedAudiences[0]", "customClaims[missing][]", "customClaims[empty]")
 						)
 				));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with reserved custom claim names")
+	void createTrustedIssuerWithReservedClaims() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Reserved claims\",\"issuerUri\":\"https://ci.example.com\"," +
+						"\"customClaims\":{\"iss\":[\"a\"],\"exp\":[\"a\"],\"nbf\":[\"a\"],\"iat\":[\"a\"],\"aud\":[\"a\"]}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST)
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.isNotNull()
+								.isInstanceOf(Collection.class)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactlyInAnyOrder(
+										"customClaims[iss]", "customClaims[exp]", "customClaims[nbf]", "customClaims[iat]"
+								)
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should reject exactly the reserved claim names in the custom claims key pattern")
+	void reservedClaimsPatternMatchesReservedClaims() {
+		final var pattern = Pattern.compile(TrustedIssuersController.RESERVED_CLAIMS_PATTERN);
+
+		TrustedIssuerClaims.RESERVED_CLAIMS.forEach(claim -> assertThat(pattern.matcher(claim).matches())
+				.as("reserved claim '%s'", claim)
+				.isFalse());
+
+		Set.of("aud", "sub", "jti", "issuer", "iss2", "groups").forEach(claim ->
+				assertThat(pattern.matcher(claim).matches()).as("claim '%s'", claim).isTrue());
 	}
 
 	@Test

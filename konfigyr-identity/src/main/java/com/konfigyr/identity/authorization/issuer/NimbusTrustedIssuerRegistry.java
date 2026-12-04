@@ -31,7 +31,11 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -273,7 +277,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 
 	/**
 	 * Checks that the token claim value carries all of the expected values. Scalar values (strings,
-	 * numbers and booleans) are compared by their text form. A scalar claim carries only itself,
+	 * numbers, booleans and URIs) are compared by their text form. A scalar claim carries only itself,
 	 * an array claim carries its scalar items, and any other type carries nothing.
 	 *
 	 * @param value the token claim value, may be {@literal null} when the claim is missing
@@ -297,7 +301,8 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 	}
 
 	private static boolean isScalar(@Nullable Object value) {
-		return value instanceof String || value instanceof Number || value instanceof Boolean;
+		return value instanceof String || value instanceof Number || value instanceof Boolean
+				|| value instanceof URI || value instanceof URL;
 	}
 
 	/**

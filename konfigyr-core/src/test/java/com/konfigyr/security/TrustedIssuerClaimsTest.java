@@ -73,6 +73,21 @@ class TrustedIssuerClaimsTest {
 	}
 
 	@Test
+	@DisplayName("should reject reserved claim names")
+	void shouldRejectReservedClaims() {
+		assertThat(TrustedIssuerClaims.RESERVED_CLAIMS).containsExactlyInAnyOrder("iss", "exp", "nbf", "iat");
+
+		TrustedIssuerClaims.RESERVED_CLAIMS.forEach(claim -> {
+			assertThatIllegalArgumentException()
+					.isThrownBy(() -> TrustedIssuerClaims.builder().claim(claim, "value"))
+					.withMessageContaining(claim);
+
+			assertThatIllegalArgumentException()
+					.isThrownBy(() -> TrustedIssuerClaims.of(Map.of(claim, Set.of("value"))));
+		});
+	}
+
+	@Test
 	@DisplayName("should replace the values of a claim registered twice and clear with null")
 	void shouldReplaceBuilderClaims() {
 		final var builder = TrustedIssuerClaims.builder()

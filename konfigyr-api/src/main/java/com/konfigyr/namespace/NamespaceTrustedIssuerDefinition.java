@@ -150,7 +150,7 @@ public record NamespaceTrustedIssuerDefinition(
 		/**
 		 * Adds a custom claim assertion. The JWT must contain a claim with the given name that
 		 * carries all of the given expected values. Values of a previously added claim with the
-		 * same name are kept.
+		 * same name are replaced.
 		 *
 		 * @param claim claim name
 		 * @param values expected claim values

@@ -317,7 +317,7 @@ CLAUDE.md's top-level domain table.
 `TrustedIssuerClaims` (`konfigyr-core`, `com.konfigyr.security`) is an immutable value object that maps a
 claim name to the set of values a subject token must carry. It is built through `TrustedIssuerClaims.of(Map)` or
 its `Builder`, whose `claim(...)` method is the single place where claims are validated (non-blank name, at
-least one value, no blank values). It is stored as a jsonb object in `namespace_trusted_issuers.custom_claims`,
+least one value, no blank values, and not a reserved claim). It is stored as a jsonb object in `namespace_trusted_issuers.custom_claims`,
 serialized as a plain JSON object and exposed as a Spring Security `ClaimAccessor`.
 
 The REST API accepts and returns arrays only, for example `{"customClaims":{"groups":["backend","platform"]}}`
@@ -326,9 +326,14 @@ The REST API accepts and returns arrays only, for example `{"customClaims":{"gro
 `konfigyr-identity` enforces the claims in `NimbusTrustedIssuerRegistry.buildDecoder`, with one `JwtClaimValidator`
 per claim. A token claim passes when it carries **all** expected values:
 
-- A string, number or boolean claim carries only itself, compared by its text form, so it passes only when exactly one value is expected.
+- A string, number, boolean or URI claim carries only itself, compared by its text form, so it passes only when exactly one value is expected.
 - An array claim carries its scalar items, compared by their text form.
 - A missing, null, empty or object claim never passes.
+
+The registered claims `iss`, `exp`, `nbf` and `iat` (`TrustedIssuerClaims.RESERVED_CLAIMS`) can't be used as custom
+claims: the JWT decoder converts them to non-text types and the default validators already verify them. The builder
+throws `IllegalArgumentException` and `TrustedIssuersController` responds with a 400. `aud` stays allowed, but
+`allowedAudiences` is the intended way to constrain audiences.
 
 A failure is reported as `invalid_request` with the description `Invalid subject_token: The {claim} claim is not valid`.
 It names the claim and never includes the expected value. An issuer without custom claims is not affected.
