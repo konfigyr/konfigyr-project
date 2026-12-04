@@ -78,6 +78,20 @@ class PatternClaimConditionTest {
 	}
 
 	@Test
+	@DisplayName("should be equal to a condition with the same claim and pattern")
+	void shouldBeComparedByValue() {
+		final var condition = new PatternClaimCondition("sub", "repo:acme/.*");
+
+		assertThat(condition)
+				.isEqualTo(new PatternClaimCondition("sub", "repo:acme/.*"))
+				.hasSameHashCodeAs(new PatternClaimCondition("sub", "repo:acme/.*"))
+				.isNotEqualTo(new PatternClaimCondition("sub", "repo:other/.*"))
+				.isNotEqualTo(new PatternClaimCondition("oid", "repo:acme/.*"))
+				.hasToString("PatternClaimCondition[claim=sub, pattern=repo:acme/.*]");
+		assertThat(condition.pattern()).isEqualTo("repo:acme/.*");
+	}
+
+	@Test
 	@DisplayName("should not deserialize claim conditions of an unregistered type")
 	void shouldRejectUnknownType() {
 		assertThatThrownBy(() -> mapper.readValue("{\"type\":\"any\",\"claim\":\"sub\"}", ClaimCondition.class))

@@ -7,6 +7,7 @@ import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.WorkloadIdentityStubs;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.security.ValueClaimCondition;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -221,6 +222,27 @@ class NimbusTrustedIssuerRegistryTest {
 				.satisfies(ex -> assertThat(ex.getErrors()).singleElement().satisfies(error -> {
 					assertThat(error.getErrorCode()).isEqualTo(OAuth2ErrorCodes.INVALID_REQUEST);
 					assertThat(error.getDescription()).contains("'oid'").doesNotContain("a1b2");
+				}));
+	}
+
+	@Test
+	@DisplayName("should reject a token that does not match the legacy subject pattern of the client")
+	void rejectsTokenThatFailsLegacySubjectPattern() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var settings = new NamespaceApplicationSettings.WorkloadSettings(stubs.issuerUri(), "repo:acme/.*");
+		final var issuer = registry.get(clientWithConditions(settings.effectiveConditions().toArray(ClaimCondition[]::new)));
+
+		assertThatNoException().isThrownBy(() ->
+				issuer.verify(signToken("repo:acme/api", Instant.now().plusSeconds(300))));
+
+		final var token = signToken("repo:other/api", Instant.now().plusSeconds(300));
+
+		assertThatExceptionOfType(JwtValidationException.class)
+				.isThrownBy(() -> issuer.verify(token))
+				.satisfies(ex -> assertThat(ex.getErrors()).singleElement().satisfies(error -> {
+					assertThat(error.getErrorCode()).isEqualTo(OAuth2ErrorCodes.INVALID_REQUEST);
+					assertThat(error.getDescription()).contains("'sub'");
 				}));
 	}
 

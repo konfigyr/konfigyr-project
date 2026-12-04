@@ -6,11 +6,13 @@ import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class ClaimConditionValidatorTest {
 
@@ -154,6 +156,23 @@ class ClaimConditionValidatorTest {
 
 		assertThat(result.hasErrors()).isFalse();
 		assertThat(result.getErrors()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("should reject null conditions")
+	void shouldRejectNullConditions() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new ClaimConditionValidator<OidcIdToken>(null));
+	}
+
+	@Test
+	@DisplayName("should not be affected by changes of the conditions after it was created")
+	void shouldCopyConditions() {
+		final var conditions = new ArrayList<ClaimCondition>();
+		final var validator = new ClaimConditionValidator<OidcIdToken>(conditions);
+
+		conditions.add(new ValueClaimCondition("tid", "72f988bf"));
+
+		assertThat(validator.validate(claims(Map.of("sub", "subject"))).hasErrors()).isFalse();
 	}
 
 	private static boolean matches(OidcIdToken token, ClaimCondition condition) {

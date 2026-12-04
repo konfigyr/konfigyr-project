@@ -1,6 +1,5 @@
 package com.konfigyr.security;
 
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.core.ClaimAccessor;
@@ -9,6 +8,7 @@ import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.util.Assert;
 
 import java.util.Collection;
 import java.util.List;
@@ -38,12 +38,21 @@ import java.util.Map;
  * @since 1.0.0
  */
 @NullMarked
-@RequiredArgsConstructor
 public final class ClaimConditionValidator<T extends ClaimAccessor & OAuth2Token> implements OAuth2TokenValidator<T> {
 
 	private static final String ERROR_URI = "https://datatracker.ietf.org/doc/html/rfc8693#section-2.2.2";
 
 	private final List<ClaimCondition> conditions;
+
+	/**
+	 * Creates a new validator for the given conditions.
+	 *
+	 * @param conditions the conditions that must all be satisfied, can't be {@literal null}
+	 */
+	public ClaimConditionValidator(Collection<? extends ClaimCondition> conditions) {
+		Assert.notNull(conditions, "Claim conditions must not be null");
+		this.conditions = List.copyOf(conditions);
+	}
 
 	/**
 	 * Validates the claims of the given subject token against all the conditions.
