@@ -20,6 +20,12 @@
 			<column name="registered_client_id" type="varchar(100)">
 				<constraints nullable="false"/>
 			</column>
+			<column name="principal_type" type="varchar(32)" remarks="The type of the principal this authorization was granted for, either account or client.">
+				<constraints nullable="false"/>
+			</column>
+			<column name="principal_id" type="varchar(100)" remarks="The identifier the principal is resolved from: an account entity identifier or a registered client identifier.">
+				<constraints nullable="false"/>
+			</column>
 			<column name="principal_name" type="varchar(200)">
 				<constraints nullable="false"/>
 			</column>
