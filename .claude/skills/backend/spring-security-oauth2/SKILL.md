@@ -45,12 +45,18 @@ There are two distinct token personas. Code that reads JWT claims must account f
 ### Workload token exchange: subject token validation
 
 For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `subject_token` through the
-namespace's `TrustedIssuer`. The signature, `iss`, timestamps, optional `aud` and the issuer's `customClaims`
-(`TrustedIssuerClaims`) are all checked. A token must carry all expected values of every custom claim.
+`TrustedIssuer` that `TrustedIssuerRegistry.get(RegisteredClient)` resolves for the client. The signature, `iss`,
+timestamps, optional `aud`, the issuer's `customClaims` (`TrustedIssuerClaims.toValidator()`) and the claim conditions
+are all checked. A token must carry all expected values of every custom claim.
 
-Any subject token validation failure, custom claim failures included, is returned as `invalid_request`
-(RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and never
-includes its expected value.
+The claim conditions are the `conditions` of the client's `WorkloadSettings` (the legacy `subjectPattern` is a condition
+on `sub`) plus the conditions of the issuer registration. They are enforced by `ClaimConditionValidator` inside the
+decoder. A client with no condition at all, on an issuer without one, fails with `invalid_client`. The built-in GitHub
+and GitLab issuers carry an any-subject condition, so they are exempt.
+
+Any subject token validation failure, custom claim and claim condition failures included, is returned as
+`invalid_request` (RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and
+never includes its expected value.
 
 Namespace issuers must carry at least one allowed audience. A stored namespace issuer without any is rejected
 at lookup with `invalid_client` (fail closed). The built-in GitHub and GitLab issuers are exempt.

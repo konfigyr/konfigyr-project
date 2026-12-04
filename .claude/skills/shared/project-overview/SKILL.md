@@ -332,8 +332,9 @@ serialized as a plain JSON object and exposed as a Spring Security `ClaimAccesso
 The REST API accepts and returns arrays only, for example `{"customClaims":{"groups":["backend","platform"]}}`
 (max 20 claims, max 20 values per claim).
 
-`konfigyr-identity` enforces the claims in `NimbusTrustedIssuerRegistry.buildDecoder`, with one `JwtClaimValidator`
-per claim. A token claim passes when it carries **all** expected values:
+`konfigyr-identity` enforces the claims in `NimbusTrustedIssuerRegistry.buildDecoder` through
+`TrustedIssuerClaims.toValidator()`, which builds a `ClaimConditionValidator` with one `ValueClaimCondition` per expected
+value (see *Workload Client Claim Conditions*). A token claim passes when it carries **all** expected values:
 
 - A string, number, boolean or URI claim carries only itself, compared by its text form, so it passes only when exactly one value is expected.
 - An array claim carries its scalar items, compared by their text form.
@@ -344,8 +345,43 @@ claims: the JWT decoder converts them to non-text types and the default validato
 throws `IllegalArgumentException` and `TrustedIssuersController` responds with a 400. `aud` stays allowed, but
 `allowedAudiences` is the intended way to constrain audiences.
 
-A failure is reported as `invalid_request` with the description `Invalid subject_token: The {claim} claim is not valid`.
+A failure is reported as `invalid_request` with the description
+`Invalid subject_token: Subject token claim '{claim}' does not satisfy the required condition`.
 It names the claim and never includes the expected value. An issuer without custom claims is not affected.
+Custom claims are validated but do **not** count as a claim condition for the rule described below.
+
+### Workload Client Claim Conditions
+
+`NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
+(`issuerUri`) and to a list of `ClaimCondition`s on the claims of the subject token. All the conditions must be satisfied.
+The legacy `subjectPattern` is still stored and read, and `effectiveConditions()` returns the `conditions` plus the
+pattern as a `PatternClaimCondition` on `sub`. An invalid `subjectPattern` is rejected when the settings are created.
+
+`ClaimCondition` (`com.konfigyr.security`) is a small interface: `claim()` is the claim path and `matches(Object)` tests
+one resolved value. Only `ValueClaimCondition` (exact, case-sensitive) and `PatternClaimCondition` (regular expression
+that must match the whole value, case-sensitive unless `(?i)` is used) are registered for JSON (`type`: `value` or
+`pattern`), so only they can be stored or submitted by clients. Strings, numbers, booleans, URIs and URLs are compared by
+their text, other values never match. The reserved claims (`iss`, `exp`, `nbf`, `iat`) can't be used.
+
+`ClaimConditionValidator<T extends ClaimAccessor & OAuth2Token>` is an `OAuth2TokenValidator` that resolves each path and
+tests the value:
+
+- The path is first looked up as a claim name, so names with dots, such as URLs, work as they are. Otherwise it is
+  resolved through nested claims, where each claim name along the path may contain dots,
+  for example `https://sts.amazonaws.com/.principal_tags.team`.
+- A claim that the token doesn't carry never satisfies its condition.
+- For an array claim, one matching element is enough.
+- A failure is an `invalid_request` error that names the claim and never includes the expected value.
+
+`RegisteredNamespaceClientRepository` stores `effectiveConditions()` in the client settings under
+`NamespaceClientSettingNames.WORKLOAD_CONDITIONS`. `TrustedIssuerRegistry.get(RegisteredClient)` reads the namespace,
+issuer URI and conditions from the client, and `NimbusTrustedIssuerRegistry` adds the client conditions and the registration
+conditions to the decoder. It fails with `invalid_client` when neither the registration nor the client has a condition.
+
+The built-in GitHub and GitLab registrations (`WellKnownTrustedIssuers`) carry `AnySubjectClaimCondition`, which is
+satisfied by any `sub` and is not registered for JSON, so they stay usable without client conditions. Known gap: a
+client of these shared issuers without conditions accepts a token from any repository or project. Issuer presets
+are expected to close it.
 
 ### NamespaceClientType: Three OAuth2 Client Shapes
 
