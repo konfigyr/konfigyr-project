@@ -205,14 +205,19 @@ function PropertyDescriptorInput({ catalog, onChange, debounceMs }: {
           .split(/\s*\.\s*/)
           .filter(Boolean);
 
-        if (potentialObjectKeys.length === 1) {
+        // the segments following the key are used to narrow down the matching object properties,
+        // for instance `acme.property.key.fo` should only match the `foo` property.
+        if (potentialObjectKeys.length > 0 && potentialObjectKeys.length <= 2) {
           const candidateProperties = possibleValueSchema.properties;
+          const prefix = (potentialObjectKeys[1] ?? '').toLowerCase();
 
-          Object.keys(candidateProperties).forEach(it => sliced.push({
-            ...candidate,
-            name: candidate.name + '.' + potentialObjectKeys[0] + '.' + it,
-            schema: candidateProperties[it],
-          }));
+          Object.keys(candidateProperties)
+            .filter(it => it.toLowerCase().startsWith(prefix))
+            .forEach(it => sliced.push({
+              ...candidate,
+              name: candidate.name + '.' + potentialObjectKeys[0] + '.' + it,
+              schema: candidateProperties[it],
+            }));
         }
       }
     } else {

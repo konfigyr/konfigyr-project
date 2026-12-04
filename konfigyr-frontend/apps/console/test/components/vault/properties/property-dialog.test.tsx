@@ -318,6 +318,36 @@ describe('components | vault | properties | <PropertyDialog/>', () => {
     });
   });
 
+  test('should narrow down the object properties of a dynamic key by the entered property prefix', async () => {
+    const user = userEvents.setup();
+    const { getAllByRole, getByRole } = renderWithQueryClient((
+      <PropertyDialog changeset={changeset} catalog={catalog} onAdd={onAdd} debounceMs={0} />
+    ));
+
+    await user.click(getByRole('button', { name: 'Add property' }));
+
+    await user.type(
+      getByRole('combobox', { name: 'Property name' }),
+      'spring.security.oauth2.client.registration',
+    );
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    await user.keyboard('[Tab]');
+    await user.type(getByRole('combobox'), '.github.client');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(4);
+    });
+
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientId' })).toBeInTheDocument();
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientName' })).toBeInTheDocument();
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientSecret' })).toBeInTheDocument();
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientAuthenticationMethod' })).toBeInTheDocument();
+  });
+
   test('should add a configuration property that has no matching descriptor', async () => {
     const user = userEvents.setup();
     const { queryByRole, getAllByRole, getByRole } = renderWithQueryClient((
