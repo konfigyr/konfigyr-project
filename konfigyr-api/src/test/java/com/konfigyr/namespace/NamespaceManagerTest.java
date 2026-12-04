@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -946,7 +947,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 				.returns(true, NamespaceTrustedIssuer::active)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims()).containsEntry("environment", "production"));
+				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("environment", Set.of("production")));
 	}
 
 	@Test
@@ -978,6 +979,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.issuerUri("https://jenkins.konfigyr.com")
 				.allowedAudience("konfigyr-api")
 				.customClaim("environment", "production")
+				.customClaim("groups", "backend", "platform")
 				.build();
 
 		final var issuer = manager.createTrustedIssuer(namespace, definition);
@@ -991,7 +993,9 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(null, NamespaceTrustedIssuer::jwksUri)
 				.returns(true, NamespaceTrustedIssuer::active)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims()).containsEntry("environment", "production"));
+				.satisfies(it -> assertThat(it.customClaims().asMap())
+						.containsEntry("environment", Set.of("production"))
+						.containsEntry("groups", Set.of("backend", "platform")));
 
 		assertThat(issuer.createdAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
 		assertThat(issuer.updatedAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
@@ -1028,7 +1032,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns("https://ci.konfigyr.com/updated-jwks.json", NamespaceTrustedIssuer::jwksUri)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
-				.satisfies(it -> assertThat(it.customClaims()).isEmpty());
+				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty());
 
 		assertThat(issuer.updatedAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
 

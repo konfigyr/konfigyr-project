@@ -21,6 +21,7 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,7 +54,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 										.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 										.returns(true, NamespaceTrustedIssuer::active)
 										.satisfies(i -> assertThat(i.allowedAudiences()).containsExactly("konfigyr-api"))
-										.satisfies(i -> assertThat(i.customClaims()).containsEntry("environment", "production")),
+										.satisfies(i -> assertThat(i.customClaims().asMap()).containsEntry("environment", Set.of("production"))),
 								issuer -> assertThat(issuer)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::id)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
@@ -63,7 +64,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 										.returns(null, NamespaceTrustedIssuer::jwksUri)
 										.returns(true, NamespaceTrustedIssuer::active)
 										.satisfies(i -> assertThat(i.allowedAudiences()).isEmpty())
-										.satisfies(i -> assertThat(i.customClaims()).isEmpty()),
+										.satisfies(i -> assertThat(i.customClaims().asMap()).isEmpty()),
 								issuer -> assertThat(issuer)
 										.returns(EntityId.from(3L), NamespaceTrustedIssuer::id)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
@@ -122,7 +123,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns("https://ci.konfigyr.com", NamespaceTrustedIssuer::issuerUri)
 				.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims()).containsEntry("environment", "production"));
+				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("environment", Set.of("production")));
 	}
 
 	@Test
@@ -190,7 +191,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns(null, NamespaceTrustedIssuer::jwksUri)
 				.returns(true, NamespaceTrustedIssuer::active)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims()).isEmpty())
+				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty())
 				.satisfies(it -> assertThat(it.createdAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);
@@ -203,7 +204,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"issuerUri\":\"issuer\",\"jwksUri\":\"jwks\",\"allowedAudiences\":[\" \"],\"customClaims\":{\"missing\":\"\"}}")
+				.content("{\"issuerUri\":\"issuer\",\"jwksUri\":\"jwks\",\"allowedAudiences\":[\" \"],\"customClaims\":{\"missing\":[\"\"],\"empty\":[]}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -216,7 +217,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 								.isInstanceOf(Collection.class)
 								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
 								.extracting("pointer")
-								.containsExactlyInAnyOrder("name", "issuerUri", "jwksUri", "allowedAudiences[0]", "customClaims[missing]")
+								.containsExactlyInAnyOrder("name", "issuerUri", "jwksUri", "allowedAudiences[0]", "customClaims[missing][]", "customClaims[empty]")
 						)
 				));
 	}
@@ -256,7 +257,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Konfigyr CI updated\",\"description\":\"Updated description\"," +
 						"\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\"konfigyr-api\", \"konfigyr-cli\"]," +
-						"\"customClaims\":{\"environment\":\"production\",\"org\":\"konfigyr\"}}")
+						"\"customClaims\":{\"environment\":[\"production\"],\"org\":[\"konfigyr\",\"ebf\"]}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -269,9 +270,9 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns("Updated description", NamespaceTrustedIssuer::description)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
-				.satisfies(it -> assertThat(it.customClaims())
-						.containsEntry("environment", "production")
-						.containsEntry("org", "konfigyr"))
+				.satisfies(it -> assertThat(it.customClaims().asMap())
+						.containsEntry("environment", Set.of("production"))
+						.containsEntry("org", Set.of("konfigyr", "ebf")))
 				.satisfies(it -> assertThat(it.updatedAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);

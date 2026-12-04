@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequiredArgsConstructor
@@ -111,7 +112,7 @@ class TrustedIssuersController {
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
 			@Nullable @Size(max = 10) List<@NotBlank String> allowedAudiences,
-			@Nullable @Size(max = 20) Map<@NotBlank String, @NotBlank String> customClaims
+			@Nullable @Size(max = 20) Map<@NotBlank String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims
 	) {
 
 		NamespaceTrustedIssuerDefinition toDefinition() {

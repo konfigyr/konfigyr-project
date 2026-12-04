@@ -4,13 +4,13 @@ import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientId;
 import com.konfigyr.security.NamespaceClientType;
+import com.konfigyr.security.TrustedIssuerClaims;
 import org.jooq.Converter;
 import org.jooq.JSONB;
 import org.jspecify.annotations.NullMarked;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
-import java.util.Map;
 
 @NullMarked
 final class NamespaceConverters {
@@ -19,7 +19,7 @@ final class NamespaceConverters {
 	private final Converter<String, NamespaceClientType> clientTypeConverter;
 	private final Converter<String, NamespaceClientId> clientIdConverter;
 	private final Converter<JSONB, List<String>> stringListConverter;
-	private final Converter<JSONB, Map<String, String>> stringMapConverter;
+	private final Converter<JSONB, TrustedIssuerClaims> claimsConverter;
 
 	NamespaceConverters(JsonMapper mapper) {
 		this.settingsConverter = JsonbConverter.create(mapper, NamespaceApplicationSettings.class);
@@ -31,8 +31,7 @@ final class NamespaceConverters {
 		);
 		this.stringListConverter = JsonbConverter.create(mapper,
 				mapper.getTypeFactory().constructCollectionType(List.class, String.class));
-		this.stringMapConverter = JsonbConverter.create(mapper,
-				mapper.getTypeFactory().constructMapType(Map.class, String.class, String.class));
+		this.claimsConverter = JsonbConverter.create(mapper, TrustedIssuerClaims.class);
 	}
 
 	Converter<String, NamespaceClientId> clientId() {
@@ -51,8 +50,8 @@ final class NamespaceConverters {
 		return stringListConverter;
 	}
 
-	Converter<JSONB, Map<String, String>> stringMap() {
-		return stringMapConverter;
+	Converter<JSONB, TrustedIssuerClaims> claims() {
+		return claimsConverter;
 	}
 
 }

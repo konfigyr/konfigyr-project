@@ -1,5 +1,6 @@
 package com.konfigyr.namespace;
 
+import com.konfigyr.security.TrustedIssuerClaims;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -9,7 +10,6 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +21,7 @@ import java.util.Map;
  * @param issuerUri OIDC issuer URI; must match the {@code iss} claim of subject tokens
  * @param jwksUri explicit JWKS endpoint; when {@code null}, resolved via OIDC discovery
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty list disables audience validation
- * @param customClaims extra claim name → expected string value assertions applied during JWT validation
+ * @param customClaims extra claim name → expected values assertions applied during JWT validation
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -32,7 +32,7 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull String issuerUri,
 		@Nullable String jwksUri,
 		@NonNull List<String> allowedAudiences,
-		@NonNull Map<String, String> customClaims
+		@NonNull TrustedIssuerClaims customClaims
 ) implements Serializable {
 
 	@Serial
@@ -41,8 +41,8 @@ public record NamespaceTrustedIssuerDefinition(
 	public NamespaceTrustedIssuerDefinition {
 		Assert.hasText(name, "NamespaceTrustedIssuerDefinition name must not be blank");
 		Assert.hasText(issuerUri, "NamespaceTrustedIssuerDefinition issuer URI must not be blank");
+		Assert.notNull(customClaims, "NamespaceTrustedIssuerDefinition custom claims must not be null");
 		allowedAudiences = List.copyOf(allowedAudiences);
-		customClaims = Map.copyOf(customClaims);
 	}
 
 	/**
@@ -64,7 +64,7 @@ public record NamespaceTrustedIssuerDefinition(
 		private String issuerUri;
 		private String jwksUri;
 		private final List<String> allowedAudiences = new ArrayList<>();
-		private final Map<String, String> customClaims = new HashMap<>();
+		private final TrustedIssuerClaims.Builder customClaims = TrustedIssuerClaims.builder();
 
 		private Builder() {
 		}
@@ -148,30 +148,29 @@ public record NamespaceTrustedIssuerDefinition(
 		}
 
 		/**
-		 * Adds a custom claim assertion.
+		 * Adds a custom claim assertion. The JWT must contain a claim with the given name that
+		 * carries all of the given expected values. Values of a previously added claim with the
+		 * same name are kept.
 		 *
 		 * @param claim claim name
-		 * @param value expected claim value
+		 * @param values expected claim values
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder customClaim(String claim, String value) {
-			this.customClaims.put(claim, value);
+		public Builder customClaim(String claim, String... values) {
+			this.customClaims.claim(claim, values);
 			return this;
 		}
 
 		/**
 		 * Replaces all custom claim assertions with the given map.
 		 *
-		 * @param customClaims claim name → expected value map, or {@code null} to clear
+		 * @param customClaims claim name → expected values map, or {@code null} to clear
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder customClaims(@Nullable Map<String, String> customClaims) {
-			this.customClaims.clear();
-			if (customClaims != null) {
-				this.customClaims.putAll(customClaims);
-			}
+		public Builder customClaims(@Nullable Map<String, ? extends Collection<String>> customClaims) {
+			this.customClaims.claims(customClaims);
 			return this;
 		}
 
@@ -184,7 +183,7 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull
 		public NamespaceTrustedIssuerDefinition build() {
 			return new NamespaceTrustedIssuerDefinition(name, description, issuerUri, jwksUri,
-					allowedAudiences, customClaims);
+					allowedAudiences, customClaims.build());
 		}
 
 	}
