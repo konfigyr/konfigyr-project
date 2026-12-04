@@ -4,9 +4,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.konfigyr.crypto.KeysetOperationsFactory;
 import com.konfigyr.crypto.KeysetStore;
 import com.konfigyr.crypto.jose.JoseAutoConfiguration;
-import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.KonfigyrIdentityKeysets;
-import com.konfigyr.identity.authentication.AccountIdentity;
 import com.konfigyr.identity.authentication.AccountIdentityService;
 import com.konfigyr.identity.authorization.client.CachingRegisteredClientRepository;
 import com.konfigyr.identity.authorization.client.DelegatingRegisteredClientRepository;
@@ -36,7 +34,6 @@ import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 
 import java.security.Security;
 import java.util.List;
@@ -137,12 +134,8 @@ public class AuthorizationConfiguration implements InitializingBean {
 	static ObjectMapper createObjectMapper(ClassLoader classLoader) {
 		Assert.notNull(classLoader, "Class loader must not be null");
 
-		final BasicPolymorphicTypeValidator.Builder validator = BasicPolymorphicTypeValidator.builder()
-				.allowIfSubType(AccountIdentity.class)
-				.allowIfSubType(EntityId.class);
-
 		return JsonMapper.builder()
-				.addModules(SecurityJacksonModules.getModules(classLoader, validator))
+				.addModules(SecurityJacksonModules.getModules(classLoader))
 				.build();
 	}
 
