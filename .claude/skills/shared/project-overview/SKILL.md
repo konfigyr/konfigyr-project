@@ -309,8 +309,29 @@ CLAUDE.md's top-level domain table.
 | `Namespace` | Aggregate root — `id`, `slug`, `name`, `description`, `avatar`, `createdAt`, `updatedAt`. No status/lifecycle field. |
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
-| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences`, `customClaims` (name → expected value assertions). Created via `NamespaceTrustedIssuerDefinition`. |
+| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences`, `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange). Created via `NamespaceTrustedIssuerDefinition`. |
 | `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
+
+### Trusted Issuer Custom Claims
+
+`TrustedIssuerClaims` (`konfigyr-core`, `com.konfigyr.security`) is an immutable value object that maps a
+claim name to the set of values a subject token must carry. It is built through `TrustedIssuerClaims.of(Map)` or
+its `Builder`, whose `claim(...)` method is the single place where claims are validated (non-blank name, at
+least one value, no blank values). It is stored as a jsonb object in `namespace_trusted_issuers.custom_claims`,
+serialized as a plain JSON object and exposed as a Spring Security `ClaimAccessor`.
+
+The REST API accepts and returns arrays only, for example `{"customClaims":{"groups":["backend","platform"]}}`
+(max 20 claims, max 20 values per claim).
+
+`konfigyr-identity` enforces the claims in `NimbusTrustedIssuerRegistry.buildDecoder`, with one `JwtClaimValidator`
+per claim. A token claim passes when it carries **all** expected values:
+
+- A string, number or boolean claim carries only itself, compared by its text form, so it passes only when exactly one value is expected.
+- An array claim carries its scalar items, compared by their text form.
+- A missing, null, empty or object claim never passes.
+
+A failure is reported as `invalid_request` with the description `Invalid subject_token: The {claim} claim is not valid`.
+It names the claim and never includes the expected value. An issuer without custom claims is not affected.
 
 ### NamespaceClientType: Three OAuth2 Client Shapes
 

@@ -42,6 +42,16 @@ There are two distinct token personas. Code that reads JWT claims must account f
 >
 > The claim is added whenever the *registered client's* `ClientSettings` carries a `NamespaceClientSettingNames.NAMESPACE` setting (`TokenCustomizer.customize(...)`, `konfigyr-identity`) — independent of grant or authentication type, and independent of `NamespaceClientType`. It's still absent from every user token issued today only because no currently provisioned registered client that can authorize a Konfigyr account is namespace-owned: the frontend's own client isn't one, and none of `SERVICE_ACCOUNT`, `AGENT`, or `WORKLOAD` currently has a client provisioned that authenticates a real member. If that ever changes for any of these types, the resulting token would carry the `namespace` claim despite being a user token by grant shape.
 
+### Workload token exchange: subject token validation
+
+For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `subject_token` through the
+namespace's `TrustedIssuer`. The signature, `iss`, timestamps, optional `aud` and the issuer's `customClaims`
+(`TrustedIssuerClaims`) are all checked. A token must carry all expected values of every custom claim.
+
+Any subject token validation failure, custom claim failures included, is returned as `invalid_request`
+(RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and never
+includes its expected value.
+
 ---
 
 ## @RequiresScope Annotation
