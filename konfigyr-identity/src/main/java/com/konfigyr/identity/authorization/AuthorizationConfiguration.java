@@ -64,9 +64,11 @@ public class AuthorizationConfiguration implements InitializingBean {
 	@Bean
 	AuthorizationService authorizationService(
 			DSLContext context, KeysetOperationsFactory keysetOperationsFactory,
-			ApplicationEventPublisher applicationEventPublisher, RegisteredClientRepository registeredClientRepository) {
+			ApplicationEventPublisher applicationEventPublisher, RegisteredClientRepository registeredClientRepository,
+			PrincipalResolver principalResolver) {
 		return new DefaultAuthorizationService(context, applicationEventPublisher, mapper.get(),
-				keysetOperationsFactory.create(KonfigyrIdentityKeysets.AUTHORIZATIONS), registeredClientRepository);
+				keysetOperationsFactory.create(KonfigyrIdentityKeysets.AUTHORIZATIONS), registeredClientRepository,
+				principalResolver);
 	}
 
 	@Bean
