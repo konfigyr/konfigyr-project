@@ -309,8 +309,17 @@ CLAUDE.md's top-level domain table.
 | `Namespace` | Aggregate root — `id`, `slug`, `name`, `description`, `avatar`, `createdAt`, `updatedAt`. No status/lifecycle field. |
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
-| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences`, `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange). Created via `NamespaceTrustedIssuerDefinition`. |
+| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange). Created via `NamespaceTrustedIssuerDefinition`. |
 | `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
+
+### Trusted Issuer Audiences
+
+Every namespace trusted issuer must have at least one allowed audience. `TrustedIssuersController` rejects a missing,
+empty or blank `allowedAudiences` with a 400 on create and update, and `NamespaceTrustedIssuerDefinition` asserts it.
+`NamespaceTrustedIssuerRepository` (`konfigyr-identity`) fails closed for stored issuers without an audience: the
+lookup throws `invalid_client`. The built-in GitHub and GitLab issuers (`WellKnownTrustedIssuers`) stay exempt and
+are validated without an audience. A token whose `aud` matches none of the allowed audiences is reported as
+`invalid_request`.
 
 ### Trusted Issuer Custom Claims
 
