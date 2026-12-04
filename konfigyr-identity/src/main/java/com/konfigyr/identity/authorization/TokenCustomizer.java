@@ -6,6 +6,7 @@ import com.konfigyr.identity.authentication.AccountIdentityUser;
 import com.konfigyr.security.KonfigyrClaimNames;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
@@ -13,7 +14,6 @@ import org.springframework.security.oauth2.jose.jws.JwsAlgorithm;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
-import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
@@ -36,8 +36,8 @@ import java.util.Set;
  *     authentication type</li>
  *     <li>{@code name}/{@code email} claims, when the principal resolves to an
  *     {@link AccountIdentity}, gated by the authorized {@code openid}/{@code email} scopes</li>
- *     <li>a {@code name} claim from the registered client's name, when the authentication is an
- *     {@link OAuth2ClientAuthenticationToken}</li>
+ *     <li>a {@code name} claim from the registered client's name, when the token is issued through the
+ *     {@code client_credentials} or the token exchange grant</li>
  * </ul>
  * ID tokens get {@code oid}, {@code email}, {@code name}, and {@code picture} claims, when the
  * principal resolves to an {@link AccountIdentity}.
@@ -91,7 +91,10 @@ final class TokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingContext>
 				customizeAccessToken(identity, authorizedScopes, context.getClaims());
 			}
 
-			if (authentication instanceof OAuth2ClientAuthenticationToken) {
+			final AuthorizationGrantType grantType = context.getAuthorizationGrantType();
+
+			if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(grantType)
+					|| AuthorizationGrantType.TOKEN_EXCHANGE.equals(grantType)) {
 				customizeAccessToken(registeredClient, context.getClaims());
 			}
 		}

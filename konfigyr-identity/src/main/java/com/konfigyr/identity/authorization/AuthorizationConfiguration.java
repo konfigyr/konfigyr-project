@@ -7,6 +7,7 @@ import com.konfigyr.crypto.jose.JoseAutoConfiguration;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.KonfigyrIdentityKeysets;
 import com.konfigyr.identity.authentication.AccountIdentity;
+import com.konfigyr.identity.authentication.AccountIdentityService;
 import com.konfigyr.identity.authorization.client.CachingRegisteredClientRepository;
 import com.konfigyr.identity.authorization.client.DelegatingRegisteredClientRepository;
 import com.konfigyr.identity.authorization.client.KonfigyrRegisteredClientRepository;
@@ -66,6 +67,11 @@ public class AuthorizationConfiguration implements InitializingBean {
 			ApplicationEventPublisher applicationEventPublisher, RegisteredClientRepository registeredClientRepository) {
 		return new DefaultAuthorizationService(context, applicationEventPublisher, mapper.get(),
 				keysetOperationsFactory.create(KonfigyrIdentityKeysets.AUTHORIZATIONS), registeredClientRepository);
+	}
+
+	@Bean
+	PrincipalResolver principalResolver(AccountIdentityService accountIdentityService, RegisteredClientRepository registeredClientRepository) {
+		return new DefaultPrincipalResolver(accountIdentityService, registeredClientRepository);
 	}
 
 	@Bean
