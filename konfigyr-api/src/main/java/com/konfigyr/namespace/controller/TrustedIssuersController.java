@@ -118,7 +118,7 @@ class TrustedIssuersController {
 			@Nullable @Length(max = 255) String description,
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
-			@Nullable @Size(max = 10) List<@NotBlank String> allowedAudiences,
+			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
 			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims
 	) {
 

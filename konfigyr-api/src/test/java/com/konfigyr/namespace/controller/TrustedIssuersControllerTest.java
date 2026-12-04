@@ -15,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -226,12 +227,71 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 
 	@Test
 	@Transactional
+	@DisplayName("should fail to create trusted issuer without allowed audiences")
+	void createTrustedIssuerWithoutAudiences() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"No audience\",\"issuerUri\":\"https://x.example.com\"}", "allowedAudiences");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with empty allowed audiences")
+	void createTrustedIssuerWithEmptyAudiences() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"No audience\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[]}",
+				"allowedAudiences");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with blank allowed audiences")
+	void createTrustedIssuerWithBlankAudiences() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"Blank audience\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"\", \"  \"]}",
+				"allowedAudiences[0]", "allowedAudiences[1]");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to update trusted issuer with blank allowed audiences")
+	void updateTrustedIssuerWithBlankAudiences() {
+		assertAudiencesRejected(
+				mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize()),
+				"{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\" \"]}",
+				"allowedAudiences[0]");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to update trusted issuer when all allowed audiences are removed")
+	void updateTrustedIssuerWithoutAudiences() {
+		assertAudiencesRejected(
+				mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize()),
+				"{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[]}",
+				"allowedAudiences");
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer when user is not a namespace admin")
+	void createTrustedIssuerWithoutAdminRole() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Not an admin\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(forbidden());
+	}
+
+	@Test
+	@Transactional
 	@DisplayName("should fail to create trusted issuer with reserved custom claim names")
 	void createTrustedIssuerWithReservedClaims() {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Reserved claims\",\"issuerUri\":\"https://ci.example.com\"," +
+				.content("{\"name\":\"Reserved claims\",\"issuerUri\":\"https://ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]," +
 						"\"customClaims\":{\"iss\":[\"a\"],\"exp\":[\"a\"],\"nbf\":[\"a\"],\"iat\":[\"a\"],\"aud\":[\"a\"]}}")
 				.exchange()
 				.assertThat()
@@ -269,7 +329,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Missing scope\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[]}")
+				.content("{\"name\":\"Missing scope\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -282,7 +342,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "unknown")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\"}")
+				.content("{\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -325,7 +385,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(9999).serialize())
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\"}")
+				.content("{\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -374,6 +434,25 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.hasMessageContaining("Could not find a namespace trusted issuer with the following identifier: %s",
 						EntityId.from(id).serialize())
 		));
+	}
+
+	private void assertAudiencesRejected(MockMvcTester.MockMvcRequestBuilder request, String body, String... pointers) {
+		request.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body)
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST)
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.isNotNull()
+								.isInstanceOf(Collection.class)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactlyInAnyOrder((Object[]) pointers)
+						)
+				));
 	}
 
 }

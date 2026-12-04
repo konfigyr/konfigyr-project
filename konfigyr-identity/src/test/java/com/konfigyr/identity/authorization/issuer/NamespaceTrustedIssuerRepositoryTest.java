@@ -7,11 +7,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 
@@ -48,17 +51,25 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("should resolve active namespace issuer with no jwks_uri and empty audiences")
+	@DisplayName("should resolve active namespace issuer with no jwks_uri")
 	void shouldResolveIssuerWithoutJwksUri() {
-		final var registration = repository.lookup(KONFIGYR_NAMESPACE, "https://ci-staging.konfigyr.com");
+		final var registration = repository.lookup(PERSONAL_NAMESPACE, "https://ci.john-doe.example.com");
 
 		assertThat(registration)
 				.isNotNull()
-				.returns("Konfigyr staging CI", TrustedIssuerRegistration::name)
-				.returns("https://ci-staging.konfigyr.com", TrustedIssuerRegistration::issuerUri)
+				.returns("Personal CI", TrustedIssuerRegistration::name)
+				.returns("https://ci.john-doe.example.com", TrustedIssuerRegistration::issuerUri)
 				.returns(null, TrustedIssuerRegistration::jwksUri)
-				.satisfies(it -> assertThat(it.allowedAudiences()).isEmpty())
+				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.customClaims().isEmpty()).isTrue());
+	}
+
+	@Test
+	@DisplayName("should reject active namespace issuer that has no allowed audiences")
+	void shouldRejectIssuerWithoutAudiences() {
+		assertThatExceptionOfType(OAuth2AuthenticationException.class)
+				.isThrownBy(() -> repository.lookup(KONFIGYR_NAMESPACE, "https://ci-staging.konfigyr.com"))
+				.satisfies(ex -> assertThat(ex.getError().getErrorCode()).isEqualTo(OAuth2ErrorCodes.INVALID_CLIENT));
 	}
 
 	@Test

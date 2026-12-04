@@ -11,6 +11,9 @@ import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -22,6 +25,9 @@ import static com.konfigyr.data.tables.NamespaceTrustedIssuers.NAMESPACE_TRUSTED
  * A {@link TrustedIssuerRepository} backed by the {@code namespace_trusted_issuers} database
  * table. Returns a {@link TrustedIssuerRegistration} only when an active entry exists for the
  * given namespace and issuer URI combination; returns {@code null} otherwise.
+ * <p>
+ * An active entry without any allowed audience is rejected with an {@code invalid_client} error,
+ * as audience validation can't be turned off for namespace issuers.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -64,22 +70,30 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 
 	private TrustedIssuerRegistration toRegistration(Record record) {
 		final String id = EntityId.from(record.get(NAMESPACE_TRUSTED_ISSUERS.ID)).serialize();
+		final List<String> audiences = record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, audiencesConverter);
 
-		if (log.isDebugEnabled()) {
-			log.debug("Resolved namespace trusted issuer: [id={}, issuer={}]",
-					id, record.get(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI));
+		if (audiences.isEmpty()) {
+			throw new OAuth2AuthenticationException(new OAuth2Error(
+					OAuth2ErrorCodes.INVALID_CLIENT,
+					"Trusted issuer does not specify an audience: %s".formatted(
+							record.get(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI)),
+					NimbusTrustedIssuerRegistry.OAUTH2_ERROR_URI
+			));
 		}
 
-		final List<String> audiences = record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, audiencesConverter);
-		final TrustedIssuerClaims claims = record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, claimsConverter);
-
-		return TrustedIssuerRegistration.withId(id)
+		final TrustedIssuerRegistration registration = TrustedIssuerRegistration.withId(id)
 				.name(record.get(NAMESPACE_TRUSTED_ISSUERS.NAME))
 				.issuerUri(record.get(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI))
 				.jwksUri(record.get(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI))
+				.customClaims(record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, claimsConverter))
 				.allowedAudiences(audiences)
-				.customClaims(claims)
 				.build();
+
+		if (log.isDebugEnabled()) {
+			log.debug("Resolved namespace trusted issuer: [id={}, issuer={}]", id, registration.issuerUri());
+		}
+
+		return registration;
 	}
 
 }

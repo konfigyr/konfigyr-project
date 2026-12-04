@@ -20,7 +20,7 @@ import java.util.Map;
  * @param description optional description
  * @param issuerUri OIDC issuer URI; must match the {@code iss} claim of subject tokens
  * @param jwksUri explicit JWKS endpoint; when {@code null}, resolved via OIDC discovery
- * @param allowedAudiences set of accepted {@code aud} claim values; an empty list disables audience validation
+ * @param allowedAudiences accepted {@code aud} claim values; must contain at least one value
  * @param customClaims extra claim name → expected values assertions applied during JWT validation
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -42,6 +42,7 @@ public record NamespaceTrustedIssuerDefinition(
 		Assert.hasText(name, "NamespaceTrustedIssuerDefinition name must not be blank");
 		Assert.hasText(issuerUri, "NamespaceTrustedIssuerDefinition issuer URI must not be blank");
 		Assert.notNull(customClaims, "NamespaceTrustedIssuerDefinition custom claims must not be null");
+		Assert.notEmpty(allowedAudiences, "NamespaceTrustedIssuerDefinition allowed audiences must not be empty");
 		allowedAudiences = List.copyOf(allowedAudiences);
 	}
 
@@ -133,7 +134,7 @@ public record NamespaceTrustedIssuerDefinition(
 
 		/**
 		 * Replaces all accepted {@code aud} claim values with the given collection.
-		 * An empty list disables audience validation.
+		 * Blank values are ignored.
 		 *
 		 * @param allowedAudiences accepted audience values, or {@code null} to clear
 		 * @return this builder

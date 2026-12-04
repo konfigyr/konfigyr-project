@@ -1048,6 +1048,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		final var definition = NamespaceTrustedIssuerDefinition.builder()
 				.name("Attempt")
 				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api")
 				.build();
 
 		assertThatExceptionOfType(NamespaceTrustedIssuerNotFoundException.class)
@@ -1062,12 +1063,26 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		final var definition = NamespaceTrustedIssuerDefinition.builder()
 				.name("Attempt")
 				.issuerUri("https://unknown.example.com")
+				.allowedAudience("konfigyr-api")
 				.build();
 
 		assertThatExceptionOfType(NamespaceTrustedIssuerNotFoundException.class)
 				.isThrownBy(() -> manager.updateTrustedIssuer(lookupNamespace("konfigyr"), EntityId.from(9999), definition));
 
 		assertThat(events.eventOfTypeWasPublished(NamespaceEvent.TrustedIssuerUpdated.class)).isFalse();
+	}
+
+	@Test
+	@DisplayName("should fail to build trusted issuer definition without allowed audiences")
+	void shouldNotBuildTrustedIssuerDefinitionWithoutAudiences() {
+		final var builder = NamespaceTrustedIssuerDefinition.builder()
+				.name("Attempt")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("  ");
+
+		assertThatIllegalArgumentException()
+				.isThrownBy(builder::build)
+				.withMessageContaining("allowed audiences must not be empty");
 	}
 
 	@Test

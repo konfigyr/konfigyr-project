@@ -52,6 +52,9 @@ Any subject token validation failure, custom claim failures included, is returne
 (RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and never
 includes its expected value.
 
+Namespace issuers must carry at least one allowed audience. A stored namespace issuer without any is rejected
+at lookup with `invalid_client` (fail closed). The built-in GitHub and GitLab issuers are exempt.
+
 ---
 
 ## @RequiresScope Annotation
