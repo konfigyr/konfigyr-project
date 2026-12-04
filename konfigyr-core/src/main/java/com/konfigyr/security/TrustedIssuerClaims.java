@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Immutable value object that holds the custom claim assertions of a trusted issuer.
@@ -96,6 +97,19 @@ public final class TrustedIssuerClaims implements ClaimAccessor, Serializable {
 	@Override
 	public Map<String, Object> getClaims() {
 		return Collections.unmodifiableMap(claims);
+	}
+
+	/**
+	 * Performs the given action for each claim assertion.
+	 * <p>
+	 * The action receives the claim name and the immutable set of values that the claim must carry.
+	 * <p>
+	 * The iteration order is not specified.
+	 *
+	 * @param action the action to be performed for each claim, can't be {@literal null}
+	 */
+	public void forEach(BiConsumer<String, Set<String>> action) {
+		claims.forEach(action);
 	}
 
 	@Override

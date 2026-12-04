@@ -31,10 +31,8 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Nimbus-backed {@link TrustedIssuerRegistry} that resolves and verifies JWT subject
@@ -266,8 +264,40 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			validators.add(new AnyAudienceValidator(issuer.allowedAudiences()));
 		}
 
+		issuer.customClaims().forEach((claim, expected) ->
+				validators.add(new JwtClaimValidator<>(claim, value -> carriesAll(value, expected))));
+
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(validators));
 		return decoder;
+	}
+
+	/**
+	 * Checks that the token claim value carries all of the expected values. Scalar values (strings,
+	 * numbers and booleans) are compared by their text form. A scalar claim carries only itself,
+	 * an array claim carries its scalar items, and any other type carries nothing.
+	 *
+	 * @param value the token claim value, may be {@literal null} when the claim is missing
+	 * @param expected the values that the claim must carry
+	 * @return {@literal true} when the claim carries all of the expected values
+	 */
+	private static boolean carriesAll(@Nullable Object value, Set<String> expected) {
+		if (isScalar(value)) {
+			return expected.size() == 1 && expected.contains(value.toString());
+		}
+
+		if (value instanceof Collection<?> values) {
+			return values.stream()
+					.filter(NimbusTrustedIssuerRegistry::isScalar)
+					.map(Object::toString)
+					.collect(Collectors.toUnmodifiableSet())
+					.containsAll(expected);
+		}
+
+		return false;
+	}
+
+	private static boolean isScalar(@Nullable Object value) {
+		return value instanceof String || value instanceof Number || value instanceof Boolean;
 	}
 
 	/**
