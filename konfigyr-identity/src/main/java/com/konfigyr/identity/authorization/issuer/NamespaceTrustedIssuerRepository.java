@@ -2,6 +2,7 @@ package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.security.TrustedIssuerClaims;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.Converter;
 import org.jooq.DSLContext;
@@ -31,11 +32,13 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 
 	private final DSLContext context;
 	private final Converter<JSONB, List<String>> audiencesConverter;
+	private final Converter<JSONB, @Nullable TrustedIssuerClaims> claimsConverter;
 
 	NamespaceTrustedIssuerRepository(DSLContext context, JsonMapper jsonMapper) {
 		this.context = context;
 		this.audiencesConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
 				.constructCollectionType(List.class, String.class));
+		this.claimsConverter = JsonbConverter.create(jsonMapper, TrustedIssuerClaims.class);
 	}
 
 	@Nullable
@@ -47,7 +50,8 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 						NAMESPACE_TRUSTED_ISSUERS.NAME,
 						NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI,
 						NAMESPACE_TRUSTED_ISSUERS.JWKS_URI,
-						NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES
+						NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES,
+						NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS
 				)
 				.from(NAMESPACE_TRUSTED_ISSUERS)
 				.where(DSL.and(
@@ -67,12 +71,14 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 		}
 
 		final List<String> audiences = record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, audiencesConverter);
+		final TrustedIssuerClaims claims = record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, claimsConverter);
 
 		return TrustedIssuerRegistration.withId(id)
 				.name(record.get(NAMESPACE_TRUSTED_ISSUERS.NAME))
 				.issuerUri(record.get(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI))
 				.jwksUri(record.get(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI))
 				.allowedAudiences(audiences)
+				.customClaims(claims)
 				.build();
 	}
 

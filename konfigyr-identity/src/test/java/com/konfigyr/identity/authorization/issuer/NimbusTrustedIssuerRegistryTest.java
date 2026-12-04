@@ -19,13 +19,16 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.Closeable;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.*;
@@ -183,6 +186,156 @@ class NimbusTrustedIssuerRegistryTest {
 	}
 
 	@Test
+	@DisplayName("should accept a JWT that carries all configured custom claims")
+	void acceptsTokenWithMatchingCustomClaims() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("production"), "org", List.of("konfigyr"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException()
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+						.verify(signToken(Map.of("environment", "production", "org", "konfigyr"))));
+	}
+
+	@Test
+	@DisplayName("should accept a JWT with an array claim that contains all expected values")
+	void acceptsTokenWithArrayClaimContainingAllValues() {
+		doReturn(registrationWithClaims(Map.of("groups", List.of("backend", "platform"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException()
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+						.verify(signToken(Map.of("groups", List.of("platform", "ops", "backend")))));
+	}
+
+	@Test
+	@DisplayName("should accept a JWT when the issuer has no custom claims")
+	void acceptsTokenWhenNoCustomClaimsAreConfigured() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException()
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+						.verify(signToken(Map.of("environment", "anything"))));
+	}
+
+	@Test
+	@DisplayName("should reject a JWT that lacks a configured custom claim")
+	void rejectsTokenWithMissingCustomClaim() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of()), "environment");
+	}
+
+	@Test
+	@DisplayName("should reject a JWT with a different custom claim value")
+	void rejectsTokenWithDifferentCustomClaimValue() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of("environment", "staging")), "environment");
+	}
+
+	@Test
+	@DisplayName("should reject a JWT that matches only some of the configured custom claims")
+	void rejectsTokenMatchingOnlySomeCustomClaims() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("production"), "org", List.of("konfigyr"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of("environment", "production", "org", "other")), "org");
+	}
+
+	@Test
+	@DisplayName("should reject a JWT with an array claim that misses one of the expected values")
+	void rejectsTokenWithArrayClaimMissingValue() {
+		doReturn(registrationWithClaims(Map.of("groups", List.of("backend", "platform"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of("groups", List.of("backend", "ops"))), "groups");
+	}
+
+	@Test
+	@DisplayName("should reject a JWT with a string claim when several values are expected")
+	void rejectsTokenWithStringClaimWhenSeveralValuesAreExpected() {
+		doReturn(registrationWithClaims(Map.of("groups", List.of("backend", "platform"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of("groups", "backend")), "groups");
+	}
+
+	@Test
+	@DisplayName("should reject a JWT with an empty, blank or null custom claim value")
+	void rejectsTokenWithEmptyCustomClaimValue() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var empty = new HashMap<String, Object>();
+		empty.put("environment", null);
+
+		assertClaimRejected(signToken(Map.of("environment", "")), "environment");
+		assertClaimRejected(signToken(Map.of("environment", " ")), "environment");
+		assertClaimRejected(signToken(Map.of("environment", List.of())), "environment");
+		assertClaimRejected(signToken(empty), "environment");
+	}
+
+	@Test
+	@DisplayName("should accept a JWT with a number or boolean claim that matches the expected text value")
+	void acceptsTokenWithScalarCustomClaimValue() {
+		doReturn(registrationWithClaims(Map.of("level", List.of("1"), "verified", List.of("true"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException()
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+						.verify(signToken(Map.of("level", 1, "verified", true))));
+	}
+
+	@Test
+	@DisplayName("should accept a JWT with an array claim of scalars that matches the expected text values")
+	void acceptsTokenWithScalarArrayCustomClaimValue() {
+		doReturn(registrationWithClaims(Map.of("levels", List.of("1", "true", "admin"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException()
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+						.verify(signToken(Map.of("levels", List.of(1, true, "admin", Map.of("a", "b"))))));
+	}
+
+	@Test
+	@DisplayName("should reject a JWT with a scalar claim that differs from the expected text value")
+	void rejectsTokenWithDifferentScalarCustomClaimValue() {
+		doReturn(registrationWithClaims(Map.of("level", List.of("1"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of("level", 2)), "level");
+		assertClaimRejected(signToken(Map.of("level", true)), "level");
+	}
+
+	@Test
+	@DisplayName("should reject a JWT with an object claim or an array of objects")
+	void rejectsTokenWithUnsupportedCustomClaimType() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken(Map.of("environment", Map.of("name", "production"))), "environment");
+		assertClaimRejected(signToken(Map.of("environment", List.of(Map.of("name", "production")))), "environment");
+	}
+
+	@Test
+	@DisplayName("should name the rejected custom claim but not its expected value")
+	void doesNotLeakExpectedCustomClaimValue() {
+		doReturn(registrationWithClaims(Map.of("environment", List.of("secret-production"))))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatExceptionOfType(JwtValidationException.class)
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri())
+						.verify(signToken(Map.of("environment", "other-value"))))
+				.satisfies(ex -> assertThat(ex.getErrors())
+						.extracting(OAuth2Error::getDescription)
+						.singleElement(InstanceOfAssertFactories.STRING)
+						.contains("environment")
+						.doesNotContain("secret-production", "other-value"));
+	}
+
+	@Test
 	@DisplayName("should close the evicted JWK source and rebuild it on the next request")
 	void closesJwkSourceOnEvictionAndRebuildsOnNextRequest() {
 		final var registration = registration(stubs.keysetUri());
@@ -221,6 +374,34 @@ class NimbusTrustedIssuerRegistryTest {
 				.jwksUri(jwksUri)
 				.allowedAudiences(audiences)
 				.build();
+	}
+
+	private TrustedIssuerRegistration registrationWithClaims(Map<String, List<String>> customClaims) {
+		return TrustedIssuerRegistration.withId("test-issuer")
+				.issuerUri(stubs.issuerUri())
+				.name("Test Issuer")
+				.jwksUri(stubs.keysetUri())
+				.customClaims(customClaims)
+				.build();
+	}
+
+	private void assertClaimRejected(String token, String claim) {
+		assertThatExceptionOfType(JwtValidationException.class)
+				.isThrownBy(() -> registry.get(NAMESPACE, stubs.issuerUri()).verify(token))
+				.satisfies(ex -> assertThat(ex.getErrors())
+						.extracting(OAuth2Error::getDescription)
+						.singleElement(InstanceOfAssertFactories.STRING)
+						.contains(claim));
+	}
+
+	private String signToken(Map<String, Object> customClaims) {
+		final var claims = new JWTClaimsSet.Builder()
+				.subject("repo:acme/api:ref:refs/heads/main")
+				.expirationTime(Date.from(Instant.now().plusSeconds(300)));
+
+		customClaims.forEach(claims::claim);
+
+		return stubs.issue(claims);
 	}
 
 	private String signToken(String subject, Instant expiry, String... audiences) {

@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
@@ -38,6 +40,10 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 				.returns("https://ci.konfigyr.com/jwks.json", TrustedIssuerRegistration::jwksUri)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactly("konfigyr-api")
+				)
+				.satisfies(it -> assertThat(it.customClaims().asMap())
+						.containsOnlyKeys("environment")
+						.containsEntry("environment", Set.of("production"))
 				);
 	}
 
@@ -51,7 +57,8 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 				.returns("Konfigyr staging CI", TrustedIssuerRegistration::name)
 				.returns("https://ci-staging.konfigyr.com", TrustedIssuerRegistration::issuerUri)
 				.returns(null, TrustedIssuerRegistration::jwksUri)
-				.satisfies(it -> assertThat(it.allowedAudiences()).isEmpty());
+				.satisfies(it -> assertThat(it.allowedAudiences()).isEmpty())
+				.satisfies(it -> assertThat(it.customClaims().isEmpty()).isTrue());
 	}
 
 	@Test

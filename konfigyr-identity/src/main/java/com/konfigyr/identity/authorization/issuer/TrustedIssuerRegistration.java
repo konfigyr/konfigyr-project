@@ -1,5 +1,6 @@
 package com.konfigyr.identity.authorization.issuer;
 
+import com.konfigyr.security.TrustedIssuerClaims;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
@@ -10,6 +11,7 @@ import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -27,6 +29,8 @@ import java.util.Set;
  *                resolves the endpoint via OIDC discovery ({@code /.well-known/openid-configuration})
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty set
  *                          disables audience validation for this issuer
+ * @param customClaims claim assertions that subject tokens must satisfy; empty claims disable
+ *                     the custom claim validation for this issuer
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -36,7 +40,8 @@ public record TrustedIssuerRegistration(
 		String issuerUri,
 		String name,
 		@Nullable String jwksUri,
-		Set<String> allowedAudiences
+		Set<String> allowedAudiences,
+		TrustedIssuerClaims customClaims
 ) implements Serializable {
 
 	@Serial
@@ -46,6 +51,7 @@ public record TrustedIssuerRegistration(
 		Assert.hasText(id, "Trusted issuer registration identifier must not be blank");
 		Assert.hasText(issuerUri, "Trusted issuer URI must not be blank");
 		Assert.hasText(name, "Trusted issuer name must not be blank");
+		Assert.notNull(customClaims, "Trusted issuer custom claims must not be null");
 		allowedAudiences = Set.copyOf(allowedAudiences);
 	}
 
@@ -72,7 +78,8 @@ public record TrustedIssuerRegistration(
 				.issuerUri(registration.issuerUri())
 				.name(registration.name())
 				.jwksUri(registration.jwksUri())
-				.allowedAudiences(registration.allowedAudiences());
+				.allowedAudiences(registration.allowedAudiences())
+				.customClaims(registration.customClaims());
 	}
 
 	/**
@@ -88,6 +95,7 @@ public record TrustedIssuerRegistration(
 		@Nullable private String issuerUri;
 		@Nullable private String name;
 		@Nullable private String jwksUri;
+		@Nullable private TrustedIssuerClaims customClaims;
 		private final Set<String> allowedAudiences = new HashSet<>();
 
 		private Builder(String id) {
@@ -168,13 +176,41 @@ public record TrustedIssuerRegistration(
 		}
 
 		/**
+		 * Sets the custom claim assertions that subject tokens must satisfy.
+		 * <p>
+		 * When not set or set to {@code null}, no custom claim assertion is applied.
+		 *
+		 * @param customClaims the custom claim assertions, or {@code null} to clear
+		 * @return this builder
+		 */
+		public Builder customClaims(@Nullable TrustedIssuerClaims customClaims) {
+			this.customClaims = customClaims;
+			return this;
+		}
+
+		/**
+		 * Sets the custom claim assertions from the given claim name to expected values map.
+		 * <p>
+		 * When {@code null}, no custom claim assertion is applied.
+		 *
+		 * @param customClaims the claim name to expected values map, or {@code null} to clear
+		 * @return this builder
+		 * @throws IllegalArgumentException if any of the claim assertions is not valid
+		 * @see TrustedIssuerClaims#of(Map)
+		 */
+		public Builder customClaims(@Nullable Map<String, ? extends Collection<String>> customClaims) {
+			return customClaims(customClaims == null ? null : TrustedIssuerClaims.of(customClaims));
+		}
+
+		/**
 		 * Builds and returns the {@link TrustedIssuerRegistration}.
 		 *
 		 * @return the registration
 		 * @throws IllegalArgumentException if {@code issuerUri} or {@code name} are not set or blank
 		 */
 		public TrustedIssuerRegistration build() {
-			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences);
+			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences,
+					customClaims == null ? TrustedIssuerClaims.empty() : customClaims);
 		}
 
 	}

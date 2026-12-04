@@ -1,6 +1,7 @@
 package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.support.SearchQuery;
 import org.jmolecules.ddd.annotation.Association;
 import org.jmolecules.ddd.annotation.Entity;
@@ -16,7 +17,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -31,7 +31,7 @@ import java.util.Map;
  * @param jwksUri explicit JWKS endpoint; when {@code null}, resolved via OIDC discovery
  * @param active whether this issuer is currently trusted
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty list disables audience validation
- * @param customClaims extra claim name → expected string value assertions applied during JWT validation
+ * @param customClaims extra claim name → expected values assertions applied during JWT validation
  * @param createdAt creation timestamp
  * @param updatedAt last-updated timestamp
  * @author Vladimir Spasic
@@ -47,7 +47,7 @@ public record NamespaceTrustedIssuer(
 		@Nullable String jwksUri,
 		boolean active,
 		@NonNull List<String> allowedAudiences,
-		@NonNull Map<String, String> customClaims,
+		@NonNull TrustedIssuerClaims customClaims,
 		@Nullable OffsetDateTime createdAt,
 		@Nullable OffsetDateTime updatedAt
 ) implements Serializable {
@@ -66,8 +66,8 @@ public record NamespaceTrustedIssuer(
 		Assert.notNull(namespace, "NamespaceTrustedIssuer namespace id must not be null");
 		Assert.hasText(name, "NamespaceTrustedIssuer name must not be blank");
 		Assert.hasText(issuerUri, "NamespaceTrustedIssuer issuer URI must not be blank");
+		Assert.notNull(customClaims, "NamespaceTrustedIssuer custom claims must not be null");
 		allowedAudiences = List.copyOf(allowedAudiences);
-		customClaims = Map.copyOf(customClaims);
 	}
 
 	/**
@@ -92,7 +92,7 @@ public record NamespaceTrustedIssuer(
 		private String jwksUri;
 		private boolean active = true;
 		private final List<String> allowedAudiences = new ArrayList<>();
-		private final Map<String, String> customClaims = new HashMap<>();
+		private final TrustedIssuerClaims.Builder customClaims = TrustedIssuerClaims.builder();
 		private OffsetDateTime createdAt;
 		private OffsetDateTime updatedAt;
 
@@ -258,31 +258,29 @@ public record NamespaceTrustedIssuer(
 		}
 
 		/**
-		 * Adds a custom claim assertion. The JWT must contain a claim with the given name whose
-		 * string value equals the given expected value.
+		 * Adds a custom claim assertion. The JWT must contain a claim with the given name that
+		 * carries all of the given expected values. Values of a previously added claim with the
+		 * same name are replaced.
 		 *
 		 * @param claim claim name
-		 * @param value expected claim value
+		 * @param values expected claim values
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder customClaim(String claim, String value) {
-			this.customClaims.put(claim, value);
+		public Builder customClaim(String claim, String... values) {
+			this.customClaims.claim(claim, values);
 			return this;
 		}
 
 		/**
 		 * Replaces all custom claim assertions with the given map.
 		 *
-		 * @param customClaims claim name → expected value map, or {@code null} to clear
+		 * @param customClaims claim name → expected values map, or {@code null} to clear
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder customClaims(@Nullable Map<String, String> customClaims) {
-			this.customClaims.clear();
-			if (customClaims != null) {
-				this.customClaims.putAll(customClaims);
-			}
+		public Builder customClaims(@Nullable Map<String, ? extends Collection<String>> customClaims) {
+			this.customClaims.claims(customClaims);
 			return this;
 		}
 
@@ -346,7 +344,7 @@ public record NamespaceTrustedIssuer(
 			Assert.hasText(issuerUri, "Namespace trusted issuer issuer URI can not be blank");
 
 			return new NamespaceTrustedIssuer(id, namespace, name, description, issuerUri,
-					jwksUri, active, allowedAudiences, customClaims, createdAt, updatedAt);
+					jwksUri, active, allowedAudiences, customClaims.build(), createdAt, updatedAt);
 		}
 
 	}

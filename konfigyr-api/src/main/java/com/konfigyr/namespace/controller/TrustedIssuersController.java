@@ -5,6 +5,7 @@ import com.konfigyr.hateoas.EntityModel;
 import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.*;
 import com.konfigyr.security.OAuthScope;
+import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.support.SearchQuery;
 import jakarta.validation.constraints.*;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequiredArgsConstructor
@@ -105,13 +107,19 @@ class TrustedIssuersController {
 		return namespaces.findBySlug(slug).orElseThrow(() -> new NamespaceNotFoundException(slug));
 	}
 
+	/**
+	 * Matches any claim name that is not one of the {@link TrustedIssuerClaims#RESERVED_CLAIMS reserved claims}.
+	 */
+	static final String RESERVED_CLAIMS_PATTERN = "^(?!(iss|exp|nbf|iat)$).*$";
+	static final String RESERVED_CLAIMS_MESSAGE = "must not be a reserved claim (iss, exp, nbf or iat)";
+
 	record TrustedIssuerAttributes(
 			@NotBlank @Length(min = 3, max = 30) String name,
 			@Nullable @Length(max = 255) String description,
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
 			@Nullable @Size(max = 10) List<@NotBlank String> allowedAudiences,
-			@Nullable @Size(max = 20) Map<@NotBlank String, @NotBlank String> customClaims
+			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims
 	) {
 
 		NamespaceTrustedIssuerDefinition toDefinition() {
