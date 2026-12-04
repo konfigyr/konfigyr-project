@@ -162,7 +162,7 @@ public class RegisteredNamespaceClientRepository implements RegisteredClientRepo
 	}
 
 	private static void applyWorkloadSettings(ClientSettings.Builder builder, NamespaceApplicationSettings settings) {
-		if (settings instanceof NamespaceApplicationSettings.WorkloadSettings(String issuerUri, String subjectPattern)) {
+		if (settings instanceof NamespaceApplicationSettings.WorkloadSettings(String issuerUri, String subjectPattern, var conditions)) {
 			RegisteredClientSettings.mapper().from(issuerUri)
 					.whenHasText()
 					.to(uri -> builder.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, uri));
