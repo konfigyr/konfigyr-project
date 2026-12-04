@@ -49,6 +49,8 @@ provider. Google and SAML are not implemented.
 Key responsibilities:
 - Delegates authentication to external providers; never stores credentials itself
 - Maps external user identities to local `Account` records
+- Stores OAuth2 authorizations as a principal reference (`ACCOUNT` or `CLIENT`) that is resolved again on read, never a
+  serialized authentication (see `spring-security-oauth2`)
 - Issues PS256-signed JWT access tokens and ID tokens (ES256 is only used to *verify* tokens from
   trusted external issuers, never for Konfigyr-issued tokens)
 - Exposes standard OIDC endpoints: JWKS (`/oauth/jwks`), discovery (`.well-known`), userinfo
