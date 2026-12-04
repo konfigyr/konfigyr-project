@@ -347,7 +347,7 @@ class DefaultAuthorizationService implements AuthorizationService {
 	@Transactional(propagation = Propagation.REQUIRES_NEW, label = "authorization-service.authorization-consent-revoked")
 	void onConsentRevoked(AuthorizationConsentEvent.Revoked event) {
 		final OAuth2AuthorizationConsent consent = event.consent();
-		remove(consent.getPrincipalName(), consent.getRegisteredClientId());
+		remove(consent.getRegisteredClientId(), consent.getPrincipalName());
 	}
 
 	void remove(String registeredClientId, String principalName) {
