@@ -11,6 +11,7 @@ import com.konfigyr.security.OAuthScopes;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.support.Avatar;
 import com.konfigyr.support.SearchQuery;
+import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.support.Slug;
 import com.konfigyr.test.AbstractIntegrationTest;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -23,6 +24,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.modulith.test.AssertablePublishedEvents;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.FieldError;
 
@@ -1072,6 +1074,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.customClaim("environment", "production")
 				.customClaim("groups", "backend", "platform")
 				.maxTokenAge(Duration.ofMinutes(30))
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384, SignatureAlgorithm.RS256))
 				.build();
 
 		final var issuer = manager.createTrustedIssuer(namespace, definition);
@@ -1086,6 +1089,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.returns(Duration.ofMinutes(30), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms())
+						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
 				.satisfies(it -> assertThat(it.customClaims().asMap())
 						.containsEntry("environment", Set.of("production"))
 						.containsEntry("groups", Set.of("backend", "platform")));
@@ -1112,6 +1117,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.jwksUri("https://ci.konfigyr.com/updated-jwks.json")
 				.allowedAudience("konfigyr-api")
 				.allowedAudience("konfigyr-cli")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
 				.build();
 
 		final var issuer = manager.updateTrustedIssuer(namespace, EntityId.from(1), definition);
@@ -1126,6 +1132,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(null, NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.ES384))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty());
 
 		assertThat(issuer.updatedAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
@@ -1143,6 +1150,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.name("Attempt")
 				.issuerUri("https://ci.konfigyr.com")
 				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
 				.build();
 
 		assertThatExceptionOfType(NamespaceTrustedIssuerNotFoundException.class)
@@ -1158,6 +1166,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.name("Attempt")
 				.issuerUri("https://unknown.example.com")
 				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
 				.build();
 
 		assertThatExceptionOfType(NamespaceTrustedIssuerNotFoundException.class)
@@ -1172,11 +1181,79 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		final var builder = NamespaceTrustedIssuerDefinition.builder()
 				.name("Attempt")
 				.issuerUri("https://ci.konfigyr.com")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
 				.allowedAudience("  ");
 
 		assertThatIllegalArgumentException()
 				.isThrownBy(builder::build)
 				.withMessageContaining("allowed audiences must not be empty");
+	}
+
+	@Test
+	@DisplayName("should fail to build trusted issuer definition without allowed algorithms")
+	void shouldNotBuildTrustedIssuerDefinitionWithoutAlgorithms() {
+		final var builder = NamespaceTrustedIssuerDefinition.builder()
+				.name("Attempt")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api");
+
+		assertThatIllegalArgumentException()
+				.isThrownBy(builder::build)
+				.withMessageContaining("allowed algorithms must not be empty");
+	}
+
+	@Test
+	@DisplayName("should fail to build trusted issuer definition when the allowed algorithms are cleared")
+	void shouldNotBuildTrustedIssuerDefinitionWithClearedAlgorithms() {
+		final var builder = NamespaceTrustedIssuerDefinition.builder()
+				.name("Attempt")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
+				.allowedAlgorithms(null);
+
+		assertThatIllegalArgumentException()
+				.isThrownBy(builder::build)
+				.withMessageContaining("allowed algorithms must not be empty");
+	}
+
+	@Test
+	@DisplayName("should fail to create trusted issuer definition with empty algorithms")
+	void shouldNotCreateDefinitionWithoutAlgorithms() {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new NamespaceTrustedIssuerDefinition(
+						"Attempt", null, "https://ci.konfigyr.com", null, List.of("konfigyr-api"),
+						TrustedIssuerClaims.empty(), null, Set.of()
+				))
+				.withMessageContaining("allowed algorithms must not be empty");
+	}
+
+	@Test
+	@DisplayName("should fail to build trusted issuer without allowed algorithms")
+	void shouldNotBuildTrustedIssuerWithoutAlgorithms() {
+		final var builder = NamespaceTrustedIssuer.builder()
+				.id(1L)
+				.namespace(2L)
+				.name("Attempt")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
+				.allowedAlgorithms(null);
+
+		assertThatIllegalArgumentException()
+				.isThrownBy(builder::build)
+				.withMessageContaining("allowed algorithms must not be empty");
+	}
+
+	@Test
+	@DisplayName("should fail to create trusted issuer with empty algorithms")
+	void shouldNotCreateTrustedIssuerWithoutAlgorithms() {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> new NamespaceTrustedIssuer(
+						EntityId.from(1), EntityId.from(2), "Attempt", null, "https://ci.konfigyr.com", null, true,
+						List.of("konfigyr-api"), TrustedIssuerClaims.empty(), null, Set.of(), null, null
+				))
+				.withMessageContaining("allowed algorithms must not be empty");
 	}
 
 	@Test

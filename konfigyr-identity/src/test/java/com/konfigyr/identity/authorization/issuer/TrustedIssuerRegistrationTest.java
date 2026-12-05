@@ -1,12 +1,15 @@
 package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.security.PatternClaimCondition;
+import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -66,6 +69,44 @@ class TrustedIssuerRegistrationTest {
 	void shouldRejectNonPositiveMaxTokenAge() {
 		assertThatIllegalArgumentException().isThrownBy(() -> builder().maxTokenAge(Duration.ZERO).build());
 		assertThatIllegalArgumentException().isThrownBy(() -> builder().maxTokenAge(Duration.ofSeconds(-1)).build());
+	}
+
+	@Test
+	@DisplayName("should allow only RS256 by default and keep the algorithms when copied")
+	void shouldKeepAllowedAlgorithmsWhenCopied() {
+		assertThat(builder().build().allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256);
+
+		final var original = builder()
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384, SignatureAlgorithm.PS256))
+				.build();
+
+		assertThat(TrustedIssuerRegistration.from(original).build().allowedAlgorithms())
+				.containsExactlyInAnyOrder(SignatureAlgorithm.ES384, SignatureAlgorithm.PS256);
+	}
+
+	@Test
+	@DisplayName("should replace the algorithms and fall back to RS256 when they are cleared")
+	void shouldReplaceAllowedAlgorithms() {
+		assertThat(builder()
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES256))
+				.build().allowedAlgorithms())
+				.containsExactly(SignatureAlgorithm.ES256);
+
+		assertThat(builder()
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
+				.allowedAlgorithms(null)
+				.build().allowedAlgorithms())
+				.containsExactly(SignatureAlgorithm.RS256);
+	}
+
+	@Test
+	@DisplayName("should reject a registration without allowed algorithms")
+	void shouldRejectEmptyAllowedAlgorithms() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new TrustedIssuerRegistration(
+				"test", "https://issuer.example.com", "Test", null, Set.of("konfigyr-api"),
+				TrustedIssuerClaims.empty(), List.of(), null, Set.of()
+		));
 	}
 
 	private static TrustedIssuerRegistration.Builder builder() {

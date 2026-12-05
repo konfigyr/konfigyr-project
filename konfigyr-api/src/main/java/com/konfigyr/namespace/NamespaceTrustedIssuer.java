@@ -8,6 +8,7 @@ import org.jmolecules.ddd.annotation.Entity;
 import org.jmolecules.ddd.annotation.Identity;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.util.Assert;
 
 import java.io.Serial;
@@ -18,8 +19,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Represents an OIDC issuer that a namespace trusts for Workload Identity token exchange.
@@ -34,6 +38,7 @@ import java.util.Map;
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty list disables audience validation
  * @param customClaims extra claim name → expected values assertions applied during JWT validation
  * @param maxTokenAge maximum age of subject tokens measured from their {@code iat} claim; {@code null} for no limit
+ * @param allowedAlgorithms JWS algorithms that subject tokens may be signed with; never empty
  * @param createdAt creation timestamp
  * @param updatedAt last-updated timestamp
  * @author Vladimir Spasic
@@ -51,6 +56,7 @@ public record NamespaceTrustedIssuer(
 		@NonNull List<String> allowedAudiences,
 		@NonNull TrustedIssuerClaims customClaims,
 		@Nullable Duration maxTokenAge,
+		@NonNull Set<SignatureAlgorithm> allowedAlgorithms,
 		@Nullable OffsetDateTime createdAt,
 		@Nullable OffsetDateTime updatedAt
 ) implements Serializable {
@@ -72,7 +78,9 @@ public record NamespaceTrustedIssuer(
 		Assert.notNull(customClaims, "NamespaceTrustedIssuer custom claims must not be null");
 		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
 				"NamespaceTrustedIssuer maximum token age must be positive");
+		Assert.notEmpty(allowedAlgorithms, "NamespaceTrustedIssuer allowed algorithms must not be empty");
 		allowedAudiences = List.copyOf(allowedAudiences);
+		allowedAlgorithms = Collections.unmodifiableSet(EnumSet.copyOf(allowedAlgorithms));
 	}
 
 	/**
@@ -99,6 +107,7 @@ public record NamespaceTrustedIssuer(
 		private final List<String> allowedAudiences = new ArrayList<>();
 		private final TrustedIssuerClaims.Builder customClaims = TrustedIssuerClaims.builder();
 		private Duration maxTokenAge;
+		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
 		private OffsetDateTime createdAt;
 		private OffsetDateTime updatedAt;
 
@@ -303,6 +312,23 @@ public record NamespaceTrustedIssuer(
 		}
 
 		/**
+		 * Replaces the JWS algorithms that subject tokens may be signed with.
+		 * <p>
+		 * At least one algorithm is required to build the issuer.
+		 *
+		 * @param allowedAlgorithms allowed algorithms, or {@code null} to clear
+		 * @return this builder
+		 */
+		@NonNull
+		public Builder allowedAlgorithms(@Nullable Collection<SignatureAlgorithm> allowedAlgorithms) {
+			this.allowedAlgorithms.clear();
+			if (allowedAlgorithms != null) {
+				this.allowedAlgorithms.addAll(allowedAlgorithms);
+			}
+			return this;
+		}
+
+		/**
 		 * Specify when this {@link NamespaceTrustedIssuer} was created.
 		 *
 		 * @param createdAt creation timestamp
@@ -362,7 +388,8 @@ public record NamespaceTrustedIssuer(
 			Assert.hasText(issuerUri, "Namespace trusted issuer issuer URI can not be blank");
 
 			return new NamespaceTrustedIssuer(id, namespace, name, description, issuerUri,
-					jwksUri, active, allowedAudiences, customClaims.build(), maxTokenAge, createdAt, updatedAt);
+					jwksUri, active, allowedAudiences, customClaims.build(), maxTokenAge,
+					allowedAlgorithms, createdAt, updatedAt);
 		}
 
 	}

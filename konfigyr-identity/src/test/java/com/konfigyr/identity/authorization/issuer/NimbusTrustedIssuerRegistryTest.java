@@ -9,7 +9,12 @@ import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.security.ValueClaimCondition;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
+import com.nimbusds.jwt.SignedJWT;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +27,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -34,6 +40,7 @@ import java.io.Closeable;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -539,6 +546,109 @@ class NimbusTrustedIssuerRegistryTest {
 				.verify(signTokenIssuedAt(Instant.now().minus(Duration.ofDays(30)))));
 	}
 
+	@Test
+	@DisplayName("should accept an ES384 JWT when the issuer allows ES384")
+	void acceptsTokenSignedWithAllowedAlgorithm() {
+		useStubsSignedWith(JWSAlgorithm.ES384);
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.ES384)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException().isThrownBy(() -> registry.get(client())
+				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+	}
+
+	@Test
+	@DisplayName("should reject an RS256 JWT when the issuer allows only ES384")
+	void rejectsTokenSignedWithAlgorithmThatIsNotAllowed() {
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.ES384)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client())
+						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+	}
+
+	@Test
+	@DisplayName("should accept an RS256 JWT when the issuer does not specify any algorithm")
+	void acceptsRs256TokenByDefault() {
+		doReturn(registrationWithAlgorithms()).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException().isThrownBy(() -> registry.get(client())
+				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+	}
+
+	@Test
+	@DisplayName("should reject an ES384 JWT when the issuer does not specify any algorithm")
+	void rejectsEs384TokenByDefault() {
+		useStubsSignedWith(JWSAlgorithm.ES384);
+		doReturn(registrationWithAlgorithms()).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client())
+						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+	}
+
+	@Test
+	@DisplayName("should accept an RS256 JWT when the issuer allows several algorithms")
+	void acceptsRs256TokenWhenSeveralAlgorithmsAreAllowed() {
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException().isThrownBy(() -> registry.get(client())
+				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+	}
+
+	@Test
+	@DisplayName("should accept an ES384 JWT when the issuer allows several algorithms")
+	void acceptsEs384TokenWhenSeveralAlgorithmsAreAllowed() {
+		useStubsSignedWith(JWSAlgorithm.ES384);
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException().isThrownBy(() -> registry.get(client())
+				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+	}
+
+	@Test
+	@DisplayName("should reject an unsigned JWT with the none algorithm")
+	void rejectsUnsignedToken() {
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var token = new PlainJWT(claimsBuilder().build()).serialize();
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client()).verify(token));
+	}
+
+	@Test
+	@DisplayName("should reject a JWT signed with a symmetric algorithm")
+	void rejectsTokenSignedWithSymmetricAlgorithm() throws Exception {
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claimsBuilder().build());
+		jwt.sign(new MACSigner(new byte[32]));
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client()).verify(jwt.serialize()));
+	}
+
+	@Test
+	@DisplayName("should apply the changed algorithms of the issuer on the next lookup")
+	void appliesChangedAlgorithmsOnNextLookup() {
+		useStubsSignedWith(JWSAlgorithm.ES384);
+
+		doReturn(registrationWithAlgorithms(SignatureAlgorithm.RS256))
+				.doReturn(registrationWithAlgorithms(SignatureAlgorithm.ES384))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		final var token = signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300));
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client()).verify(token));
+
+		assertThatNoException().isThrownBy(() -> registry.get(client()).verify(token));
+	}
+
 	private RegisteredClient client() {
 		return clientWithConditions(new PatternClaimCondition("sub", ".*"));
 	}
@@ -580,6 +690,28 @@ class NimbusTrustedIssuerRegistryTest {
 				.jwksUri(stubs.keysetUri())
 				.customClaims(customClaims)
 				.build();
+	}
+
+	private void useStubsSignedWith(JWSAlgorithm algorithm) {
+		stubs = new WorkloadIdentityStubs(wiremock.baseUrl(), "test-" + algorithm.getName() + "-issuer", algorithm);
+		wiremock.addStubMapping(stubs.createMetadataStub());
+		wiremock.addStubMapping(stubs.createKeysetStub());
+	}
+
+	private TrustedIssuerRegistration registrationWithAlgorithms(SignatureAlgorithm... algorithms) {
+		return TrustedIssuerRegistration.withId("test-issuer")
+				.issuerUri(stubs.issuerUri())
+				.name("Test Issuer")
+				.jwksUri(stubs.keysetUri())
+				.allowedAlgorithms(Arrays.asList(algorithms))
+				.build();
+	}
+
+	private JWTClaimsSet.Builder claimsBuilder() {
+		return new JWTClaimsSet.Builder()
+				.issuer(stubs.issuerUri())
+				.subject("repo:acme/api:ref:refs/heads/main")
+				.expirationTime(Date.from(Instant.now().plusSeconds(300)));
 	}
 
 	private TrustedIssuerRegistration registrationWithMaxTokenAge(Duration maxTokenAge) {

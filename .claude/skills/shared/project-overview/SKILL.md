@@ -311,7 +311,7 @@ CLAUDE.md's top-level domain table.
 | `Namespace` | Aggregate root — `id`, `slug`, `name`, `description`, `avatar`, `createdAt`, `updatedAt`. No status/lifecycle field. |
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
-| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*). Created via `NamespaceTrustedIssuerDefinition`. |
+| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*), `allowedAlgorithms` (non-empty set of Spring `SignatureAlgorithm`, default `RS256`, see *Trusted Issuer Signature Algorithms*). Created via `NamespaceTrustedIssuerDefinition`. |
 | `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
 
 ### Trusted Issuer Audiences
@@ -340,6 +340,19 @@ The registration is read on each lookup, so a change applies without a restart. 
 A failure is reported as `invalid_request`, like every other subject token validation failure, and never includes the
 maximum age or the timestamps of the token. Azure caches managed identity tokens for about 24 hours, Google for about an
 hour and AWS for minutes, so choose the limit per issuer accordingly.
+
+### Trusted Issuer Signature Algorithms
+
+A trusted issuer lists the JWS algorithms its subject tokens may be signed with in `allowedAlgorithms`, stored as a jsonb
+array in `namespace_trusted_issuers.allowed_algorithms` (not null, default `["RS256"]`). Only the values of Spring's
+`SignatureAlgorithm` are accepted (RS, PS and ES with 256, 384 or 512 bits), so `none`, HMAC algorithms and unknown names
+can't be stored. The REST API accepts and returns it as an array of algorithm names, for example `["RS256","ES384"]`.
+It is required on create and update: a missing or empty array, a `null` element and an unsupported name are rejected with a 400.
+
+`NimbusTrustedIssuerRegistry.buildDecoder` passes the algorithms to the JWT decoder, so only keys that match one of
+them can verify a token. A token signed with any other algorithm, including `none` and HMAC, is rejected as
+`invalid_request`. The registration is read on each lookup, so a change applies without a restart. The built-in GitHub
+and GitLab issuers use `RS256`. AWS, for example, can sign with `ES384`, so such an issuer needs it added explicitly.
 
 ### Trusted Issuer Custom Claims
 

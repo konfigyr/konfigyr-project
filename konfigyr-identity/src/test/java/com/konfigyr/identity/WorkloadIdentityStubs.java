@@ -5,10 +5,12 @@ import com.github.tomakehurst.wiremock.stubbing.StubMapping;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.crypto.factories.DefaultJWSSignerFactory;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
-import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
@@ -37,21 +39,48 @@ final public class WorkloadIdentityStubs {
 	private final UriComponents issuer;
 
 	/**
-	 * The RSA key used to sign the Workload Identity JWT.
+	 * The algorithm that is used to sign the Workload Identity JWT.
 	 */
-	private final RSAKey key;
+	private final JWSAlgorithm algorithm;
+
+	/**
+	 * The key used to sign the Workload Identity JWT.
+	 */
+	private final JWK key;
 
 	public WorkloadIdentityStubs(String hostname, String id) {
+		this(hostname, id, JWSAlgorithm.RS256);
+	}
+
+	/**
+	 * Creates stubs that sign the Workload Identity JWT with the given algorithm.
+	 *
+	 * @param hostname the base URL of the stubbed server
+	 * @param id the issuer identifier
+	 * @param algorithm the signature algorithm, either {@code RS256} or {@code ES384}
+	 */
+	public WorkloadIdentityStubs(String hostname, String id, JWSAlgorithm algorithm) {
 		this.issuer = UriComponentsBuilder.fromUriString(hostname).path(id).build();
+		this.algorithm = algorithm;
 
 		try {
-			this.key = new RSAKeyGenerator(2048)
-					.keyID(UUID.randomUUID().toString())
-					.keyUse(KeyUse.SIGNATURE)
-					.algorithm(JWSAlgorithm.RS256)
-					.generate();
+			if (JWSAlgorithm.RS256.equals(algorithm)) {
+				this.key = new RSAKeyGenerator(2048)
+						.keyID(UUID.randomUUID().toString())
+						.keyUse(KeyUse.SIGNATURE)
+						.algorithm(algorithm)
+						.generate();
+			} else if (JWSAlgorithm.ES384.equals(algorithm)) {
+				this.key = new ECKeyGenerator(Curve.P_384)
+						.keyID(UUID.randomUUID().toString())
+						.keyUse(KeyUse.SIGNATURE)
+						.algorithm(algorithm)
+						.generate();
+			} else {
+				throw new IllegalArgumentException("Unsupported signature algorithm: " + algorithm);
+			}
 		} catch (JOSEException e) {
-			throw new IllegalStateException("Failed to generate RSA key for mocking workload identity", e);
+			throw new IllegalStateException("Failed to generate key for mocking workload identity", e);
 		}
 	}
 
@@ -85,7 +114,7 @@ final public class WorkloadIdentityStubs {
 
 	public String issue(JWTClaimsSet.Builder claims) {
 		final var jwt = new SignedJWT(
-				new JWSHeader.Builder(JWSAlgorithm.RS256)
+				new JWSHeader.Builder(algorithm)
 						.keyID(key.getKeyID())
 						.x509CertChain(key.getX509CertChain())
 						.build(),
@@ -93,7 +122,7 @@ final public class WorkloadIdentityStubs {
 		);
 
 		try {
-			jwt.sign(new RSASSASigner(key));
+			jwt.sign(new DefaultJWSSignerFactory().createJWSSigner(key, algorithm));
 		} catch (JOSEException e) {
 			throw new IllegalStateException("Failed to sign JWT", e);
 		}

@@ -4,6 +4,7 @@ import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.TrustedIssuerClaims;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,8 @@ import java.util.Set;
  *                   always satisfied so that clients of those issuers may have no conditions of their own
  * @param maxTokenAge maximum age of a subject token, measured from its {@code iat} claim; when {@code null}
  *                    the age of subject tokens is not limited
+ * @param allowedAlgorithms JWS algorithms that subject tokens may be signed with; never empty, the
+ *                          built-in issuers and issuers without a setting use {@code RS256}
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -53,7 +57,8 @@ public record TrustedIssuerRegistration(
 		Set<String> allowedAudiences,
 		TrustedIssuerClaims customClaims,
 		List<ClaimCondition> conditions,
-		@Nullable Duration maxTokenAge
+		@Nullable Duration maxTokenAge,
+		Set<SignatureAlgorithm> allowedAlgorithms
 ) implements Serializable {
 
 	@Serial
@@ -68,6 +73,8 @@ public record TrustedIssuerRegistration(
 		conditions = List.copyOf(conditions);
 		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
 				"Trusted issuer maximum token age must be positive");
+		Assert.notEmpty(allowedAlgorithms, "Trusted issuer allowed algorithms must not be empty");
+		allowedAlgorithms = Set.copyOf(allowedAlgorithms);
 	}
 
 	/**
@@ -96,7 +103,8 @@ public record TrustedIssuerRegistration(
 				.allowedAudiences(registration.allowedAudiences())
 				.customClaims(registration.customClaims())
 				.conditions(registration.conditions())
-				.maxTokenAge(registration.maxTokenAge());
+				.maxTokenAge(registration.maxTokenAge())
+				.allowedAlgorithms(registration.allowedAlgorithms());
 	}
 
 	/**
@@ -116,6 +124,7 @@ public record TrustedIssuerRegistration(
 		private final Set<String> allowedAudiences = new HashSet<>();
 		private final List<ClaimCondition> conditions = new ArrayList<>();
 		@Nullable private Duration maxTokenAge;
+		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
 
 		private Builder(String id) {
 			Assert.hasText(id, "Trusted issuer registration identifier must not be blank");
@@ -261,6 +270,22 @@ public record TrustedIssuerRegistration(
 		}
 
 		/**
+		 * Replaces the JWS algorithms that subject tokens may be signed with.
+		 * <p>
+		 * When none is specified, only {@link SignatureAlgorithm#RS256} is allowed.
+		 *
+		 * @param allowedAlgorithms the allowed algorithms, or {@code null} to clear
+		 * @return this builder
+		 */
+		public Builder allowedAlgorithms(@Nullable Collection<SignatureAlgorithm> allowedAlgorithms) {
+			this.allowedAlgorithms.clear();
+			if (allowedAlgorithms != null) {
+				this.allowedAlgorithms.addAll(allowedAlgorithms);
+			}
+			return this;
+		}
+
+		/**
 		 * Builds and returns the {@link TrustedIssuerRegistration}.
 		 *
 		 * @return the registration
@@ -269,7 +294,8 @@ public record TrustedIssuerRegistration(
 		 */
 		public TrustedIssuerRegistration build() {
 			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences,
-					customClaims == null ? TrustedIssuerClaims.empty() : customClaims, conditions, maxTokenAge);
+					customClaims == null ? TrustedIssuerClaims.empty() : customClaims, conditions, maxTokenAge,
+					allowedAlgorithms.isEmpty() ? EnumSet.of(SignatureAlgorithm.RS256) : allowedAlgorithms);
 		}
 
 	}

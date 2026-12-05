@@ -10,6 +10,7 @@ import com.konfigyr.identity.authorization.AuthorizationFailureHandler;
 import com.konfigyr.identity.authorization.AuthorizationServerScopes;
 import com.konfigyr.identity.authorization.issuer.TrustedIssuerRegistration;
 import com.konfigyr.identity.authorization.jwk.KeysetSource;
+import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jwt.JWTClaimsSet;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowingConsumer;
@@ -32,6 +33,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.http.converter.OAuth2AuthorizationServerMetadataHttpMessageConverter;
 import org.springframework.security.oauth2.server.authorization.oidc.OidcProviderConfiguration;
 import org.springframework.security.oauth2.server.authorization.oidc.http.converter.OidcProviderConfigurationHttpMessageConverter;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.web.WebAttributes;
 import org.springframework.security.web.savedrequest.SavedRequest;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -816,6 +818,74 @@ class AuthorizationServerIntegrationTest extends AbstractControllerIntegrationTe
 				.satisfies(assertOAuthErrorResponse(OAuth2ErrorCodes.INVALID_REQUEST, error -> assertThat(error)
 						.returns("Invalid subject_token: Subject token is too old", OAuth2Error::getDescription)
 				));
+	}
+
+	@Test
+	@DisplayName("should issue Konfigyr access token for a workload identity token signed with an allowed algorithm")
+	void workloadTokenExchangeWithAllowedAlgorithm() {
+		workloadIdentityStubs = new WorkloadIdentityStubs(wireMock.baseUrl(), "workload-identity", JWSAlgorithm.ES384);
+		wireMock.addStubMapping(workloadIdentityStubs.createMetadataStub());
+		wireMock.addStubMapping(workloadIdentityStubs.createKeysetStub());
+
+		final var configuredIssuerUri = "https://token.actions.githubusercontent.com";
+
+		doReturn(TrustedIssuerRegistration.withId("allowed-algorithm-issuer")
+				.name("Stubbed issuer")
+				.issuerUri(workloadIdentityStubs.issuerUri())
+				.jwksUri(workloadIdentityStubs.keysetUri())
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
+				.build()).when(trustedIssuerRepository).lookup(EntityId.from(2), configuredIssuerUri);
+
+		final var subjectToken = workloadIdentityStubs.issue(
+				new JWTClaimsSet.Builder()
+						.subject("repo:konfigyr/:ref:refs/heads/main")
+		);
+
+		mvc.post().uri("/oauth/token")
+				.formField(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.TOKEN_EXCHANGE.getValue())
+				.formField(OAuth2ParameterNames.CLIENT_ID, "kfg-AQMAAAAAAAAAAgAAAABqJToWpdAzsv7lni7oCvpjfb0")
+				.formField("subject_token", subjectToken)
+				.formField("subject_token_type", "urn:ietf:params:oauth:token-type:jwt")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.hasPathSatisfying("$.access_token", it -> it.assertThat().isNotNull());
+	}
+
+	@Test
+	@DisplayName("should fail Workload token exchange when subject_token is signed with an algorithm that is not allowed")
+	void workloadTokenExchangeWithAlgorithmThatIsNotAllowed() {
+		workloadIdentityStubs = new WorkloadIdentityStubs(wireMock.baseUrl(), "workload-identity");
+		wireMock.addStubMapping(workloadIdentityStubs.createMetadataStub());
+		wireMock.addStubMapping(workloadIdentityStubs.createKeysetStub());
+
+		final var configuredIssuerUri = "https://token.actions.githubusercontent.com";
+
+		doReturn(TrustedIssuerRegistration.withId("disallowed-algorithm-issuer")
+				.name("Stubbed issuer")
+				.issuerUri(workloadIdentityStubs.issuerUri())
+				.jwksUri(workloadIdentityStubs.keysetUri())
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
+				.build()).when(trustedIssuerRepository).lookup(EntityId.from(2), configuredIssuerUri);
+
+		final var subjectToken = workloadIdentityStubs.issue(
+				new JWTClaimsSet.Builder()
+						.subject("repo:konfigyr/:ref:refs/heads/main")
+		);
+
+		mvc.withHttpMessageConverters(List.of(new OAuth2ErrorHttpMessageConverter()))
+				.post().uri("/oauth/token")
+				.formField(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.TOKEN_EXCHANGE.getValue())
+				.formField(OAuth2ParameterNames.CLIENT_ID, "kfg-AQMAAAAAAAAAAgAAAABqJToWpdAzsv7lni7oCvpjfb0")
+				.formField("subject_token", subjectToken)
+				.formField("subject_token_type", "urn:ietf:params:oauth:token-type:jwt")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST)
+				.satisfies(assertOAuthErrorResponse(OAuth2ErrorCodes.INVALID_REQUEST));
 	}
 
 	static Consumer<MvcTestResult> assertOAuthError(String code) {

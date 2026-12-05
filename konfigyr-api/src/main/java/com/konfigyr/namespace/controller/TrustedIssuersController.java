@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -123,7 +124,8 @@ class TrustedIssuersController {
 			@Nullable @URL String jwksUri,
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
 			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims,
-			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge
+			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge,
+			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms
 	) {
 
 		NamespaceTrustedIssuerDefinition toDefinition() {
@@ -135,6 +137,7 @@ class TrustedIssuersController {
 					.allowedAudiences(allowedAudiences())
 					.customClaims(customClaims())
 					.maxTokenAge(maxTokenAge())
+					.allowedAlgorithms(allowedAlgorithms())
 					.build();
 		}
 
