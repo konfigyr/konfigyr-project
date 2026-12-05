@@ -4,6 +4,7 @@ import {
   MonitorIcon,
   SendIcon,
   Settings2Icon,
+  ShieldCheckIcon,
   UsersIcon,
 } from 'lucide-react';
 import { NamespaceOverviewModuleLabel } from '@konfigyr/components/messages/modules';
@@ -85,6 +86,18 @@ export function NamespaceNavigationMenu({ namespace }: { namespace: Namespace })
                 activeProps={{ 'data-active': true }}
               >
                 <MonitorCloudIcon /> Applications
+              </Link>
+            } />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={
+              <Link
+                to="/namespace/$namespace/trusted-issuers"
+                params={{ namespace: namespace.slug }}
+                className="truncate"
+                activeProps={{ 'data-active': true }}
+              >
+                <ShieldCheckIcon /> Trusted issuers
               </Link>
             } />
           </SidebarMenuItem>

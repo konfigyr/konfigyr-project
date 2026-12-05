@@ -8,6 +8,7 @@ export * as kms from './mocks/kms';
 export * as namespaces from './mocks/namespace';
 export * as invitations from './mocks/invitations';
 export * as applications from './mocks/application';
+export * as trustedIssuers from './mocks/trusted-issuers';
 export * as transfers from './mocks/transfers';
 export * as groupVerifications from './mocks/group-verifications';
 export * as changeRequests from './mocks/change-requests';

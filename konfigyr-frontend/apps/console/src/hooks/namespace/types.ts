@@ -101,3 +101,47 @@ export interface CreateNamespaceApplication {
   expiresAt?: string;
   settings: NamespaceApplicationSettings;
 }
+
+export type SignatureAlgorithm = 'RS256' | 'RS384' | 'RS512' | 'PS256' | 'PS384' | 'PS512' | 'ES256' | 'ES384' | 'ES512';
+
+export interface TrustedIssuer {
+  id: string;
+  name: string;
+  description?: string | null;
+  issuerUri: string;
+  jwksUri?: string | null;
+  active: boolean;
+  allowedAudiences: Array<string>;
+  customClaims: Record<string, Array<string>>;
+  maxTokenAge?: string | null;
+  allowedAlgorithms: Array<SignatureAlgorithm>;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateTrustedIssuer {
+  name: string;
+  description?: string;
+  issuerUri: string;
+  jwksUri?: string;
+  allowedAudiences: Array<string>;
+  customClaims?: Record<string, Array<string>>;
+  maxTokenAge?: string;
+  allowedAlgorithms: Array<SignatureAlgorithm>;
+}
+
+/**
+ * The type of value that a trusted issuer preset needs from the admin. Unknown types are rendered as text.
+ */
+export type TrustedIssuerPresetInputType = 'GUID' | (string & {});
+
+export interface TrustedIssuerPreset {
+  id: string;
+  label: string;
+  inputs: Record<string, TrustedIssuerPresetInputType>;
+}
+
+export interface ApplyTrustedIssuerPreset {
+  name: string;
+  inputs: Record<string, string>;
+}

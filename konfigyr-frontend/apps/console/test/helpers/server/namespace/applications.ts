@@ -21,7 +21,10 @@ const getAll = http.get('http://localhost/api/namespaces/:slug/applications', ({
     result.push(applications.konfigyr);
   }
 
-  return HttpResponse.json({ data: result });
+  return HttpResponse.json({
+    data: result,
+    metadata: { size: 20, number: 1, total: result.length, pages: 1 },
+  });
 });
 
 const get = http.get('http://localhost/api/namespaces/:slug/applications/:id', ({ params }) => {
