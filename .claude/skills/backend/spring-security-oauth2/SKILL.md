@@ -94,6 +94,10 @@ never includes its expected value.
 Namespace issuers must carry at least one allowed audience. A stored namespace issuer without any is rejected
 at lookup with `invalid_client` (fail closed). The built-in GitHub and GitLab issuers are exempt.
 
+Namespace admins can also create an issuer from a preset through `TrustedIssuersController` (`.../trusted-issuers/presets`).
+Presets use the same checks as the other issuer endpoints: `isAdmin`, `READ_NAMESPACES` to read and `WRITE_NAMESPACES`
+to apply. See *Trusted Issuer Presets* in `project-overview`.
+
 ---
 
 ## @RequiresScope Annotation

@@ -6,6 +6,8 @@ import com.konfigyr.feature.FeatureDefinitionConfigurer;
 import com.konfigyr.feature.Features;
 import com.konfigyr.namespace.catalog.ServiceCatalogSource;
 import com.konfigyr.namespace.dashboard.Dashboards;
+import com.konfigyr.namespace.preset.TrustedIssuerPresetProperties;
+import com.konfigyr.namespace.preset.TrustedIssuerPresets;
 import com.konfigyr.security.PasswordEncoders;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.jooq.autoconfigure.JooqAutoConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +33,7 @@ import java.util.Collection;
 @AutoConfiguration
 @RequiredArgsConstructor
 @AutoConfigureAfter(JooqAutoConfiguration.class)
+@EnableConfigurationProperties(TrustedIssuerPresetProperties.class)
 public class NamespaceManagementAutoConfiguration implements FeatureDefinitionConfigurer {
 
 	private final DSLContext context;
@@ -53,6 +57,11 @@ public class NamespaceManagementAutoConfiguration implements FeatureDefinitionCo
 	@ConditionalOnMissingBean(Services.class)
 	Services defaultNamespaceServices(NamespaceManager namespaces, ServiceCatalogSource catalogSource) {
 		return new DefaultServices(context, namespaces, catalogSource, applicationEventPublisher);
+	}
+
+	@Bean
+	TrustedIssuerPresets trustedIssuerPresets(NamespaceManager namespaces, TrustedIssuerPresetProperties properties) {
+		return new TrustedIssuerPresets(namespaces, properties);
 	}
 
 	@Bean

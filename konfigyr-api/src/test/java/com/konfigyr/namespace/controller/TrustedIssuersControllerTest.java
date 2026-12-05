@@ -5,7 +5,11 @@ import com.konfigyr.hateoas.Link;
 import com.konfigyr.hateoas.LinkRelation;
 import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.NamespaceTrustedIssuer;
+import com.konfigyr.namespace.NamespaceTrustedIssuerExistsException;
 import com.konfigyr.namespace.NamespaceTrustedIssuerNotFoundException;
+import com.konfigyr.namespace.preset.TrustedIssuerPreset;
+import com.konfigyr.namespace.preset.TrustedIssuerPresetInputException;
+import com.konfigyr.namespace.preset.TrustedIssuerPresetNotFoundException;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.test.AbstractControllerTest;
@@ -541,6 +545,198 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.assertThat()
 				.apply(log())
 				.satisfies(forbidden(OAuthScope.WRITE_NAMESPACES));
+	}
+
+	@Test
+	@DisplayName("should list available trusted issuer presets")
+	void listPresets() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.extractingPath("$.data")
+				.asInstanceOf(InstanceOfAssertFactories.list(Map.class))
+				.singleElement()
+				.returns("azure", it -> it.get("id"))
+				.returns("Microsoft Azure", it -> it.get("label"))
+				.returns(Map.of("tenantId", "GUID"), it -> it.get("inputs"));
+	}
+
+	@Test
+	@DisplayName("should retrieve trusted issuer preset")
+	void getPreset() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(TrustedIssuersController.PresetDescriptor.class)
+				.returns("azure", TrustedIssuersController.PresetDescriptor::id)
+				.returns("Microsoft Azure", TrustedIssuersController.PresetDescriptor::label)
+				.returns(Map.of("tenantId", TrustedIssuerPreset.InputType.GUID), TrustedIssuersController.PresetDescriptor::inputs);
+	}
+
+	@Test
+	@DisplayName("should not retrieve unknown trusted issuer preset")
+	void getUnknownPreset() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "unknown")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(presetNotFound("unknown"));
+	}
+
+	@Test
+	@DisplayName("should not retrieve trusted issuer preset when user is not a namespace admin")
+	void getPresetWithoutAdminRole() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.jane(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(forbidden());
+	}
+
+	@Test
+	@DisplayName("should not list trusted issuer presets when user is not a namespace admin")
+	void listPresetsWithoutAdminRole() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets", "konfigyr")
+				.with(authentication(TestPrincipals.jane(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(forbidden());
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create trusted issuer from the Azure preset")
+	void applyAzurePreset() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5F1A1D3E-7C1B-4A39-9A3E-0D2C8B5F6E41\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED)
+				.bodyJson()
+				.convertTo(NamespaceTrustedIssuer.class)
+				.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
+				.returns("Azure", NamespaceTrustedIssuer::name)
+				.returns("https://login.microsoftonline.com/5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41/v2.0", NamespaceTrustedIssuer::issuerUri)
+				.returns("https://login.microsoftonline.com/5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41/discovery/v2.0/keys", NamespaceTrustedIssuer::jwksUri)
+				.returns(true, NamespaceTrustedIssuer::active)
+				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("b7f2c1d4-3a5e-4c68-9d10-27e8a4f0b913"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
+				.satisfies(it -> assertThat(it.customClaims().asMap())
+						.containsExactly(Map.entry("tid", Set.of("5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41"))));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "common", "organizations", "consumers", "contoso.onmicrosoft.com", "5f1a1d3e7c1b4a399a3e0d2c8b5f6e41", " " })
+	@Transactional
+	@DisplayName("should not create trusted issuer from the Azure preset for a tenant that is not a GUID")
+	void applyAzurePresetWithInvalidTenant(String tenant) {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"" + tenant + "\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create trusted issuer from the Azure preset with a missing or unknown input")
+	void applyAzurePresetWithInvalidInputs() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"region\":\"eu\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Invalid trusted issuer preset input")
+				).andThen(hasFailedWithException(TrustedIssuerPresetInputException.class, ex -> ex
+						.hasMessageContaining("tenantId")
+				)));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create trusted issuer from the Azure preset when the tenant is already registered")
+	void applyAzurePresetTwice() {
+		final var request = mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}");
+
+		assertThat(request.exchange()).hasStatus(HttpStatus.CREATED);
+
+		assertThat(request.exchange())
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.CONFLICT, problem -> problem
+						.hasTitle("Trusted issuer already exists")
+				).andThen(hasFailedWithException(NamespaceTrustedIssuerExistsException.class, ex -> ex
+						.hasMessageContaining("https://login.microsoftonline.com/5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41/v2.0")
+				)));
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer from an unknown preset")
+	void applyUnknownPreset() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "unknown")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Unknown\",\"inputs\":{\"tenantId\":\"value\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(presetNotFound("unknown"));
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer from a preset when user is not a namespace admin")
+	void applyPresetWithoutAdminRole() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(forbidden());
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer from a preset without namespaces:write scope")
+	void applyPresetWithoutScope() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(forbidden(OAuthScope.WRITE_NAMESPACES));
+	}
+
+	static Consumer<MvcTestResult> presetNotFound(String id) {
+		return problemDetailFor(HttpStatus.NOT_FOUND, problem -> problem
+				.hasTitle("Trusted issuer preset not found")
+		).andThen(hasFailedWithException(TrustedIssuerPresetNotFoundException.class, ex -> ex
+				.hasMessageContaining(id)
+		));
 	}
 
 	static Consumer<MvcTestResult> trustedIssuerNotFound(long id) {
