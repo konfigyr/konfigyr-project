@@ -513,6 +513,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 					)
 					.returning(NAMESPACE_TRUSTED_ISSUERS.fields())
 					.fetchOne(this::toTrustedIssuer);
+		} catch (DuplicateKeyException ex) {
+			throw new NamespaceTrustedIssuerExistsException(definition, ex);
 		} catch (DataIntegrityViolationException ex) {
 			throw new NamespaceNotFoundException(namespace.id());
 		}
@@ -538,22 +540,28 @@ class DefaultNamespaceManager implements NamespaceManager {
 			log.debug("Attempting to update namespace trusted issuer with: [id={}, definition={}]", id, definition);
 		}
 
-		final NamespaceTrustedIssuer issuer = context.update(NAMESPACE_TRUSTED_ISSUERS)
-				.set(NAMESPACE_TRUSTED_ISSUERS.NAME, definition.name())
-				.set(NAMESPACE_TRUSTED_ISSUERS.DESCRIPTION, definition.description())
-				.set(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI, definition.issuerUri())
-				.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
-				.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList().to(definition.allowedAudiences()))
-				.set(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, converters.claims().to(definition.customClaims()))
-				.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
-				.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, converters.algorithms().to(definition.allowedAlgorithms()))
-				.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
-				.where(DSL.and(
-						NAMESPACE_TRUSTED_ISSUERS.ID.eq(id.get()),
-						NAMESPACE_TRUSTED_ISSUERS.NAMESPACE_ID.eq(namespace.id().get())
-				))
-				.returning(NAMESPACE_TRUSTED_ISSUERS.fields())
-				.fetchOne(this::toTrustedIssuer);
+		final NamespaceTrustedIssuer issuer;
+
+		try {
+			issuer = context.update(NAMESPACE_TRUSTED_ISSUERS)
+					.set(NAMESPACE_TRUSTED_ISSUERS.NAME, definition.name())
+					.set(NAMESPACE_TRUSTED_ISSUERS.DESCRIPTION, definition.description())
+					.set(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI, definition.issuerUri())
+					.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
+					.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList().to(definition.allowedAudiences()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, converters.claims().to(definition.customClaims()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, converters.algorithms().to(definition.allowedAlgorithms()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
+					.where(DSL.and(
+							NAMESPACE_TRUSTED_ISSUERS.ID.eq(id.get()),
+							NAMESPACE_TRUSTED_ISSUERS.NAMESPACE_ID.eq(namespace.id().get())
+					))
+					.returning(NAMESPACE_TRUSTED_ISSUERS.fields())
+					.fetchOne(this::toTrustedIssuer);
+		} catch (DuplicateKeyException ex) {
+			throw new NamespaceTrustedIssuerExistsException(definition, ex);
+		}
 
 		if (issuer == null) {
 			throw new NamespaceTrustedIssuerNotFoundException(id);

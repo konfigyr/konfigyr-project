@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.modulith.test.AssertablePublishedEvents;
@@ -1104,6 +1105,43 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.contains(NamespaceEvent.TrustedIssuerCreated.class)
 				.matching(NamespaceEvent::get, namespace)
 				.matching(NamespaceEvent.TrustedIssuerCreated::issuer, issuer);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create trusted issuer when the namespace already trusts the issuer URI")
+	void shouldNotCreateDuplicateTrustedIssuer() {
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Duplicate CI")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
+				.build();
+
+		assertThatExceptionOfType(NamespaceTrustedIssuerExistsException.class)
+				.isThrownBy(() -> manager.createTrustedIssuer(namespace, definition))
+				.withMessageContaining("https://ci.konfigyr.com")
+				.withCauseInstanceOf(DuplicateKeyException.class)
+				.satisfies(ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not update trusted issuer to an issuer URI that the namespace already trusts")
+	void shouldNotUpdateTrustedIssuerToDuplicateIssuerUri() {
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Konfigyr CI updated")
+				.issuerUri("https://ci-staging.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
+				.build();
+
+		assertThatExceptionOfType(NamespaceTrustedIssuerExistsException.class)
+				.isThrownBy(() -> manager.updateTrustedIssuer(namespace, EntityId.from(1), definition))
+				.withMessageContaining("https://ci-staging.konfigyr.com")
+				.withCauseInstanceOf(DuplicateKeyException.class);
 	}
 
 	@Test

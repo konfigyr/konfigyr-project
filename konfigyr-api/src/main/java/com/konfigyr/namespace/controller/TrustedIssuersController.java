@@ -1,9 +1,12 @@
 package com.konfigyr.namespace.controller;
 
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.hateoas.CollectionModel;
 import com.konfigyr.hateoas.EntityModel;
 import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.*;
+import com.konfigyr.namespace.preset.TrustedIssuerPreset;
+import com.konfigyr.namespace.preset.TrustedIssuerPresets;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.security.oauth.RequiresScope;
@@ -35,6 +38,7 @@ import java.util.Set;
 class TrustedIssuersController {
 
 	private final NamespaceManager namespaces;
+	private final TrustedIssuerPresets presets;
 
 	@GetMapping
 	@PreAuthorize("isAdmin(#slug)")
@@ -82,6 +86,38 @@ class TrustedIssuersController {
 		);
 	}
 
+	@GetMapping("presets")
+	@PreAuthorize("isAdmin(#slug)")
+	CollectionModel<PresetDescriptor> presets(@PathVariable @NonNull String slug) {
+		lookupNamespace(slug);
+
+		return CollectionModel.of(presets.list().stream().map(PresetDescriptor::new).toList());
+	}
+
+	@GetMapping("presets/{preset}")
+	@PreAuthorize("isAdmin(#slug)")
+	EntityModel<PresetDescriptor> preset(@PathVariable @NonNull String slug, @PathVariable @NonNull String preset) {
+		lookupNamespace(slug);
+
+		return EntityModel.of(new PresetDescriptor(presets.get(preset)));
+	}
+
+	@PostMapping("presets/{preset}")
+	@PreAuthorize("isAdmin(#slug)")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresScope(OAuthScope.WRITE_NAMESPACES)
+	EntityModel<NamespaceTrustedIssuer> applyPreset(
+			@PathVariable @NonNull String slug,
+			@PathVariable @NonNull String preset,
+			@Validated @RequestBody PresetAttributes attributes
+	) {
+		final Namespace namespace = lookupNamespace(slug);
+
+		return Assemblers.trustedIssuer(namespace).assemble(
+				presets.apply(namespace, preset, attributes.name(), attributes.inputs())
+		);
+	}
+
 	@PutMapping("{id}")
 	@PreAuthorize("isAdmin(#slug)")
 	@RequiresScope(OAuthScope.WRITE_NAMESPACES)
@@ -116,6 +152,20 @@ class TrustedIssuersController {
 	 */
 	static final String RESERVED_CLAIMS_PATTERN = "^(?!(iss|exp|nbf|iat)$).*$";
 	static final String RESERVED_CLAIMS_MESSAGE = "must not be a reserved claim (iss, exp, nbf or iat)";
+
+	record PresetAttributes(
+			@NotBlank @Length(min = 3, max = 30) String name,
+			@NotEmpty @Size(max = 10) Map<@NotBlank String, @NotBlank @Length(max = 255) String> inputs
+	) {
+	}
+
+	record PresetDescriptor(String id, String label, Map<String, TrustedIssuerPreset.InputType> inputs) {
+
+		PresetDescriptor(TrustedIssuerPreset preset) {
+			this(preset.id(), preset.label(), preset.inputs());
+		}
+
+	}
 
 	record TrustedIssuerAttributes(
 			@NotBlank @Length(min = 3, max = 30) String name,

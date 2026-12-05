@@ -1,0 +1,134 @@
+package com.konfigyr.namespace.preset;
+
+import com.konfigyr.entity.EntityId;
+import com.konfigyr.namespace.Namespace;
+import com.konfigyr.namespace.NamespaceManager;
+import com.konfigyr.namespace.NamespaceTrustedIssuer;
+import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.TrustedIssuerClaims;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class TrustedIssuerPresetsTest {
+
+	final NamespaceManager manager = mock(NamespaceManager.class);
+	final Namespace namespace = Namespace.builder().id(2L).slug("konfigyr").name("Konfigyr").build();
+
+	@Test
+	@DisplayName("should offer the Azure preset when the client identifier is configured")
+	void shouldOfferAzurePreset() {
+		assertThat(presets("konfigyr-azure-app").list())
+				.singleElement()
+				.returns("azure", TrustedIssuerPreset::id);
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " " })
+	@DisplayName("should not offer the Azure preset without a client identifier")
+	void shouldNotOfferAzurePreset(String clientId) {
+		final var presets = presets(clientId);
+
+		assertThat(presets.list()).isEmpty();
+
+		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure", tenant(AzureTrustedIssuerPresetTest.TENANT)))
+				.isInstanceOf(TrustedIssuerPresetNotFoundException.class)
+				.hasMessageContaining("azure");
+
+		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should create trusted issuer from a preset")
+	void shouldApplyPreset() {
+		final var created = new NamespaceTrustedIssuer(
+				EntityId.from(1), EntityId.from(2), "Azure", null, "https://issuer.example.com", null, true,
+				List.of("konfigyr-azure-app"), TrustedIssuerClaims.builder().build(), null,
+				Set.of(SignatureAlgorithm.RS256), null, null
+		);
+
+		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
+
+		assertThat(presets("konfigyr-azure-app").apply(namespace, "azure", "Azure", tenant(AzureTrustedIssuerPresetTest.TENANT)))
+				.isSameAs(created);
+
+		final var definition = ArgumentCaptor.forClass(NamespaceTrustedIssuerDefinition.class);
+		verify(manager).createTrustedIssuer(eq(namespace), definition.capture());
+
+		assertThat(definition.getValue().issuerUri())
+				.isEqualTo("https://login.microsoftonline.com/" + AzureTrustedIssuerPresetTest.TENANT + "/v2.0");
+	}
+
+	@Test
+	@DisplayName("should use the client identifier without surrounding whitespace as the audience")
+	void shouldTrimClientId() {
+		assertThat(presets("  konfigyr-azure-app ").get("azure").apply("Azure", tenant(AzureTrustedIssuerPresetTest.TENANT)))
+				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-azure-app"));
+	}
+
+	@Test
+	@DisplayName("should return available preset by identifier")
+	void shouldGetPreset() {
+		assertThat(presets("konfigyr-azure-app").get("azure"))
+				.returns("azure", TrustedIssuerPreset::id);
+
+		assertThatThrownBy(() -> presets("konfigyr-azure-app").get("unknown"))
+				.isInstanceOf(TrustedIssuerPresetNotFoundException.class);
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer when an input is missing or unknown")
+	void shouldRejectMissingAndUnknownInputs() {
+		final var presets = presets("konfigyr-azure-app");
+
+		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure", Map.of()))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("tenantId")
+				.hasMessageContaining("required");
+
+		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure",
+				Map.of("tenantId", AzureTrustedIssuerPresetTest.TENANT, "region", "eu")))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("region");
+
+		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer when the preset rejects the value")
+	void shouldRejectInvalidValue() {
+		assertThatThrownBy(() -> presets("konfigyr-azure-app").apply(namespace, "azure", "Azure", tenant("common")))
+				.isInstanceOf(TrustedIssuerPresetInputException.class);
+
+		verifyNoInteractions(manager);
+	}
+
+	private TrustedIssuerPresets presets(String clientId) {
+		final var properties = new TrustedIssuerPresetProperties();
+		properties.getAzure().setClientId(clientId);
+		return new TrustedIssuerPresets(manager, properties);
+	}
+
+	private static Map<String, String> tenant(String value) {
+		return Map.of("tenantId", value);
+	}
+
+}

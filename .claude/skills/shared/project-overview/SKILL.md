@@ -383,6 +383,20 @@ A failure is reported as `invalid_request` with the description
 It names the claim and never includes the expected value. An issuer without custom claims is not affected.
 Custom claims are validated but do **not** count as a claim condition for the rule described below.
 
+### Trusted Issuer Presets
+
+Registering a trusted issuer for a cloud provider means knowing its issuer, key URL and the audience to use. A preset
+(`com.konfigyr.namespace.preset`) lets an admin enter only the provider-specific values, for example the Azure tenant,
+and creates a regular trusted issuer from them. It is a shortcut for the normal create, so the usual rules still
+apply, such as the required audience. Presets live in the API so that on-premise installs get them too.
+
+A preset is only available when the properties it needs are set (`TrustedIssuerPresetProperties`). Otherwise it is
+not listed and applying it responds with a 404. The endpoints are in `TrustedIssuersController`. The behavior of a
+preset, such as what it validates and which issuer it creates, is in its own class, for example
+`AzureTrustedIssuerPreset`. Adding a provider means adding a `TrustedIssuerPreset` and its properties.
+
+For Azure, the Konfigyr app registration must issue v2.0 tokens. That is configured in Azure and not by Konfigyr.
+
 ### Workload Client Claim Conditions
 
 `NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
@@ -534,6 +548,9 @@ GET/POST /namespaces/{slug}/trusted-issuers
 GET      /namespaces/{slug}/trusted-issuers/{id}
 PUT      /namespaces/{slug}/trusted-issuers/{id}
 DELETE   /namespaces/{slug}/trusted-issuers/{id}
+GET      /namespaces/{slug}/trusted-issuers/presets        available presets
+GET      /namespaces/{slug}/trusted-issuers/presets/{id}   one preset
+POST     /namespaces/{slug}/trusted-issuers/presets/{id}   create an issuer from a preset
 ```
 
 `DashboardController`:
