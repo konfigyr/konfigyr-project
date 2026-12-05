@@ -585,6 +585,10 @@
 				<constraints nullable="true" />
 			</column>
 
+			<column name="max_token_age" type="bigint" remarks="Maximum age of a subject token in seconds, measured from its iat claim. No limit when null.">
+				<constraints nullable="true" />
+			</column>
+
 			<column name="created_at" type="timestamptz" defaultValue="NOW()">
 				<constraints nullable="false" />
 			</column>

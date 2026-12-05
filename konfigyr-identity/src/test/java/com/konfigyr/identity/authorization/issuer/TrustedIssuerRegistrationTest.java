@@ -5,6 +5,7 @@ import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +48,24 @@ class TrustedIssuerRegistrationTest {
 	@DisplayName("should reject a null condition")
 	void shouldRejectNullCondition() {
 		assertThatIllegalArgumentException().isThrownBy(() -> builder().condition(null));
+	}
+
+	@Test
+	@DisplayName("should have no maximum token age by default and keep it when copied")
+	void shouldKeepMaxTokenAgeWhenCopied() {
+		assertThat(builder().build().maxTokenAge()).isNull();
+
+		final var original = builder().maxTokenAge(Duration.ofHours(24)).build();
+
+		assertThat(TrustedIssuerRegistration.from(original).build().maxTokenAge())
+				.isEqualTo(Duration.ofHours(24));
+	}
+
+	@Test
+	@DisplayName("should reject a non-positive maximum token age")
+	void shouldRejectNonPositiveMaxTokenAge() {
+		assertThatIllegalArgumentException().isThrownBy(() -> builder().maxTokenAge(Duration.ZERO).build());
+		assertThatIllegalArgumentException().isThrownBy(() -> builder().maxTokenAge(Duration.ofSeconds(-1)).build());
 	}
 
 	private static TrustedIssuerRegistration.Builder builder() {

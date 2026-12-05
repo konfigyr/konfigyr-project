@@ -12,6 +12,8 @@ import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.validator.constraints.Length;
 import org.hibernate.validator.constraints.URL;
+import org.hibernate.validator.constraints.time.DurationMax;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +22,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -119,7 +122,8 @@ class TrustedIssuersController {
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
-			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims
+			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims,
+			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge
 	) {
 
 		NamespaceTrustedIssuerDefinition toDefinition() {
@@ -130,6 +134,7 @@ class TrustedIssuersController {
 					.jwksUri(jwksUri())
 					.allowedAudiences(allowedAudiences())
 					.customClaims(customClaims())
+					.maxTokenAge(maxTokenAge())
 					.build();
 		}
 

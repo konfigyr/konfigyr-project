@@ -1,5 +1,6 @@
 package com.konfigyr.namespace;
 
+import com.konfigyr.data.converter.DurationConverter;
 import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientId;
@@ -10,6 +11,7 @@ import org.jooq.JSONB;
 import org.jspecify.annotations.NullMarked;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.List;
 
 @NullMarked
@@ -20,6 +22,7 @@ final class NamespaceConverters {
 	private final Converter<String, NamespaceClientId> clientIdConverter;
 	private final Converter<JSONB, List<String>> stringListConverter;
 	private final Converter<JSONB, TrustedIssuerClaims> claimsConverter;
+	private final Converter<Long, Duration> durationConverter;
 
 	NamespaceConverters(JsonMapper mapper) {
 		this.settingsConverter = JsonbConverter.create(mapper, NamespaceApplicationSettings.class);
@@ -32,6 +35,7 @@ final class NamespaceConverters {
 		this.stringListConverter = JsonbConverter.create(mapper,
 				mapper.getTypeFactory().constructCollectionType(List.class, String.class));
 		this.claimsConverter = JsonbConverter.create(mapper, TrustedIssuerClaims.class);
+		this.durationConverter = DurationConverter.seconds();
 	}
 
 	Converter<String, NamespaceClientId> clientId() {
@@ -52,6 +56,10 @@ final class NamespaceConverters {
 
 	Converter<JSONB, TrustedIssuerClaims> claims() {
 		return claimsConverter;
+	}
+
+	Converter<Long, Duration> seconds() {
+		return durationConverter;
 	}
 
 }

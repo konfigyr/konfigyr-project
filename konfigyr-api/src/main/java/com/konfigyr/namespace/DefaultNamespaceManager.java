@@ -505,6 +505,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 									.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, true)
 									.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, definition.allowedAudiences(), converters.stringList())
 									.set(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, definition.customClaims(), converters.claims())
+									.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
 									.set(NAMESPACE_TRUSTED_ISSUERS.CREATED_AT, OffsetDateTime.now())
 									.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
 									.get()
@@ -543,6 +544,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 				.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
 				.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList().to(definition.allowedAudiences()))
 				.set(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, converters.claims().to(definition.customClaims()))
+				.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
 				.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
 				.where(DSL.and(
 						NAMESPACE_TRUSTED_ISSUERS.ID.eq(id.get()),
@@ -591,6 +593,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 				.active(record.get(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE))
 				.allowedAudiences(record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList()))
 				.customClaims(record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, converters.claims()).asMap())
+				.maxTokenAge(record.get(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds()))
 				.createdAt(record.get(NAMESPACE_TRUSTED_ISSUERS.CREATED_AT))
 				.updatedAt(record.get(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT))
 				.build();

@@ -74,7 +74,9 @@ exchange grants, and reads account claims from an `AccountIdentity` principal.
 For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `subject_token` through the
 `TrustedIssuer` that `TrustedIssuerRegistry.get(RegisteredClient)` resolves for the client. The signature, `iss`,
 timestamps, optional `aud`, the issuer's `customClaims` (`TrustedIssuerClaims.toValidator()`) and the claim conditions
-are all checked. A token must carry all expected values of every custom claim.
+are all checked. A token must carry all expected values of every custom claim. When the issuer has a `maxTokenAge`,
+`TokenAgeValidator` also rejects a token without `iat`, with an `iat` more than 60 seconds in the future or older than
+that age, as `invalid_request`.
 
 The claim conditions are the `conditions` of the client's `WorkloadSettings` plus the conditions of the issuer
 registration. They are enforced by `ClaimConditionValidator` inside the

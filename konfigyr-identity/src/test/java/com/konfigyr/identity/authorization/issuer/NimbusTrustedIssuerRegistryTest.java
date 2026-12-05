@@ -32,6 +32,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.Closeable;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
@@ -504,6 +505,40 @@ class NimbusTrustedIssuerRegistryTest {
 		assertThat(meterRegistry.find("cache.gets").meters()).isNotEmpty();
 	}
 
+	@Test
+	@DisplayName("should reject a JWT that is older than the maximum token age of the issuer")
+	void rejectsTokenOlderThanMaxTokenAge() {
+		doReturn(registrationWithMaxTokenAge(Duration.ofHours(1))).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signTokenIssuedAt(Instant.now().minus(Duration.ofHours(2))), "too old");
+	}
+
+	@Test
+	@DisplayName("should accept a JWT that is within the maximum token age of the issuer")
+	void acceptsTokenWithinMaxTokenAge() {
+		doReturn(registrationWithMaxTokenAge(Duration.ofHours(1))).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException().isThrownBy(() -> registry.get(client())
+				.verify(signTokenIssuedAt(Instant.now().minus(Duration.ofMinutes(10)))));
+	}
+
+	@Test
+	@DisplayName("should reject a JWT without the iat claim when the issuer has a maximum token age")
+	void rejectsTokenWithoutIssuedAtWhenMaxTokenAgeIsSet() {
+		doReturn(registrationWithMaxTokenAge(Duration.ofHours(1))).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertClaimRejected(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300)), "iat");
+	}
+
+	@Test
+	@DisplayName("should not limit the age of a JWT when the issuer has no maximum token age")
+	void doesNotLimitTokenAgeWithoutMaxTokenAge() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatNoException().isThrownBy(() -> registry.get(client())
+				.verify(signTokenIssuedAt(Instant.now().minus(Duration.ofDays(30)))));
+	}
+
 	private RegisteredClient client() {
 		return clientWithConditions(new PatternClaimCondition("sub", ".*"));
 	}
@@ -545,6 +580,22 @@ class NimbusTrustedIssuerRegistryTest {
 				.jwksUri(stubs.keysetUri())
 				.customClaims(customClaims)
 				.build();
+	}
+
+	private TrustedIssuerRegistration registrationWithMaxTokenAge(Duration maxTokenAge) {
+		return TrustedIssuerRegistration.withId("test-issuer")
+				.issuerUri(stubs.issuerUri())
+				.name("Test Issuer")
+				.jwksUri(stubs.keysetUri())
+				.maxTokenAge(maxTokenAge)
+				.build();
+	}
+
+	private String signTokenIssuedAt(Instant issuedAt) {
+		return stubs.issue(new JWTClaimsSet.Builder()
+				.subject("repo:acme/api:ref:refs/heads/main")
+				.issueTime(Date.from(issuedAt))
+				.expirationTime(Date.from(Instant.now().plusSeconds(300))));
 	}
 
 	private void assertClaimRejected(String token, String claim) {
