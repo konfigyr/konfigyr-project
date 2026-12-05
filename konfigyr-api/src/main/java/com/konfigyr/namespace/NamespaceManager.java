@@ -121,9 +121,12 @@ public interface NamespaceManager {
 	 * @param namespace namespace for which the application is created, can't be {@literal null}
 	 * @param definition definition used to create the application for a namespace, can't be {@literal null}
 	 * @return created namespace application, never {@literal null}
+	 * @throws NamespaceApplicationValidationException when the definition violates the application rules
 	 */
 	@DomainEventPublisher(publishes = "namespaces.application-created")
-	NamespaceApplication createApplication(Namespace namespace, NamespaceApplicationDefinition definition);
+	NamespaceApplication createApplication(
+			Namespace namespace, NamespaceApplicationDefinition definition
+	) throws NamespaceApplicationValidationException;
 
 	/**
 	 * Updates the {@link NamespaceApplication} with given entity identifier in the {@link Namespace} with
@@ -136,9 +139,13 @@ public interface NamespaceManager {
 	 * @param definition the new definition to be applied to the application, can't be {@literal null}
 	 * @return updated namespace application, never {@literal null}
 	 * @throws NamespaceApplicationNotFoundException when an application does not exist
+	 * @throws NamespaceApplicationValidationException when the definition violates the rules of the
+	 * type of the stored application
 	 */
 	@DomainEventPublisher(publishes = "namespaces.application-updated")
-	NamespaceApplication updateApplication(Namespace namespace, EntityId application, NamespaceApplicationDefinition definition);
+	NamespaceApplication updateApplication(
+			Namespace namespace, EntityId application, NamespaceApplicationDefinition definition
+	) throws NamespaceApplicationValidationException;
 
 	/**
 	 * Generates a new {@code client_secret} for the {@link NamespaceApplication} with the given entity identifier.

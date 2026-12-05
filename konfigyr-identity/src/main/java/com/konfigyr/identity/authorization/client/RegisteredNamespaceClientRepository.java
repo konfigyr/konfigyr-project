@@ -167,7 +167,7 @@ public class RegisteredNamespaceClientRepository implements RegisteredClientRepo
 					.whenHasText()
 					.to(uri -> builder.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, uri));
 
-			RegisteredClientSettings.mapper().from(workload.effectiveConditions())
+			RegisteredClientSettings.mapper().from(workload.conditions())
 					.whenNot(List::isEmpty)
 					.to(conditions -> builder.setting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS, conditions));
 		}

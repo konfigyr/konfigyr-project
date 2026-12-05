@@ -8,6 +8,7 @@ import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.OAuthScopes;
+import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.support.Avatar;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.support.Slug;
@@ -23,6 +24,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.modulith.test.AssertablePublishedEvents;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.FieldError;
 
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -548,13 +550,13 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(NamespaceClientType.WORKLOAD, NamespaceApplication::type)
 				.extracting(NamespaceApplication::settings, InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
 				.returns("https://token.actions.githubusercontent.com", NamespaceApplicationSettings.WorkloadSettings::issuerUri)
-				.returns("repo:konfigyr/*:ref:refs/heads/main", NamespaceApplicationSettings.WorkloadSettings::subjectPattern);
+				.returns(List.of(new PatternClaimCondition("sub", "repo:konfigyr/*:ref:refs/heads/main")), NamespaceApplicationSettings.WorkloadSettings::conditions);
 	}
 
 	@Test
 	@Transactional
 	@DisplayName("should create namespace application without expiration")
-	void shouldCreateApplicationWithoutExpiration(AssertablePublishedEvents events) {
+	void shouldCreateApplicationWithoutExpiration(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.namespace(namespace)
@@ -598,7 +600,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create namespace application without client_secret")
-	void shouldCreateApplicationWithoutSecret(AssertablePublishedEvents events) {
+	void shouldCreateApplicationWithoutSecret(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.namespace(namespace)
@@ -641,7 +643,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create namespace application with expiration")
-	void shouldCreateApplicationWithExpiration(AssertablePublishedEvents events) {
+	void shouldCreateApplicationWithExpiration(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.type(NamespaceClientType.SERVICE_ACCOUNT)
@@ -688,7 +690,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create agent application and persist its settings")
-	void shouldCreateAgentApplicationWithSettings(AssertablePublishedEvents events) {
+	void shouldCreateAgentApplicationWithSettings(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
 		final var namespace = lookupNamespace("konfigyr");
 		final var settings = new NamespaceApplicationSettings.AgentSettings(
 				List.of("http://localhost:8080/callback", "http://127.0.0.1:8080/callback")
@@ -721,11 +723,11 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create workload application and persist its settings")
-	void shouldCreateWorkloadApplicationWithSettings(AssertablePublishedEvents events) {
+	void shouldCreateWorkloadApplicationWithSettings(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
 		final var namespace = lookupNamespace("konfigyr");
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://gitlab.example.com",
-				"project_path:konfigyr/api:ref_type:branch:ref:main"
+				List.of(new PatternClaimCondition("sub", "project_path:konfigyr/api:ref_type:branch:ref:main"))
 		);
 		final var definition = NamespaceApplicationDefinition.builder()
 				.namespace(namespace)
@@ -755,7 +757,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should update namespace application")
-	void shouldUpdateApplication(AssertablePublishedEvents events) {
+	void shouldUpdateApplication(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.type(NamespaceClientType.SERVICE_ACCOUNT)
@@ -789,6 +791,93 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.contains(NamespaceEvent.ApplicationUpdated.class)
 				.matching(NamespaceEvent::get, namespace)
 				.matching(NamespaceEvent.ApplicationUpdated::application, application);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create workload application without a condition for the sub claim")
+	void shouldNotCreateInvalidWorkloadApplication(AssertablePublishedEvents events) {
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceApplicationDefinition.builder()
+				.namespace(namespace)
+				.type(NamespaceClientType.WORKLOAD)
+				.name("Invalid workload application")
+				.scopes(OAuthScopes.of(OAuthScope.NAMESPACES))
+				.build();
+
+		assertThatExceptionOfType(NamespaceApplicationValidationException.class)
+				.isThrownBy(() -> manager.createApplication(namespace, definition))
+				.satisfies(ex -> assertThat(ex.getFieldErrors())
+						.singleElement()
+						.returns("settings", FieldError::getField)
+						.returns(NamespaceApplicationValidator.SETTINGS_REQUIRED, FieldError::getCode));
+
+		assertThat(manager.findApplications(SearchQuery.builder()
+				.criteria(SearchQuery.NAMESPACE, namespace.slug())
+				.criteria(NamespaceApplication.TYPE_CRITERIA, NamespaceClientType.WORKLOAD)
+				.build()).getContent())
+				.extracting(NamespaceApplication::name)
+				.doesNotContain("Invalid workload application");
+
+		assertThat(events.ofType(NamespaceEvent.class)).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should validate application update against the type of the stored application")
+	void shouldNotUpdateApplicationAgainstOtherType(AssertablePublishedEvents events) {
+		final var namespace = lookupNamespace("konfigyr");
+		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
+				"https://gitlab.example.com",
+				List.of(new PatternClaimCondition("sub", "project_path:konfigyr/.*"))
+		);
+
+		// application 5 is an agent, application 6 is a workload that needs a sub condition
+		final var agent = NamespaceApplicationDefinition.builder()
+				.namespace(namespace)
+				.type(NamespaceClientType.WORKLOAD)
+				.name("Agent that claims to be a workload")
+				.scopes(OAuthScopes.of(OAuthScope.NAMESPACES))
+				.settings(settings)
+				.build();
+
+		final var workload = NamespaceApplicationDefinition.builder()
+				.namespace(namespace)
+				.type(NamespaceClientType.AGENT)
+				.name("Workload that claims to be an agent")
+				.scopes(OAuthScopes.of(OAuthScope.NAMESPACES))
+				.settings(new NamespaceApplicationSettings.WorkloadSettings("https://gitlab.example.com", List.of()))
+				.build();
+
+		assertThatExceptionOfType(NamespaceApplicationValidationException.class)
+				.isThrownBy(() -> manager.updateApplication(namespace, EntityId.from(5), agent))
+				.satisfies(ex -> assertThat(ex.getFieldErrors())
+						.singleElement()
+						.returns(NamespaceApplicationValidator.CONDITIONS_UNSUPPORTED, FieldError::getCode));
+
+		assertThatExceptionOfType(NamespaceApplicationValidationException.class)
+				.isThrownBy(() -> manager.updateApplication(namespace, EntityId.from(6), workload))
+				.satisfies(ex -> assertThat(ex.getFieldErrors())
+						.singleElement()
+						.returns(NamespaceApplicationValidator.SUBJECT_CONDITION_REQUIRED, FieldError::getCode));
+
+		assertThat(events.ofType(NamespaceEvent.class)).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not update unknown namespace application")
+	void shouldNotUpdateUnknownApplication() {
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceApplicationDefinition.builder()
+				.namespace(namespace)
+				.type(NamespaceClientType.SERVICE_ACCOUNT)
+				.name("Unknown application")
+				.scopes(OAuthScopes.of(OAuthScope.NAMESPACES))
+				.build();
+
+		assertThatExceptionOfType(NamespaceApplicationNotFoundException.class)
+				.isThrownBy(() -> manager.updateApplication(namespace, EntityId.from(999), definition));
 	}
 
 	@Test

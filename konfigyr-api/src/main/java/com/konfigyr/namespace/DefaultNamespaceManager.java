@@ -4,6 +4,7 @@ import com.konfigyr.data.PageableExecutor;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.security.NamespaceClientId;
+import com.konfigyr.security.NamespaceClientType;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.support.Slug;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,8 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.DirectFieldBindingResult;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -63,6 +66,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 			.sortField("name", OAUTH_APPLICATIONS.NAME)
 			.sortField("date", OAUTH_APPLICATIONS.UPDATED_AT)
 			.build();
+
+	private static final NamespaceApplicationValidator applicationValidator = new NamespaceApplicationValidator();
 
 	static final PageableExecutor trustedIssuersExecutor = PageableExecutor.builder()
 			.defaultSortField(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT.desc())
@@ -299,10 +304,12 @@ class DefaultNamespaceManager implements NamespaceManager {
 	public NamespaceApplication createApplication(
 			@NonNull Namespace namespace,
 			@NonNull NamespaceApplicationDefinition definition
-	) {
+	) throws NamespaceApplicationValidationException {
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to create namespace OAuth application from: {}", definition);
 		}
+
+		validateApplication(definition.type(), definition);
 
 		final NamespaceClientId clientId = NamespaceApplicationDefinition.generateClientId(definition);
 		final String clientSecret = clientId.type().requiresSecret() ?
@@ -349,10 +356,19 @@ class DefaultNamespaceManager implements NamespaceManager {
 			@NonNull Namespace namespace,
 			@NonNull EntityId id,
 			@NonNull NamespaceApplicationDefinition definition
-	) {
+	) throws NamespaceApplicationValidationException {
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to update namespace OAuth application with: [id={}, definition={}]", id, definition);
 		}
+
+		// the type of an application can't be changed, so the definition is validated against the stored type
+		final NamespaceClientType type = context.select(OAUTH_APPLICATIONS.TYPE)
+				.from(OAUTH_APPLICATIONS)
+				.where(OAUTH_APPLICATIONS.ID.eq(id.get()))
+				.fetchOptional(it -> it.get(OAUTH_APPLICATIONS.TYPE, converters.clientType()))
+				.orElseThrow(() -> new NamespaceApplicationNotFoundException(id));
+
+		validateApplication(type, definition);
 
 		final Record record = SettableRecord.of(context, OAUTH_APPLICATIONS)
 				.set(OAUTH_APPLICATIONS.NAME, definition.name())
@@ -650,6 +666,18 @@ class DefaultNamespaceManager implements NamespaceManager {
 				.from(OAUTH_APPLICATIONS)
 				.innerJoin(NAMESPACES)
 				.on(NAMESPACES.ID.eq(OAUTH_APPLICATIONS.NAMESPACE_ID));
+	}
+
+	private void validateApplication(
+			@NonNull NamespaceClientType type,
+			@NonNull NamespaceApplicationDefinition definition
+	) throws NamespaceApplicationValidationException {
+		final BindingResult errors = new DirectFieldBindingResult(definition, "definition");
+		applicationValidator.validate(type, definition, errors);
+
+		if (errors.hasErrors()) {
+			throw new NamespaceApplicationValidationException(errors);
+		}
 	}
 
 	@NonNull
