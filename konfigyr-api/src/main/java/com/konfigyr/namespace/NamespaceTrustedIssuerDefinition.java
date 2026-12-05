@@ -206,7 +206,7 @@ public record NamespaceTrustedIssuerDefinition(
 		/**
 		 * Replaces the JWS algorithms that subject tokens may be signed with.
 		 * <p>
-		 * When no algorithm is specified, {@link SignatureAlgorithm#RS256} is used.
+		 * At least one algorithm is required to build the definition.
 		 *
 		 * @param allowedAlgorithms allowed algorithms, or {@code null} to clear
 		 * @return this builder
@@ -229,8 +229,7 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull
 		public NamespaceTrustedIssuerDefinition build() {
 			return new NamespaceTrustedIssuerDefinition(name, description, issuerUri, jwksUri,
-					allowedAudiences, customClaims.build(), maxTokenAge,
-					allowedAlgorithms.isEmpty() ? EnumSet.of(SignatureAlgorithm.RS256) : allowedAlgorithms);
+					allowedAudiences, customClaims.build(), maxTokenAge, allowedAlgorithms);
 		}
 
 	}

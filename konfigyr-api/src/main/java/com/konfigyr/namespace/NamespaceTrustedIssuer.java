@@ -314,7 +314,7 @@ public record NamespaceTrustedIssuer(
 		/**
 		 * Replaces the JWS algorithms that subject tokens may be signed with.
 		 * <p>
-		 * When no algorithm is specified, {@link SignatureAlgorithm#RS256} is used.
+		 * At least one algorithm is required to build the issuer.
 		 *
 		 * @param allowedAlgorithms allowed algorithms, or {@code null} to clear
 		 * @return this builder
@@ -389,8 +389,7 @@ public record NamespaceTrustedIssuer(
 
 			return new NamespaceTrustedIssuer(id, namespace, name, description, issuerUri,
 					jwksUri, active, allowedAudiences, customClaims.build(), maxTokenAge,
-					allowedAlgorithms.isEmpty() ? EnumSet.of(SignatureAlgorithm.RS256) : allowedAlgorithms,
-					createdAt, updatedAt);
+					allowedAlgorithms, createdAt, updatedAt);
 		}
 
 	}

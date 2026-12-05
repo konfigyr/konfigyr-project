@@ -346,8 +346,8 @@ hour and AWS for minutes, so choose the limit per issuer accordingly.
 A trusted issuer lists the JWS algorithms its subject tokens may be signed with in `allowedAlgorithms`, stored as a jsonb
 array in `namespace_trusted_issuers.allowed_algorithms` (not null, default `["RS256"]`). Only the values of Spring's
 `SignatureAlgorithm` are accepted (RS, PS and ES with 256, 384 or 512 bits), so `none`, HMAC algorithms and unknown names
-can't be stored. The REST API accepts and returns it as an array of algorithm names, for example `["RS256","ES384"]`:
-an omitted value defaults to `RS256`, an empty array and an unsupported name are rejected with a 400.
+can't be stored. The REST API accepts and returns it as an array of algorithm names, for example `["RS256","ES384"]`.
+It is required on create and update: a missing or empty array, a `null` element and an unsupported name are rejected with a 400.
 
 `NimbusTrustedIssuerRegistry.buildDecoder` passes the algorithms to the JWT decoder, so only keys that match one of
 them can verify a token. A token signed with any other algorithm, including `none` and HMAC, is rejected as

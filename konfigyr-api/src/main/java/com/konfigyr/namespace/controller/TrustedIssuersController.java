@@ -125,7 +125,7 @@ class TrustedIssuersController {
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
 			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims,
 			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge,
-			@Nullable @Size(min = 1, max = 9) Set<SignatureAlgorithm> allowedAlgorithms
+			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms
 	) {
 
 		NamespaceTrustedIssuerDefinition toDefinition() {

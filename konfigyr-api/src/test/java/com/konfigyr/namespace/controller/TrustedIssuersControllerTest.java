@@ -186,7 +186,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT12H\"}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT12H\"}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -215,7 +215,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"issuerUri\":\"issuer\",\"jwksUri\":\"jwks\",\"allowedAudiences\":[\" \"],\"customClaims\":{\"missing\":[\"\"],\"empty\":[]}}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"issuerUri\":\"issuer\",\"jwksUri\":\"jwks\",\"allowedAudiences\":[\" \"],\"customClaims\":{\"missing\":[\"\"],\"empty\":[]}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -238,7 +238,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	@DisplayName("should fail to create trusted issuer with a non-positive maximum token age")
 	void createTrustedIssuerWithInvalidMaxTokenAge() {
 		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
-				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT0S\"}",
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT0S\"}",
 				"maxTokenAge");
 	}
 
@@ -247,7 +247,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	@DisplayName("should fail to create trusted issuer with a maximum token age above 24 hours")
 	void createTrustedIssuerWithTooLongMaxTokenAge() {
 		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
-				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT25H\"}",
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT25H\"}",
 				"maxTokenAge");
 	}
 
@@ -309,10 +309,42 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 
 	@Test
 	@Transactional
+	@DisplayName("should fail to create trusted issuer without signature algorithms")
+	void createTrustedIssuerWithoutAlgorithms() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}",
+				"allowedAlgorithms");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to update trusted issuer without signature algorithms")
+	void updateTrustedIssuerWithoutAlgorithms() {
+		assertAudiencesRejected(mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize()),
+				"{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\"konfigyr-api\"]}",
+				"allowedAlgorithms");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with a null signature algorithm")
+	void createTrustedIssuerWithNullAlgorithm() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"allowedAlgorithms\":[null]}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@Transactional
 	@DisplayName("should fail to create trusted issuer without allowed audiences")
 	void createTrustedIssuerWithoutAudiences() {
 		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
-				"{\"name\":\"No audience\",\"issuerUri\":\"https://x.example.com\"}", "allowedAudiences");
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"No audience\",\"issuerUri\":\"https://x.example.com\"}", "allowedAudiences");
 	}
 
 	@Test
@@ -320,7 +352,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	@DisplayName("should fail to create trusted issuer with empty allowed audiences")
 	void createTrustedIssuerWithEmptyAudiences() {
 		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
-				"{\"name\":\"No audience\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[]}",
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"No audience\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[]}",
 				"allowedAudiences");
 	}
 
@@ -329,7 +361,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	@DisplayName("should fail to create trusted issuer with blank allowed audiences")
 	void createTrustedIssuerWithBlankAudiences() {
 		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
-				"{\"name\":\"Blank audience\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"\", \"  \"]}",
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Blank audience\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"\", \"  \"]}",
 				"allowedAudiences[0]", "allowedAudiences[1]");
 	}
 
@@ -339,7 +371,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	void updateTrustedIssuerWithBlankAudiences() {
 		assertAudiencesRejected(
 				mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize()),
-				"{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\" \"]}",
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\" \"]}",
 				"allowedAudiences[0]");
 	}
 
@@ -349,7 +381,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	void updateTrustedIssuerWithoutAudiences() {
 		assertAudiencesRejected(
 				mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize()),
-				"{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[]}",
+				"{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[]}",
 				"allowedAudiences");
 	}
 
@@ -359,7 +391,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Not an admin\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Not an admin\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -373,7 +405,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Reserved claims\",\"issuerUri\":\"https://ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]," +
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Reserved claims\",\"issuerUri\":\"https://ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]," +
 						"\"customClaims\":{\"iss\":[\"a\"],\"exp\":[\"a\"],\"nbf\":[\"a\"],\"iat\":[\"a\"],\"aud\":[\"a\"]}}")
 				.exchange()
 				.assertThat()
@@ -411,7 +443,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Missing scope\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Missing scope\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -424,7 +456,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "unknown")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -470,7 +502,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(9999).serialize())
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Unknown\",\"issuerUri\":\"https://x.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
