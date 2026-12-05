@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormattedMessage } from 'react-intl';
 import { createFormHook, createFormHookContexts } from '@tanstack/react-form';
@@ -29,7 +29,16 @@ import {
   UpdateNamespaceApplicationLabel,
 } from '@konfigyr/components/namespace/applications/messages';
 import { ApplicationScopesField } from './application-scopes-field';
+import {
+  ApplicationConditionsField,
+  SUBJECT_CLAIM,
+  emptyCondition,
+  toClaimCondition,
+  toConditionFormValue,
+  validateConditions,
+} from './application-conditions-field';
 
+import type { ConditionFormValue } from './application-conditions-field';
 import type {
   AgentApplicationSettings,
   CreateNamespaceApplication,
@@ -76,12 +85,6 @@ export const issuerUriSchema = z.string().superRefine((val, ctx) => {
   }
 });
 
-export const subjectPatternSchema = z.string().superRefine((val, ctx) => {
-  if (val && !val.trim()) {
-    ctx.addIssue({ code: 'custom', message: 'Subject pattern cannot be blank or whitespace' });
-  }
-});
-
 const baseApplicationSchema = z.object({
   name: z.string()
     .nonempty({ message: 'Application name can not be blank' })
@@ -94,7 +97,11 @@ const baseApplicationSchema = z.object({
   scopes: z.array(z.string()),
   redirectUris: z.array(z.string()),
   issuerUri: z.string(),
-  subjectPattern: z.string(),
+  conditions: z.array(z.object({
+    type: z.enum(['value', 'pattern']),
+    claim: z.string(),
+    value: z.string(),
+  })),
 });
 
 export function createApplicationSchema(type: NamespaceApplicationType) {
@@ -125,9 +132,7 @@ export function createApplicationSchema(type: NamespaceApplicationType) {
           ctx.addIssue({ code: 'custom', message: 'Issuer URI must be a valid URL', path: ['issuerUri'] });
         }
       }
-      if (data.subjectPattern && !data.subjectPattern.trim()) {
-        ctx.addIssue({ code: 'custom', message: 'Subject pattern cannot be blank or whitespace', path: ['subjectPattern'] });
-      }
+      validateConditions(data.conditions, ctx);
     }
   });
 }
@@ -281,20 +286,11 @@ function ApplicationIssuerUriField() {
   );
 }
 
-function ApplicationSubjectPatternField() {
-  return (
-    <FormControl
-      label={<FormattedMessage
-        defaultMessage="Subject pattern"
-        description="Label for the workload subject pattern field"
-      />}
-      description={<FormattedMessage
-        defaultMessage="Optional pattern to restrict which token subjects are accepted."
-        description="Help text for the workload subject pattern field"
-      />}
-      render={<FormInput placeholder="repo:owner/name:ref:refs/heads/main" />}
-    />
-  );
+function ApplicationConditionsFormField() {
+  const field = useFieldContext<Array<ConditionFormValue>>();
+  const form = useFormContext();
+
+  return <ApplicationConditionsField form={form} field={field} conditions={field.state.value} />;
 }
 
 const { useAppForm: useApplicationForm } = createFormHook({
@@ -312,7 +308,7 @@ const { useAppForm: useApplicationForm } = createFormHook({
     ScopesField: ApplicationScopesFormField,
     RedirectUrisField: ApplicationRedirectUrisField,
     IssuerUriField: ApplicationIssuerUriField,
-    SubjectPatternField: ApplicationSubjectPatternField,
+    ConditionsField: ApplicationConditionsFormField,
   },
   formComponents: {
     Submit: SubmitButton,
@@ -349,7 +345,7 @@ const buildPayload = (
     expiresAt: string;
     redirectUris: Array<string>;
     issuerUri: string;
-    subjectPattern: string;
+    conditions: Array<ConditionFormValue>;
   },
 ): CreateNamespaceApplication => {
   const base = {
@@ -367,7 +363,7 @@ const buildPayload = (
       settings: {
         type: 'workload',
         issuerUri: value.issuerUri,
-        subjectPattern: value.subjectPattern || undefined,
+        conditions: value.conditions.map(toClaimCondition),
       },
     };
   }
@@ -383,6 +379,7 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
   handleSubmit: (namespaceApplication: CreateNamespaceApplication) => void | Promise<void>;
 }) {
   const errorNotification = useErrorNotification();
+  const pending = useRef(false);
 
   const schema = useMemo(() => createApplicationSchema(type), [type]);
 
@@ -395,7 +392,9 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
       expiresAt: extractApplicationExpiryDate(namespaceApplication?.expiresAt),
       redirectUris: agentSettings?.redirectUris ?? [''],
       issuerUri: workloadSettings?.issuerUri ?? '',
-      subjectPattern: workloadSettings?.subjectPattern ?? '',
+      conditions: namespaceApplication
+        ? (workloadSettings?.conditions ?? []).map(toConditionFormValue)
+        : [emptyCondition(SUBJECT_CLAIM)],
     };
   }, [namespaceApplication]);
 
@@ -405,10 +404,18 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
       onSubmit: schema,
     },
     onSubmit: async ({ value }) => {
+      if (pending.current) {
+        return;
+      }
+
+      pending.current = true;
+
       try {
         await handleSubmit(buildPayload(type, value));
       } catch (error) {
         return errorNotification(error);
+      } finally {
+        pending.current = false;
       }
     },
   });
@@ -439,9 +446,9 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
               children={(field) => <field.IssuerUriField />}
             />
             <form.AppField
-              name="subjectPattern"
-              validators={{ onBlur: subjectPatternSchema }}
-              children={(field) => <field.SubjectPatternField />}
+              name="conditions"
+              mode="array"
+              children={(field) => <field.ConditionsField />}
             />
           </>
         )}
