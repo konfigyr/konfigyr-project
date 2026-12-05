@@ -26,6 +26,7 @@ import org.springframework.modulith.test.AssertablePublishedEvents;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.FieldError;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -1035,6 +1036,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns("https://ci.konfigyr.com", NamespaceTrustedIssuer::issuerUri)
 				.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 				.returns(true, NamespaceTrustedIssuer::active)
+				.returns(Duration.ofHours(24), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("environment", Set.of("production")));
 	}
@@ -1069,6 +1071,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.allowedAudience("konfigyr-api")
 				.customClaim("environment", "production")
 				.customClaim("groups", "backend", "platform")
+				.maxTokenAge(Duration.ofMinutes(30))
 				.build();
 
 		final var issuer = manager.createTrustedIssuer(namespace, definition);
@@ -1081,6 +1084,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns("https://jenkins.konfigyr.com", NamespaceTrustedIssuer::issuerUri)
 				.returns(null, NamespaceTrustedIssuer::jwksUri)
 				.returns(true, NamespaceTrustedIssuer::active)
+				.returns(Duration.ofMinutes(30), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.customClaims().asMap())
 						.containsEntry("environment", Set.of("production"))
@@ -1119,6 +1123,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(null, NamespaceTrustedIssuer::description)
 				.returns("https://ci.konfigyr.com", NamespaceTrustedIssuer::issuerUri)
 				.returns("https://ci.konfigyr.com/updated-jwks.json", NamespaceTrustedIssuer::jwksUri)
+				.returns(null, NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty());

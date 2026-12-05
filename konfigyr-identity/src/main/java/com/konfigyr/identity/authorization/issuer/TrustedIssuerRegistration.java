@@ -9,6 +9,7 @@ import org.springframework.util.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -38,6 +39,8 @@ import java.util.Set;
  * @param conditions conditions that the claims of subject tokens must satisfy in addition to the
  *                   conditions of the OAuth2 client; the built-in issuers define a condition that is
  *                   always satisfied so that clients of those issuers may have no conditions of their own
+ * @param maxTokenAge maximum age of a subject token, measured from its {@code iat} claim; when {@code null}
+ *                    the age of subject tokens is not limited
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -49,7 +52,8 @@ public record TrustedIssuerRegistration(
 		@Nullable String jwksUri,
 		Set<String> allowedAudiences,
 		TrustedIssuerClaims customClaims,
-		List<ClaimCondition> conditions
+		List<ClaimCondition> conditions,
+		@Nullable Duration maxTokenAge
 ) implements Serializable {
 
 	@Serial
@@ -62,6 +66,8 @@ public record TrustedIssuerRegistration(
 		Assert.notNull(customClaims, "Trusted issuer custom claims must not be null");
 		allowedAudiences = Set.copyOf(allowedAudiences);
 		conditions = List.copyOf(conditions);
+		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
+				"Trusted issuer maximum token age must be positive");
 	}
 
 	/**
@@ -89,7 +95,8 @@ public record TrustedIssuerRegistration(
 				.jwksUri(registration.jwksUri())
 				.allowedAudiences(registration.allowedAudiences())
 				.customClaims(registration.customClaims())
-				.conditions(registration.conditions());
+				.conditions(registration.conditions())
+				.maxTokenAge(registration.maxTokenAge());
 	}
 
 	/**
@@ -108,6 +115,7 @@ public record TrustedIssuerRegistration(
 		@Nullable private TrustedIssuerClaims customClaims;
 		private final Set<String> allowedAudiences = new HashSet<>();
 		private final List<ClaimCondition> conditions = new ArrayList<>();
+		@Nullable private Duration maxTokenAge;
 
 		private Builder(String id) {
 			Assert.hasText(id, "Trusted issuer registration identifier must not be blank");
@@ -240,14 +248,28 @@ public record TrustedIssuerRegistration(
 		}
 
 		/**
+		 * Sets the maximum age of subject tokens, measured from their {@code iat} claim.
+		 * <p>
+		 * When not set or set to {@code null}, the age of subject tokens is not limited.
+		 *
+		 * @param maxTokenAge the maximum token age, must be positive, or {@code null} for no limit
+		 * @return this builder
+		 */
+		public Builder maxTokenAge(@Nullable Duration maxTokenAge) {
+			this.maxTokenAge = maxTokenAge;
+			return this;
+		}
+
+		/**
 		 * Builds and returns the {@link TrustedIssuerRegistration}.
 		 *
 		 * @return the registration
-		 * @throws IllegalArgumentException if {@code issuerUri} or {@code name} are not set or blank
+		 * @throws IllegalArgumentException if {@code issuerUri} or {@code name} are not set or blank, or if the
+		 *         maximum token age is not positive
 		 */
 		public TrustedIssuerRegistration build() {
 			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences,
-					customClaims == null ? TrustedIssuerClaims.empty() : customClaims, conditions);
+					customClaims == null ? TrustedIssuerClaims.empty() : customClaims, conditions, maxTokenAge);
 		}
 
 	}

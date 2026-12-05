@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -314,6 +315,10 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 
 		if (!CollectionUtils.isEmpty(issuer.allowedAudiences())) {
 			validators.add(new AnyAudienceValidator(issuer.allowedAudiences()));
+		}
+
+		if (issuer.maxTokenAge() != null) {
+			validators.add(new TokenAgeValidator(issuer.maxTokenAge(), Clock.systemUTC()));
 		}
 
 		validators.add(issuer.customClaims().toValidator());

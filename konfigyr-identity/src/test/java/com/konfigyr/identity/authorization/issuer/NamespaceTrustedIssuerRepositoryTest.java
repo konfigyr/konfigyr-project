@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +49,22 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 						.containsOnlyKeys("environment")
 						.containsEntry("environment", Set.of("production"))
 				);
+	}
+
+	@Test
+	@DisplayName("should resolve the maximum token age of the issuer")
+	void shouldResolveMaxTokenAge() {
+		assertThat(repository.lookup(KONFIGYR_NAMESPACE, "https://ci.konfigyr.com"))
+				.isNotNull()
+				.returns(Duration.ofHours(24), TrustedIssuerRegistration::maxTokenAge);
+	}
+
+	@Test
+	@DisplayName("should resolve issuer without a maximum token age")
+	void shouldResolveIssuerWithoutMaxTokenAge() {
+		assertThat(repository.lookup(PERSONAL_NAMESPACE, "https://ci.john-doe.example.com"))
+				.isNotNull()
+				.returns(null, TrustedIssuerRegistration::maxTokenAge);
 	}
 
 	@Test

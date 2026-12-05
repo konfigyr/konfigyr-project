@@ -8,6 +8,7 @@ import org.springframework.util.Assert;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -22,6 +23,8 @@ import java.util.Map;
  * @param jwksUri explicit JWKS endpoint; when {@code null}, resolved via OIDC discovery
  * @param allowedAudiences accepted {@code aud} claim values; must contain at least one value
  * @param customClaims extra claim name → expected values assertions applied during JWT validation
+ * @param maxTokenAge maximum age of subject tokens measured from their {@code iat} claim; must be positive,
+ *                    {@code null} for no limit
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -32,7 +35,8 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull String issuerUri,
 		@Nullable String jwksUri,
 		@NonNull List<String> allowedAudiences,
-		@NonNull TrustedIssuerClaims customClaims
+		@NonNull TrustedIssuerClaims customClaims,
+		@Nullable Duration maxTokenAge
 ) implements Serializable {
 
 	@Serial
@@ -43,6 +47,8 @@ public record NamespaceTrustedIssuerDefinition(
 		Assert.hasText(issuerUri, "NamespaceTrustedIssuerDefinition issuer URI must not be blank");
 		Assert.notNull(customClaims, "NamespaceTrustedIssuerDefinition custom claims must not be null");
 		Assert.notEmpty(allowedAudiences, "NamespaceTrustedIssuerDefinition allowed audiences must not be empty");
+		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
+				"NamespaceTrustedIssuerDefinition maximum token age must be positive");
 		allowedAudiences = List.copyOf(allowedAudiences);
 	}
 
@@ -66,6 +72,7 @@ public record NamespaceTrustedIssuerDefinition(
 		private String jwksUri;
 		private final List<String> allowedAudiences = new ArrayList<>();
 		private final TrustedIssuerClaims.Builder customClaims = TrustedIssuerClaims.builder();
+		private Duration maxTokenAge;
 
 		private Builder() {
 		}
@@ -176,6 +183,18 @@ public record NamespaceTrustedIssuerDefinition(
 		}
 
 		/**
+		 * Specify the maximum age of subject tokens, measured from their {@code iat} claim.
+		 *
+		 * @param maxTokenAge maximum token age, must be positive, or {@code null} for no limit
+		 * @return this builder
+		 */
+		@NonNull
+		public Builder maxTokenAge(@Nullable Duration maxTokenAge) {
+			this.maxTokenAge = maxTokenAge;
+			return this;
+		}
+
+		/**
 		 * Builds a {@link NamespaceTrustedIssuerDefinition}.
 		 *
 		 * @return definition, never {@literal null}
@@ -184,7 +203,7 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull
 		public NamespaceTrustedIssuerDefinition build() {
 			return new NamespaceTrustedIssuerDefinition(name, description, issuerUri, jwksUri,
-					allowedAudiences, customClaims.build());
+					allowedAudiences, customClaims.build(), maxTokenAge);
 		}
 
 	}

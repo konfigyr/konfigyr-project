@@ -311,7 +311,7 @@ CLAUDE.md's top-level domain table.
 | `Namespace` | Aggregate root — `id`, `slug`, `name`, `description`, `avatar`, `createdAt`, `updatedAt`. No status/lifecycle field. |
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
-| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange). Created via `NamespaceTrustedIssuerDefinition`. |
+| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*). Created via `NamespaceTrustedIssuerDefinition`. |
 | `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
 
 ### Trusted Issuer Audiences
@@ -322,6 +322,24 @@ empty or blank `allowedAudiences` with a 400 on create and update, and `Namespac
 lookup throws `invalid_client`. The built-in GitHub and GitLab issuers (`WellKnownTrustedIssuers`) stay exempt and
 are validated without an audience. A token whose `aud` matches none of the allowed audiences is reported as
 `invalid_request`.
+
+### Trusted Issuer Token Age
+
+A trusted issuer may limit the age of the subject tokens it accepts through the nullable `maxTokenAge`, stored in seconds
+in `namespace_trusted_issuers.max_token_age`. `null` means no limit, which is the default for existing issuers and for the
+built-in GitHub and GitLab issuers. The REST API accepts and returns it as an ISO-8601 duration (for example `PT24H`) and
+rejects a non-positive value with a 400.
+
+`NimbusTrustedIssuerRegistry.buildDecoder` adds a `TokenAgeValidator` only when the registration has a `maxTokenAge`.
+The registration is read on each lookup, so a change applies without a restart. The validator measures the age from `iat`:
+
+- A token without `iat` is rejected.
+- A token whose `iat` lies more than 60 seconds in the future is rejected, up to 60 seconds is tolerated.
+- A token older than `maxTokenAge` is rejected.
+
+A failure is reported as `invalid_request`, like every other subject token validation failure, and never includes the
+maximum age or the timestamps of the token. Azure caches managed identity tokens for about 24 hours, Google for about an
+hour and AWS for minutes, so choose the limit per issuer accordingly.
 
 ### Trusted Issuer Custom Claims
 

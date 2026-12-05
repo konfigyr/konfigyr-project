@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
@@ -180,7 +181,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.content("{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT12H\"}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -193,6 +194,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns("https://new-ci.example.com", NamespaceTrustedIssuer::issuerUri)
 				.returns(null, NamespaceTrustedIssuer::jwksUri)
 				.returns(true, NamespaceTrustedIssuer::active)
+				.returns(Duration.ofHours(12), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty())
 				.satisfies(it -> assertThat(it.createdAt())
@@ -223,6 +225,24 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 								.containsExactlyInAnyOrder("name", "issuerUri", "jwksUri", "allowedAudiences[0]", "customClaims[missing][]", "customClaims[empty]")
 						)
 				));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with a non-positive maximum token age")
+	void createTrustedIssuerWithInvalidMaxTokenAge() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT0S\"}",
+				"maxTokenAge");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with a maximum token age above 24 hours")
+	void createTrustedIssuerWithTooLongMaxTokenAge() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT25H\"}",
+				"maxTokenAge");
 	}
 
 	@Test

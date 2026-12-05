@@ -47,6 +47,9 @@ import java.net.URI;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -773,6 +776,46 @@ class AuthorizationServerIntegrationTest extends AbstractControllerIntegrationTe
 				.hasPathSatisfying("$.access_token", it -> it.assertThat().isNotNull())
 				.doesNotHavePath("$.refresh_token")
 				.doesNotHavePath("$.id_token");
+	}
+
+	@Test
+	@DisplayName("should fail Workload token exchange when subject_token is older than the maximum token age")
+	void workloadTokenExchangeWithExpiredAgeSubjectToken() {
+		workloadIdentityStubs = new WorkloadIdentityStubs(wireMock.baseUrl(), "workload-identity");
+		wireMock.addStubMapping(workloadIdentityStubs.createMetadataStub());
+		wireMock.addStubMapping(workloadIdentityStubs.createKeysetStub());
+
+		final var configuredIssuerUri = "https://token.actions.githubusercontent.com";
+
+		doReturn(TrustedIssuerRegistration.withId(configuredIssuerUri)
+				.name("Stubbed issuer")
+				.issuerUri(workloadIdentityStubs.issuerUri())
+				.jwksUri(workloadIdentityStubs.keysetUri())
+				.maxTokenAge(Duration.ofMinutes(30))
+				.build()).when(trustedIssuerRepository).lookup(EntityId.from(2), configuredIssuerUri);
+
+		// the token is still valid (exp), but it was issued longer ago than the allowed maximum age
+		final var issuedAt = Instant.now().minus(Duration.ofHours(2));
+		final var subjectToken = workloadIdentityStubs.issue(
+				new JWTClaimsSet.Builder()
+						.subject("repo:konfigyr/:ref:refs/heads/main")
+						.issueTime(Date.from(issuedAt))
+						.expirationTime(Date.from(Instant.now().plus(Duration.ofHours(1))))
+		);
+
+		mvc.withHttpMessageConverters(List.of(new OAuth2ErrorHttpMessageConverter()))
+				.post().uri("/oauth/token")
+				.formField(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.TOKEN_EXCHANGE.getValue())
+				.formField(OAuth2ParameterNames.CLIENT_ID, "kfg-AQMAAAAAAAAAAgAAAABqJToWpdAzsv7lni7oCvpjfb0")
+				.formField("subject_token", subjectToken)
+				.formField("subject_token_type", "urn:ietf:params:oauth:token-type:jwt")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST)
+				.satisfies(assertOAuthErrorResponse(OAuth2ErrorCodes.INVALID_REQUEST, error -> assertThat(error)
+						.returns("Invalid subject_token: Subject token is too old", OAuth2Error::getDescription)
+				));
 	}
 
 	static Consumer<MvcTestResult> assertOAuthError(String code) {
