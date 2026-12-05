@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
@@ -65,6 +66,19 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 		assertThat(repository.lookup(PERSONAL_NAMESPACE, "https://ci.john-doe.example.com"))
 				.isNotNull()
 				.returns(null, TrustedIssuerRegistration::maxTokenAge);
+	}
+
+	@Test
+	@DisplayName("should resolve the allowed algorithms of the issuer")
+	void shouldResolveAllowedAlgorithms() {
+		assertThat(repository.lookup(KONFIGYR_NAMESPACE, "https://ci.konfigyr.com"))
+				.isNotNull()
+				.satisfies(it -> assertThat(it.allowedAlgorithms())
+						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384));
+
+		assertThat(repository.lookup(PERSONAL_NAMESPACE, "https://ci.john-doe.example.com"))
+				.isNotNull()
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.ES384));
 	}
 
 	@Test

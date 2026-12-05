@@ -14,11 +14,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import static com.konfigyr.data.tables.NamespaceTrustedIssuers.NAMESPACE_TRUSTED_ISSUERS;
 
@@ -40,12 +42,15 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 	private final DSLContext context;
 	private final Converter<JSONB, List<String>> audiencesConverter;
 	private final Converter<JSONB, @Nullable TrustedIssuerClaims> claimsConverter;
+	private final Converter<JSONB, Set<SignatureAlgorithm>> algorithmsConverter;
 
 	NamespaceTrustedIssuerRepository(DSLContext context, JsonMapper jsonMapper) {
 		this.context = context;
 		this.audiencesConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
 				.constructCollectionType(List.class, String.class));
 		this.claimsConverter = JsonbConverter.create(jsonMapper, TrustedIssuerClaims.class);
+		this.algorithmsConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
+				.constructCollectionType(Set.class, SignatureAlgorithm.class));
 	}
 
 	@Nullable
@@ -59,7 +64,8 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 						NAMESPACE_TRUSTED_ISSUERS.JWKS_URI,
 						NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES,
 						NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS,
-						NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE
+						NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE,
+						NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS
 				)
 				.from(NAMESPACE_TRUSTED_ISSUERS)
 				.where(DSL.and(
@@ -92,6 +98,7 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 				.customClaims(record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, claimsConverter))
 				.allowedAudiences(audiences)
 				.maxTokenAge(maxTokenAge == null ? null : Duration.ofSeconds(maxTokenAge))
+				.allowedAlgorithms(record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, algorithmsConverter))
 				.build();
 
 		if (log.isDebugEnabled()) {

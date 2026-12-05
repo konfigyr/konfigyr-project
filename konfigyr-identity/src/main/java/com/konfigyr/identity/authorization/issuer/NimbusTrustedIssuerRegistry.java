@@ -142,8 +142,9 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 	 * client, builds or retrieves a cached {@link JWKSource} for that registration, and returns a
 	 * {@link TrustedIssuer} ready to verify subject tokens.
 	 * <p>
-	 * The decoder of the returned issuer asserts the conditions of the registration and the conditions
-	 * of the client. The decoder is created for each call, only the {@link JWKSource} is cached.
+	 * The decoder of the returned issuer accepts only the signature algorithms of the registration and
+	 * asserts the conditions of the registration and the conditions of the client. The decoder is created
+	 * for each call, only the {@link JWKSource} is cached.
 	 *
 	 * @param client the workload client on whose behalf the lookup is performed
 	 * @return a {@link TrustedIssuer} backed by a live JWK source, never {@code null}
@@ -308,7 +309,9 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			JWKSource<SecurityContext> source,
 			List<ClaimCondition> conditions
 	) {
-		final NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(source).build();
+		final NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(source)
+				.jwsAlgorithms(algorithms -> algorithms.addAll(issuer.allowedAlgorithms()))
+				.build();
 
 		final List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
 		validators.add(JwtValidators.createDefaultWithIssuer(issuer.issuerUri()));
