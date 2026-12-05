@@ -3,7 +3,6 @@ import {
   createApplicationSchema,
   issuerUriSchema,
   redirectUriItemSchema,
-  subjectPatternSchema,
 } from '@konfigyr/components/namespace/applications/application-form';
 
 const validFormBase = {
@@ -12,7 +11,7 @@ const validFormBase = {
   scopes: [],
   redirectUris: [],
   issuerUri: '',
-  subjectPattern: '',
+  conditions: [{ type: 'pattern' as const, claim: 'sub', value: 'repo:owner/.*' }],
 };
 
 describe('redirectUriItemSchema', () => {
@@ -77,20 +76,6 @@ describe('issuerUriSchema', () => {
 
   test('accepts a valid https:// URL', () => {
     expect(issuerUriSchema.safeParse('https://token.actions.githubusercontent.com').success).toBe(true);
-  });
-});
-
-describe('subjectPatternSchema', () => {
-  test('accepts an empty string', () => {
-    expect(subjectPatternSchema.safeParse('').success).toBe(true);
-  });
-
-  test('rejects a whitespace-only string', () => {
-    expect(subjectPatternSchema.safeParse('   ').success).toBe(false);
-  });
-
-  test('accepts a valid pattern', () => {
-    expect(subjectPatternSchema.safeParse('repo:owner/name:ref:refs/heads/main').success).toBe(true);
   });
 });
 
@@ -213,34 +198,74 @@ describe('createApplicationSchema', () => {
       }).success).toBe(true);
     });
 
-    test('passes with a valid issuerUri and no subjectPattern', () => {
-      expect(schema.safeParse({
-        ...validFormBase,
-        name: 'my workload',
-        issuerUri: 'https://token.actions.githubusercontent.com',
-        subjectPattern: '',
-      }).success).toBe(true);
+    const issuerUri = 'https://token.actions.githubusercontent.com';
+    const workload = (conditions: Array<{ type: 'value' | 'pattern', claim: string, value: string }>) => schema.safeParse({
+      ...validFormBase,
+      name: 'my workload',
+      issuerUri,
+      conditions,
+    });
+    const messageAt = (result: ReturnType<typeof workload>, ...path: Array<string | number>) => result.error?.issues
+      .find(i => i.path.join('.') === path.join('.'))?.message;
+
+    test('passes with a pattern condition on the sub claim', () => {
+      expect(workload([{ type: 'pattern', claim: 'sub', value: 'repo:owner/.*' }]).success).toBe(true);
     });
 
-    test('passes with a valid issuerUri and a valid subjectPattern', () => {
-      expect(schema.safeParse({
-        ...validFormBase,
-        name: 'my workload',
-        issuerUri: 'https://token.actions.githubusercontent.com',
-        subjectPattern: 'repo:owner/name:ref:refs/heads/main',
-      }).success).toBe(true);
+    test('passes with a value condition on the sub claim and additional conditions', () => {
+      expect(workload([
+        { type: 'value', claim: 'sub', value: 'repo:owner/name' },
+        { type: 'value', claim: 'environment', value: 'production' },
+      ]).success).toBe(true);
     });
 
-    test('fails when subjectPattern is whitespace-only', () => {
-      const result = schema.safeParse({
-        ...validFormBase,
-        name: 'my workload',
-        issuerUri: 'https://token.actions.githubusercontent.com',
-        subjectPattern: '   ',
-      });
-      expect(result.success).toBe(false);
-      const issue = result.error?.issues.find(i => i.path[0] === 'subjectPattern');
-      expect(issue?.message).toMatch(/blank/i);
+    test('fails when there are no conditions', () => {
+      expect(messageAt(workload([]), 'conditions')).toMatch(/at least one/i);
+    });
+
+    test('fails when there is no condition on the sub claim', () => {
+      expect(messageAt(workload([{ type: 'value', claim: 'aud', value: 'konfigyr' }]), 'conditions')).toMatch(/sub/);
+    });
+
+    test('fails when more than 20 conditions are defined', () => {
+      const conditions = Array.from({ length: 21 }, (_, index) => ({
+        type: 'value' as const,
+        claim: index === 0 ? 'sub' : `claim-${index}`,
+        value: 'x',
+      }));
+      expect(messageAt(workload(conditions), 'conditions')).toMatch(/more than 20/i);
+    });
+
+    test('fails when a claim is blank', () => {
+      const result = workload([
+        { type: 'value', claim: 'sub', value: 'x' },
+        { type: 'value', claim: '  ', value: 'x' },
+      ]);
+      expect(messageAt(result, 'conditions', 1, 'claim')).toMatch(/blank/i);
+    });
+
+    test('fails when a claim is reserved', () => {
+      const result = workload([
+        { type: 'value', claim: 'sub', value: 'x' },
+        { type: 'value', claim: 'iss', value: 'x' },
+      ]);
+      expect(messageAt(result, 'conditions', 1, 'claim')).toMatch(/reserved/i);
+    });
+
+    test('fails when a claim is used twice', () => {
+      const result = workload([
+        { type: 'value', claim: 'sub', value: 'x' },
+        { type: 'pattern', claim: 'sub', value: 'y.*' },
+      ]);
+      expect(messageAt(result, 'conditions', 1, 'claim')).toMatch(/already used/i);
+    });
+
+    test('fails when a value is blank', () => {
+      expect(messageAt(workload([{ type: 'value', claim: 'sub', value: ' ' }]), 'conditions', 0, 'value')).toMatch(/blank/i);
+    });
+
+    test('accepts a pattern that is only valid for the Java regular expression engine', () => {
+      expect(workload([{ type: 'pattern', claim: 'sub', value: '(?i)repo:owner/.*' }]).success).toBe(true);
     });
 
     test('does not require redirectUris', () => {

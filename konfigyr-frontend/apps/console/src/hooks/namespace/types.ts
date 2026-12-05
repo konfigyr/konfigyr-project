@@ -61,10 +61,24 @@ export interface AgentApplicationSettings {
   redirectUris: Array<string>;
 }
 
+export interface ValueClaimCondition {
+  type: 'value';
+  claim: string;
+  value: string;
+}
+
+export interface PatternClaimCondition {
+  type: 'pattern';
+  claim: string;
+  pattern: string;
+}
+
+export type ClaimCondition = ValueClaimCondition | PatternClaimCondition;
+
 export interface WorkloadApplicationSettings {
   type: 'workload';
   issuerUri: string;
-  subjectPattern?: string;
+  conditions: Array<ClaimCondition>;
 }
 
 export type NamespaceApplicationSettings = AgentApplicationSettings | WorkloadApplicationSettings | null;

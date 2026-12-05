@@ -67,13 +67,13 @@ const APPLICATION_TYPE_CONFIG: Record<NamespaceApplicationType, ApplicationTypeC
     ),
     description: (
       <FormattedMessage
-        defaultMessage="Secretless access for CI/CD pipelines. Exchanges a platform OIDC token (e.g. GitHub Actions) for a scoped API token, no long-lived credentials stored."
+        defaultMessage="Secretless access for pipelines, services and other workloads. Exchanges an OIDC token from your identity provider (e.g. GitHub Actions, GitLab, Kubernetes) for a scoped API token, with no long-lived credentials to store."
         description="Application type description for workload identity"
       />
     ),
     instructions: (
       <FormattedMessage
-        defaultMessage="This workload identity accepts OIDC tokens from the configured issuer and exchanges them for scoped API tokens. No secrets to store, nothing to rotate, your pipeline just brings its own token and gets to work."
+        defaultMessage="This workload identity accepts OIDC tokens from the configured issuer and exchanges them for scoped API tokens. No secrets to store, nothing to rotate. Your workload presents its own token and gets to work."
         description="Description shown in the details card for a Workload Identity application type"
       />
     ),
