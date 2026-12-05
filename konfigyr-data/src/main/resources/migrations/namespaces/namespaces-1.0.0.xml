@@ -589,6 +589,10 @@
 				<constraints nullable="true" />
 			</column>
 
+			<column name="allowed_algorithms" type="jsonb" defaultValue="[&quot;RS256&quot;]" remarks="JWS signature algorithms that subject tokens of this issuer may be signed with.">
+				<constraints nullable="false" />
+			</column>
+
 			<column name="created_at" type="timestamptz" defaultValue="NOW()">
 				<constraints nullable="false" />
 			</column>
