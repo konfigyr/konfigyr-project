@@ -23,6 +23,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.modulith.test.AssertablePublishedEvents;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.FieldError;
 
@@ -1072,6 +1073,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.customClaim("environment", "production")
 				.customClaim("groups", "backend", "platform")
 				.maxTokenAge(Duration.ofMinutes(30))
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384, SignatureAlgorithm.RS256))
 				.build();
 
 		final var issuer = manager.createTrustedIssuer(namespace, definition);
@@ -1086,6 +1088,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.returns(Duration.ofMinutes(30), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms())
+						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
 				.satisfies(it -> assertThat(it.customClaims().asMap())
 						.containsEntry("environment", Set.of("production"))
 						.containsEntry("groups", Set.of("backend", "platform")));
@@ -1112,6 +1116,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.jwksUri("https://ci.konfigyr.com/updated-jwks.json")
 				.allowedAudience("konfigyr-api")
 				.allowedAudience("konfigyr-cli")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384))
 				.build();
 
 		final var issuer = manager.updateTrustedIssuer(namespace, EntityId.from(1), definition);
@@ -1126,6 +1131,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(null, NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.ES384))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty());
 
 		assertThat(issuer.updatedAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
@@ -1177,6 +1183,27 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		assertThatIllegalArgumentException()
 				.isThrownBy(builder::build)
 				.withMessageContaining("allowed audiences must not be empty");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create trusted issuer that allows only RS256 when no algorithm is specified")
+	void shouldDefaultTrustedIssuerAlgorithms() {
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Default algorithms")
+				.issuerUri("https://default.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.build();
+
+		assertThat(definition.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256);
+
+		final var issuer = manager.createTrustedIssuer(lookupNamespace("konfigyr"), definition);
+
+		assertThat(issuer.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256);
+		assertThat(manager.getTrustedIssuer(lookupNamespace("konfigyr"), issuer.id()))
+				.get()
+				.extracting(NamespaceTrustedIssuer::allowedAlgorithms)
+				.isEqualTo(Set.of(SignatureAlgorithm.RS256));
 	}
 
 	@Test

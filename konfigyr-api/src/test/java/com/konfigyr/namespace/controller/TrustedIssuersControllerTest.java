@@ -13,8 +13,11 @@ import com.konfigyr.test.TestPrincipals;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -127,6 +130,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns("https://ci.konfigyr.com", NamespaceTrustedIssuer::issuerUri)
 				.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms())
+						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("environment", Set.of("production")));
 	}
 
@@ -196,6 +201,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.returns(Duration.ofHours(12), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty())
 				.satisfies(it -> assertThat(it.createdAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
@@ -243,6 +249,62 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
 				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"maxTokenAge\":\"PT25H\"}",
 				"maxTokenAge");
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create trusted issuer that allows several signature algorithms")
+	void createTrustedIssuerWithAlgorithms() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"AWS CI\",\"issuerUri\":\"https://aws-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"allowedAlgorithms\":[\"ES384\",\"RS256\"]}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED)
+				.bodyJson()
+				.convertTo(NamespaceTrustedIssuer.class)
+				.satisfies(it -> assertThat(it.allowedAlgorithms())
+						.containsExactlyInAnyOrder(SignatureAlgorithm.ES384, SignatureAlgorithm.RS256));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with empty signature algorithms")
+	void createTrustedIssuerWithEmptyAlgorithms() {
+		assertAudiencesRejected(mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr"),
+				"{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"allowedAlgorithms\":[]}",
+				"allowedAlgorithms");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "none", "HS256", "HS512", "EdDSA", "ES999", "rs256", "" })
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with unsupported signature algorithms")
+	void createTrustedIssuerWithUnsupportedAlgorithm(String algorithm) {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"New CI\",\"issuerUri\":\"https://new-ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"allowedAlgorithms\":[\"" + algorithm + "\"]}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to update trusted issuer with an unsupported signature algorithm")
+	void updateTrustedIssuerWithUnsupportedAlgorithm() {
+		mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\"konfigyr-api\"],\"allowedAlgorithms\":[\"HS256\"]}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
 	@Test
@@ -378,7 +440,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Konfigyr CI updated\",\"description\":\"Updated description\"," +
 						"\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\"konfigyr-api\", \"konfigyr-cli\"]," +
-						"\"customClaims\":{\"environment\":[\"production\"],\"org\":[\"konfigyr\",\"ebf\"]}}")
+						"\"customClaims\":{\"environment\":[\"production\"],\"org\":[\"konfigyr\",\"ebf\"]}," +
+						"\"allowedAlgorithms\":[\"ES384\",\"PS256\"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -391,6 +454,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns("Updated description", NamespaceTrustedIssuer::description)
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms())
+						.containsExactlyInAnyOrder(SignatureAlgorithm.ES384, SignatureAlgorithm.PS256))
 				.satisfies(it -> assertThat(it.customClaims().asMap())
 						.containsEntry("environment", Set.of("production"))
 						.containsEntry("org", Set.of("konfigyr", "ebf")))

@@ -9,10 +9,12 @@ import com.konfigyr.security.TrustedIssuerClaims;
 import org.jooq.Converter;
 import org.jooq.JSONB;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 @NullMarked
 final class NamespaceConverters {
@@ -22,6 +24,7 @@ final class NamespaceConverters {
 	private final Converter<String, NamespaceClientId> clientIdConverter;
 	private final Converter<JSONB, List<String>> stringListConverter;
 	private final Converter<JSONB, TrustedIssuerClaims> claimsConverter;
+	private final Converter<JSONB, Set<SignatureAlgorithm>> algorithmsConverter;
 	private final Converter<Long, Duration> durationConverter;
 
 	NamespaceConverters(JsonMapper mapper) {
@@ -35,6 +38,8 @@ final class NamespaceConverters {
 		this.stringListConverter = JsonbConverter.create(mapper,
 				mapper.getTypeFactory().constructCollectionType(List.class, String.class));
 		this.claimsConverter = JsonbConverter.create(mapper, TrustedIssuerClaims.class);
+		this.algorithmsConverter = JsonbConverter.create(mapper,
+				mapper.getTypeFactory().constructCollectionType(Set.class, SignatureAlgorithm.class));
 		this.durationConverter = DurationConverter.seconds();
 	}
 
@@ -56,6 +61,10 @@ final class NamespaceConverters {
 
 	Converter<JSONB, TrustedIssuerClaims> claims() {
 		return claimsConverter;
+	}
+
+	Converter<JSONB, Set<SignatureAlgorithm>> algorithms() {
+		return algorithmsConverter;
 	}
 
 	Converter<Long, Duration> seconds() {
