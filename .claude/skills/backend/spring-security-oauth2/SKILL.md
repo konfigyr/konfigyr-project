@@ -76,10 +76,13 @@ For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `su
 timestamps, optional `aud`, the issuer's `customClaims` (`TrustedIssuerClaims.toValidator()`) and the claim conditions
 are all checked. A token must carry all expected values of every custom claim.
 
-The claim conditions are the `conditions` of the client's `WorkloadSettings` (the legacy `subjectPattern` is a condition
-on `sub`) plus the conditions of the issuer registration. They are enforced by `ClaimConditionValidator` inside the
+The claim conditions are the `conditions` of the client's `WorkloadSettings` plus the conditions of the issuer
+registration. They are enforced by `ClaimConditionValidator` inside the
 decoder. A client with no condition at all, on an issuer without one, fails with `invalid_client`. The built-in GitHub
 and GitLab issuers carry an any-subject condition, so they are exempt.
+
+Namespace admins manage the client conditions through `POST`/`PUT /namespaces/{slug}/applications`. The rules for
+them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
 
 Any subject token validation failure, custom claim and claim condition failures included, is returned as
 `invalid_request` (RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and

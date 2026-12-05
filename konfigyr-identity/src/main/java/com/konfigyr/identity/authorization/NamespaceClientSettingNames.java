@@ -41,7 +41,7 @@ public final class NamespaceClientSettingNames {
 	public static final String WORKLOAD_ISSUER_URI = NAMESPACE_PREFIX.concat("workload.issuer-uri");
 
 	/**
-	 * Key under which the {@link NamespaceApplicationSettings.WorkloadSettings#effectiveConditions()}
+	 * Key under which the {@link NamespaceApplicationSettings.WorkloadSettings#conditions()}
 	 * are stored as a custom attribute on the Spring Security
 	 * {@link org.springframework.security.oauth2.server.authorization.settings.ClientSettings} of the
 	 * {@link org.springframework.security.oauth2.server.authorization.client.RegisteredClient}.

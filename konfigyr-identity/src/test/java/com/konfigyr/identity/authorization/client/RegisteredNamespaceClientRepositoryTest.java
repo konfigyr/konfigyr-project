@@ -170,7 +170,6 @@ class RegisteredNamespaceClientRepositoryTest extends AbstractIntegrationTest im
 		final var id = 900L;
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://login.microsoftonline.com/tenant/v2.0",
-				"repo:acme/.*",
 				List.of(new ValueClaimCondition("tid", "72f988bf"), new PatternClaimCondition("oid", "a1b2.*"))
 		);
 
@@ -190,7 +189,7 @@ class RegisteredNamespaceClientRepositoryTest extends AbstractIntegrationTest im
 					.satisfies(it -> assertThat(it.getClientSettings())
 							.returns(settings.issuerUri(),
 									s -> s.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI))
-							.returns(settings.effectiveConditions(),
+							.returns(settings.conditions(),
 									s -> s.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS)));
 		} finally {
 			context.deleteFrom(OAUTH_APPLICATIONS).where(OAUTH_APPLICATIONS.ID.eq(id)).execute();

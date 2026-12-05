@@ -32,31 +32,11 @@ class NamespaceApplicationSettingsTest {
 	}
 
 	@Test
-	@DisplayName("should serialize and deserialize WorkloadSettings with issuer URI and subject pattern")
-	void shouldSerializeAndDeserializeWorkloadSettingsWithSubjectPattern() {
-		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
-				"https://token.actions.githubusercontent.com",
-				"repo:acme/*:ref:refs/heads/main"
-		);
-
-		final var json = mapper.writeValueAsString(settings);
-
-		assertThat(json)
-				.contains("\"type\":\"workload\"")
-				.contains("\"issuerUri\":\"https://token.actions.githubusercontent.com\"")
-				.contains("\"subjectPattern\":\"repo:acme/*:ref:refs/heads/main\"");
-
-		assertThat(mapper.readValue(json, NamespaceApplicationSettings.class))
-				.isInstanceOf(NamespaceApplicationSettings.WorkloadSettings.class)
-				.isEqualTo(settings);
-	}
-
-	@Test
 	@DisplayName("should serialize and deserialize WorkloadSettings with issuer URI only")
-	void shouldSerializeAndDeserializeWorkloadSettingsWithoutSubjectPattern() {
+	void shouldSerializeAndDeserializeWorkloadSettingsWithoutConditions() {
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://token.actions.githubusercontent.com",
-				null
+				List.of()
 		);
 
 		final var json = mapper.writeValueAsString(settings);
@@ -71,20 +51,15 @@ class NamespaceApplicationSettingsTest {
 	}
 
 	@Test
-	@DisplayName("should deserialize legacy WorkloadSettings that were stored without conditions")
-	void shouldDeserializeLegacyWorkloadSettings() {
+	@DisplayName("should treat missing WorkloadSettings conditions as none")
+	void shouldTreatMissingConditionsAsNone() {
 		final var json = """
-				{"type":"workload","issuerUri":"https://gitlab.com","subjectPattern":"project_path:acme/.*"}
+				{"type":"workload","issuerUri":"https://gitlab.com"}
 				""";
 
-		final var settings = mapper.readValue(json, NamespaceApplicationSettings.class);
-
-		assertThat(settings)
-				.isInstanceOfSatisfying(NamespaceApplicationSettings.WorkloadSettings.class, workload -> {
-					assertThat(workload.conditions()).isEmpty();
-					assertThat(workload.effectiveConditions())
-							.containsExactly(new PatternClaimCondition("sub", "project_path:acme/.*"));
-				});
+		assertThat(mapper.readValue(json, NamespaceApplicationSettings.class))
+				.isInstanceOfSatisfying(NamespaceApplicationSettings.WorkloadSettings.class,
+						workload -> assertThat(workload.conditions()).isEmpty());
 	}
 
 	@Test
@@ -92,7 +67,6 @@ class NamespaceApplicationSettingsTest {
 	void shouldSerializeAndDeserializeWorkloadSettingsWithConditions() {
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://login.microsoftonline.com/tenant/v2.0",
-				null,
 				List.of(
 						new ValueClaimCondition("tid", "72f988bf"),
 						new PatternClaimCondition("oid", "a1b2.*")
@@ -104,39 +78,16 @@ class NamespaceApplicationSettingsTest {
 		assertThat(json)
 				.contains("\"conditions\":[")
 				.contains("{\"type\":\"value\",\"claim\":\"tid\",\"value\":\"72f988bf\"}")
-				.contains("{\"type\":\"pattern\",\"claim\":\"oid\",\"pattern\":\"a1b2.*\"}")
-				.doesNotContain("effectiveConditions");
+				.contains("{\"type\":\"pattern\",\"claim\":\"oid\",\"pattern\":\"a1b2.*\"}");
 
 		assertThat(mapper.readValue(json, NamespaceApplicationSettings.class)).isEqualTo(settings);
 	}
 
 	@Test
-	@DisplayName("should combine claim conditions with the legacy subject pattern")
-	void shouldCombineConditionsWithSubjectPattern() {
-		final var condition = new ValueClaimCondition("tid", "72f988bf");
-		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
-				"https://login.microsoftonline.com/tenant/v2.0", "repo:acme/.*", List.of(condition)
-		);
-
-		assertThat(settings.effectiveConditions())
-				.containsExactly(condition, new PatternClaimCondition("sub", "repo:acme/.*"));
-	}
-
-	@Test
-	@DisplayName("should have no effective conditions without conditions and subject pattern")
-	void shouldHaveNoEffectiveConditions() {
-		assertThat(new NamespaceApplicationSettings.WorkloadSettings("https://gitlab.com", null)
-				.effectiveConditions()).isEmpty();
-
-		assertThat(new NamespaceApplicationSettings.WorkloadSettings("https://gitlab.com", " ", null)
-				.effectiveConditions()).isEmpty();
-	}
-
-	@Test
-	@DisplayName("should reject WorkloadSettings with an invalid subject pattern")
-	void shouldRejectInvalidSubjectPattern() {
+	@DisplayName("should reject WorkloadSettings with a blank issuer URI")
+	void shouldRejectBlankIssuerUri() {
 		assertThatIllegalArgumentException().isThrownBy(() ->
-				new NamespaceApplicationSettings.WorkloadSettings("https://gitlab.com", "[unclosed")
+				new NamespaceApplicationSettings.WorkloadSettings(" ", List.of())
 		);
 	}
 

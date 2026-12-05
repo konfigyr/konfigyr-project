@@ -746,9 +746,9 @@ class AuthorizationServerIntegrationTest extends AbstractControllerIntegrationTe
 				.jwksUri(workloadIdentityStubs.keysetUri())
 				.build()).when(trustedIssuerRepository).lookup(EntityId.from(2), configuredIssuerUri);
 
-		// Subject must satisfy the regex subjectPattern "repo:konfigyr/*:ref:refs/heads/main"
+		// Subject must satisfy the regex `sub` pattern condition "repo:konfigyr/*:ref:refs/heads/main"
 		// configured on the workload test client: "/*" matches zero or more trailing slashes,
-		// so "repo:konfigyr/:ref:refs/heads/main" (no repo name segment) satisfies the pattern.
+		// so "repo:konfigyr/:ref:refs/heads/main" (no repo name segment) satisfies the condition.
 		final var subjectToken = workloadIdentityStubs.issue(
 				new JWTClaimsSet.Builder()
 						.subject("repo:konfigyr/:ref:refs/heads/main")

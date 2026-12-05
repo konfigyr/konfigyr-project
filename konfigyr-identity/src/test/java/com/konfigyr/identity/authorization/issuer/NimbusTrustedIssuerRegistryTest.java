@@ -7,7 +7,6 @@ import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.WorkloadIdentityStubs;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.ClaimCondition;
-import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.security.ValueClaimCondition;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -226,12 +225,11 @@ class NimbusTrustedIssuerRegistryTest {
 	}
 
 	@Test
-	@DisplayName("should reject a token that does not match the legacy subject pattern of the client")
-	void rejectsTokenThatFailsLegacySubjectPattern() {
+	@DisplayName("should reject a token that does not match the sub claim condition of the client")
+	void rejectsTokenThatFailsSubjectCondition() {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		final var settings = new NamespaceApplicationSettings.WorkloadSettings(stubs.issuerUri(), "repo:acme/.*");
-		final var issuer = registry.get(clientWithConditions(settings.effectiveConditions().toArray(ClaimCondition[]::new)));
+		final var issuer = registry.get(clientWithConditions(new PatternClaimCondition("sub", "repo:acme/.*")));
 
 		assertThatNoException().isThrownBy(() ->
 				issuer.verify(signToken("repo:acme/api", Instant.now().plusSeconds(300))));

@@ -73,7 +73,7 @@ class ApplicationsController {
 	EntityModel<NamespaceApplication> create(
 			@PathVariable @NonNull String slug,
 			@Validated @RequestBody CreateApplicationAttributes attributes
-	) {
+	) throws NamespaceApplicationValidationException {
 		final Namespace namespace = lookupNamespace(slug);
 
 		return Assemblers.application(namespace).assemble(
@@ -88,7 +88,7 @@ class ApplicationsController {
 			@PathVariable @NonNull String slug,
 			@PathVariable @NonNull EntityId id,
 			@Validated @RequestBody CreateApplicationAttributes attributes
-	) {
+	) throws NamespaceApplicationValidationException {
 		final Namespace namespace = lookupNamespace(slug);
 		final NamespaceApplication application = lookupNamespaceApplication(namespace, id);
 

@@ -356,8 +356,10 @@ Custom claims are validated but do **not** count as a claim condition for the ru
 
 `NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
 (`issuerUri`) and to a list of `ClaimCondition`s on the claims of the subject token. All the conditions must be satisfied.
-The legacy `subjectPattern` is still stored and read, and `effectiveConditions()` returns the `conditions` plus the
-pattern as a `PatternClaimCondition` on `sub`. An invalid `subjectPattern` is rejected when the settings are created.
+The former `subjectPattern` setting was removed: a restriction on the subject is a `PatternClaimCondition` on `sub`.
+
+The applications API (`ApplicationsController`) accepts and returns the `conditions` as part of `settings`. The rules
+for them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
 
 `ClaimCondition` (`com.konfigyr.security`) is a small interface: `claim()` is the claim path and `matches(Object)` tests
 one resolved value. Only `ValueClaimCondition` (exact, case-sensitive) and `PatternClaimCondition` (regular expression
@@ -375,7 +377,7 @@ tests the value:
 - For an array claim, one matching element is enough.
 - A failure is an `invalid_request` error that names the claim and never includes the expected value.
 
-`RegisteredNamespaceClientRepository` stores `effectiveConditions()` in the client settings under
+`RegisteredNamespaceClientRepository` stores `conditions()` in the client settings under
 `NamespaceClientSettingNames.WORKLOAD_CONDITIONS`. `TrustedIssuerRegistry.get(RegisteredClient)` reads the namespace,
 issuer URI and conditions from the client, and `NimbusTrustedIssuerRegistry` adds the client conditions and the registration
 conditions to the decoder. It fails with `invalid_client` when neither the registration nor the client has a condition.
