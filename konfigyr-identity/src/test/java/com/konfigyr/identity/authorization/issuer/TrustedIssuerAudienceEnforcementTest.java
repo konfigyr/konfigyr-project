@@ -33,8 +33,8 @@ import static org.mockito.ArgumentMatchers.any;
 
 /**
  * Verifies the audience requirement through the same chain that the Workload token exchange
- * uses to resolve a trusted issuer: the {@link NimbusTrustedIssuerRegistry} backed by a
- * {@link CompositeTrustedIssuerRepository} of the built-in and namespace issuers.
+ * uses to resolve a trusted issuer: the {@link NimbusTrustedIssuerRegistry} backed by the
+ * {@link NamespaceTrustedIssuerRepository}.
  */
 class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 
@@ -54,10 +54,7 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 				.when(operations).exchange(any(RequestEntity.class), any(ParameterizedTypeReference.class));
 
 		registry = new NimbusTrustedIssuerRegistry(
-				new CompositeTrustedIssuerRepository(
-						new NamespaceTrustedIssuerRepository(context, JsonMapper.shared()),
-						WellKnownTrustedIssuers.getInstance()
-				),
+				new NamespaceTrustedIssuerRepository(context, JsonMapper.shared()),
 				operations,
 				"maximumSize=10"
 		);
@@ -84,12 +81,17 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@DisplayName("should resolve the built-in issuers without an audience")
+	@DisplayName("should fail with invalid_client for GitHub and GitLab when the namespace has no issuer for them")
 	@ValueSource(strings = { "https://token.actions.githubusercontent.com", "https://gitlab.com" })
-	void resolvesBuiltInIssuersWithoutAudience(String issuerUri) {
-		assertThat(registry.get(client(issuerUri)).registration())
-				.returns(issuerUri, TrustedIssuerRegistration::issuerUri)
-				.satisfies(it -> assertThat(it.allowedAudiences()).isEmpty());
+	void rejectsGitHubAndGitLabWithoutNamespaceIssuer(String issuerUri) {
+		assertThatExceptionOfType(OAuth2AuthenticationException.class)
+				.isThrownBy(() -> registry.get(client(issuerUri)))
+				.satisfies(ex -> assertThat(ex.getError())
+						.returns(OAuth2ErrorCodes.INVALID_CLIENT, error -> error.getErrorCode())
+						.extracting(error -> error.getDescription())
+						.asString()
+						.contains(issuerUri)
+				);
 	}
 
 	private static RegisteredClient client(String issuerUri) {

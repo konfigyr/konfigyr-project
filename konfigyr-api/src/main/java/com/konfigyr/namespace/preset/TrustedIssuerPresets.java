@@ -15,7 +15,7 @@ import java.util.Map;
  * Registry of the available {@link TrustedIssuerPreset presets} that creates trusted issuers from them.
  * <p>
  * A preset is only available when everything it needs is configured, see
- * {@link TrustedIssuerPresetProperties}. The GitHub preset needs no configuration and is always available.
+ * {@link TrustedIssuerPresetProperties}. The GitHub and GitLab presets need no configuration and are always available.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -43,6 +43,7 @@ public final class TrustedIssuerPresets {
 		}
 
 		available.add(new GitHubTrustedIssuerPreset());
+		available.add(new GitLabTrustedIssuerPreset());
 
 		this.presets = List.copyOf(available);
 	}

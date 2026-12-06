@@ -563,7 +563,10 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.extracting("id", "label", "inputs")
 				.containsExactly(
 						tuple("azure", "Microsoft Azure", Map.of("tenantId", "GUID")),
-						tuple("github", "GitHub Actions", Map.of("owner", "TEXT"))
+						tuple("github", "GitHub Actions", Map.of("owner", "TEXT")),
+						tuple("gitlab", "GitLab CI/CD", Map.of(
+								"instance_url", "TEXT", "namespace_path", "TEXT", "audience", "TEXT"
+						))
 				);
 	}
 
@@ -581,6 +584,23 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns("github", TrustedIssuersController.PresetDescriptor::id)
 				.returns("GitHub Actions", TrustedIssuersController.PresetDescriptor::label)
 				.returns(Map.of("owner", TrustedIssuerPreset.InputType.TEXT), TrustedIssuersController.PresetDescriptor::inputs);
+	}
+
+	@Test
+	@DisplayName("should retrieve the GitLab trusted issuer preset")
+	void getGitLabPreset() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "gitlab")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(TrustedIssuersController.PresetDescriptor.class)
+				.returns("gitlab", TrustedIssuersController.PresetDescriptor::id)
+				.returns("GitLab CI/CD", TrustedIssuersController.PresetDescriptor::label)
+				.satisfies(it -> assertThat(it.inputs().keySet())
+						.containsExactlyInAnyOrder("instance_url", "namespace_path", "audience"));
 	}
 
 	@Test
@@ -765,6 +785,83 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(problemDetailFor(HttpStatus.CONFLICT, problem -> problem
 						.hasTitle("Trusted issuer already exists")
 				).andThen(hasFailedWithException(NamespaceTrustedIssuerExistsException.class)));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create trusted issuer from the GitLab preset")
+	void applyGitLabPreset() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "gitlab")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(gitLabRequest("https://gitlab.com", "acme/platform"))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED)
+				.bodyJson()
+				.convertTo(NamespaceTrustedIssuer.class)
+				.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
+				.returns("GitLab", NamespaceTrustedIssuer::name)
+				.returns("https://gitlab.com", NamespaceTrustedIssuer::issuerUri)
+				.returns(true, NamespaceTrustedIssuer::active)
+				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
+				.satisfies(it -> assertThat(it.customClaims().asMap())
+						.containsExactly(Map.entry("namespace_path", Set.of("acme/platform"))));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "http://gitlab.com", "gitlab.com", "https://gitlab.com?a=b" })
+	@Transactional
+	@DisplayName("should not create trusted issuer from the GitLab preset for an instance that is not valid")
+	void applyGitLabPresetWithInvalidInstance(String instance) {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "gitlab")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(gitLabRequest(instance, "acme"))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "acme//api", "/acme", "acme api" })
+	@Transactional
+	@DisplayName("should not create trusted issuer from the GitLab preset for a namespace path that is not valid")
+	void applyGitLabPresetWithInvalidPath(String path) {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "gitlab")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(gitLabRequest("https://gitlab.com", path))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not apply the GitLab preset when the namespace already has an issuer for the instance")
+	void applyGitLabPresetTwice() {
+		final var request = mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "gitlab")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(gitLabRequest("https://gitlab.com", "acme"));
+
+		assertThat(request.exchange()).hasStatus(HttpStatus.CREATED);
+
+		assertThat(request.exchange())
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.CONFLICT, problem -> problem
+						.hasTitle("Trusted issuer already exists")
+				).andThen(hasFailedWithException(NamespaceTrustedIssuerExistsException.class)));
+	}
+
+	private static String gitLabRequest(String instance, String path) {
+		return "{\"name\":\"GitLab\",\"inputs\":{\"instance_url\":\"" + instance
+				+ "\",\"namespace_path\":\"" + path + "\",\"audience\":\"konfigyr\"}}";
 	}
 
 	@Test

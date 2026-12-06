@@ -81,8 +81,7 @@ When the issuer has a `maxTokenAge`, `TokenAgeValidator` also rejects a token wi
 
 The claim conditions are the `conditions` of the client's `WorkloadSettings` plus the conditions of the issuer
 registration. They are enforced by `ClaimConditionValidator` inside the
-decoder. A client with no condition at all, on an issuer without one, fails with `invalid_client`. The built-in GitHub
-and GitLab issuers carry an any-subject condition, so they are exempt.
+decoder. A client with no condition at all, on an issuer without one, fails with `invalid_client`.
 
 Namespace admins manage the client conditions through `POST`/`PUT /namespaces/{slug}/applications`. The rules for
 them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
@@ -92,7 +91,7 @@ Any subject token validation failure, custom claim and claim condition failures 
 never includes its expected value.
 
 Namespace issuers must carry at least one allowed audience. A stored namespace issuer without any is rejected
-at lookup with `invalid_client` (fail closed). The built-in GitHub and GitLab issuers are exempt.
+at lookup with `invalid_client` (fail closed).
 
 Namespace admins can also create an issuer from a preset through `TrustedIssuersController` (`.../trusted-issuers/presets`).
 Presets use the same checks as the other issuer endpoints: `isAdmin`, `READ_NAMESPACES` to read and `WRITE_NAMESPACES`

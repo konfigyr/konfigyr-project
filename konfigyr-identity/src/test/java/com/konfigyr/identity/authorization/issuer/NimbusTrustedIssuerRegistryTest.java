@@ -189,7 +189,7 @@ class NimbusTrustedIssuerRegistryTest {
 	@DisplayName("should not require client conditions when the registration has a condition")
 	void acceptsRegistrationConditionsWithoutClientConditions() {
 		final var registration = TrustedIssuerRegistration.from(registration(stubs.keysetUri()))
-				.condition(WellKnownTrustedIssuers.AnySubjectClaimCondition.INSTANCE)
+				.condition(new PatternClaimCondition("sub", "repo:acme/.*"))
 				.build();
 
 		doReturn(registration).when(repository).lookup(NAMESPACE, stubs.issuerUri());

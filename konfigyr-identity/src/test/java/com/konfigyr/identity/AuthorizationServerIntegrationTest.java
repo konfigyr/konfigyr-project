@@ -718,6 +718,14 @@ class AuthorizationServerIntegrationTest extends AbstractControllerIntegrationTe
 	@Test
 	@DisplayName("should fail Workload token exchange when subject_token is not a valid JWT")
 	void workloadTokenExchangeWithInvalidSubjectToken() {
+		final var configuredIssuerUri = "https://token.actions.githubusercontent.com";
+
+		doReturn(TrustedIssuerRegistration.withId(configuredIssuerUri)
+				.name("Stubbed issuer")
+				.issuerUri(configuredIssuerUri)
+				.jwksUri("https://issuer.example.com/jwks.json")
+				.build()).when(trustedIssuerRepository).lookup(EntityId.from(2), configuredIssuerUri);
+
 		mvc.withHttpMessageConverters(List.of(new OAuth2ErrorHttpMessageConverter()))
 				.post().uri("/oauth/token")
 				.formField(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.TOKEN_EXCHANGE.getValue())

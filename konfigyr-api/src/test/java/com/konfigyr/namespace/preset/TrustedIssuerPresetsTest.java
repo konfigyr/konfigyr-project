@@ -122,15 +122,15 @@ class TrustedIssuerPresetsTest {
 	}
 
 	@Test
-	@DisplayName("should always offer the GitHub preset")
-	void shouldOfferGitHubPreset() {
+	@DisplayName("should always offer the GitHub and GitLab presets")
+	void shouldOfferGitHubAndGitLabPresets() {
 		assertThat(presets(null).list())
-				.singleElement()
-				.returns("github", TrustedIssuerPreset::id);
+				.extracting(TrustedIssuerPreset::id)
+				.containsExactly("github", "gitlab");
 
 		assertThat(presets("konfigyr-azure-app").list())
 				.extracting(TrustedIssuerPreset::id)
-				.containsExactly("azure", "github");
+				.containsExactly("azure", "github", "gitlab");
 	}
 
 	@Test
@@ -159,6 +159,39 @@ class TrustedIssuerPresetsTest {
 		assertThatThrownBy(() -> presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo/repo")))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
 				.hasMessageContaining("owner");
+
+		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should create trusted issuer from the GitLab preset")
+	void shouldApplyGitLabPreset() {
+		final var created = new NamespaceTrustedIssuer(
+				EntityId.from(1), EntityId.from(2), "GitLab", null, "https://gitlab.com", null,
+				true, List.of("konfigyr"), TrustedIssuerClaims.builder().build(), null,
+				Set.of(SignatureAlgorithm.RS256), null, null
+		);
+
+		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
+
+		final var inputs = Map.of("instance_url", "https://gitlab.com", "namespace_path", "acme", "audience", "konfigyr");
+
+		assertThat(presets(null).apply(namespace, "gitlab", "GitLab", inputs)).isSameAs(created);
+
+		final var definition = ArgumentCaptor.forClass(NamespaceTrustedIssuerDefinition.class);
+		verify(manager).createTrustedIssuer(eq(namespace), definition.capture());
+
+		assertThat(definition.getValue().allowedAudiences()).containsExactly("konfigyr");
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer from the GitLab preset when an input is missing")
+	void shouldRejectMissingGitLabInput() {
+		final var inputs = Map.of("instance_url", "https://gitlab.com", "namespace_path", "acme");
+
+		assertThatThrownBy(() -> presets(null).apply(namespace, "gitlab", "GitLab", inputs))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("audience");
 
 		verifyNoInteractions(manager);
 	}

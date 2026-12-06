@@ -319,15 +319,13 @@ CLAUDE.md's top-level domain table.
 Every namespace trusted issuer must have at least one allowed audience. `TrustedIssuersController` rejects a missing,
 empty or blank `allowedAudiences` with a 400 on create and update, and `NamespaceTrustedIssuerDefinition` asserts it.
 `NamespaceTrustedIssuerRepository` (`konfigyr-identity`) fails closed for stored issuers without an audience: the
-lookup throws `invalid_client`. The built-in GitHub and GitLab issuers (`WellKnownTrustedIssuers`) stay exempt and
-are validated without an audience. A token whose `aud` matches none of the allowed audiences is reported as
+lookup throws `invalid_client`. A token whose `aud` matches none of the allowed audiences is reported as
 `invalid_request`.
 
 ### Trusted Issuer Token Age
 
 A trusted issuer may limit the age of the subject tokens it accepts through the nullable `maxTokenAge`, stored in seconds
-in `namespace_trusted_issuers.max_token_age`. `null` means no limit, which is the default for existing issuers and for the
-built-in GitHub and GitLab issuers. The REST API accepts and returns it as an ISO-8601 duration (for example `PT24H`) and
+in `namespace_trusted_issuers.max_token_age`. `null` means no limit, which is the default for existing issuers. The REST API accepts and returns it as an ISO-8601 duration (for example `PT24H`) and
 rejects a non-positive value with a 400.
 
 `NimbusTrustedIssuerRegistry.buildDecoder` adds a `TokenAgeValidator` only when the registration has a `maxTokenAge`.
@@ -351,8 +349,8 @@ It is required on create and update: a missing or empty array, a `null` element 
 
 `NimbusTrustedIssuerRegistry.buildDecoder` passes the algorithms to the JWT decoder, so only keys that match one of
 them can verify a token. A token signed with any other algorithm, including `none` and HMAC, is rejected as
-`invalid_request`. The registration is read on each lookup, so a change applies without a restart. The built-in GitHub
-and GitLab issuers use `RS256`. AWS, for example, can sign with `ES384`, so such an issuer needs it added explicitly.
+`invalid_request`. The registration is read on each lookup, so a change applies without a restart. AWS, for example, can sign
+with `ES384`, so such an issuer needs it added explicitly.
 
 ### Trusted Issuer Custom Claims
 
@@ -399,6 +397,8 @@ For Azure, the Konfigyr app registration must issue v2.0 tokens. That is configu
 
 The GitHub Actions preset (`GitHubTrustedIssuerPreset`) needs no configuration. It limits the issuer to workflows of the
 entered owner through the `repository_owner` claim, and a restriction to one repository is a condition of the workload client.
+The GitLab preset (`GitLabTrustedIssuerPreset`) needs no configuration either. Its inputs are the instance URL, the namespace
+path and the audience, and it limits the issuer to pipelines of that group through the `namespace_path` claim.
 
 The console creates trusted issuers at `/namespace/$namespace/trusted-issuers/create`, where the search params are the
 chosen step: none for the selection, `manual=true` for the full form, or `preset=<id>` for a preset. The preset cards and the
@@ -439,12 +439,8 @@ tests the value:
 issuer URI and conditions from the client, and `NimbusTrustedIssuerRegistry` adds the client conditions and the registration
 conditions to the decoder. It fails with `invalid_client` when neither the registration nor the client has a condition.
 
-The built-in GitHub and GitLab registrations (`WellKnownTrustedIssuers`) carry `AnySubjectClaimCondition`, which is
-satisfied by any `sub` and is not registered for JSON, so they stay usable without client conditions. Known gap: a
-client of these shared issuers without conditions accepts a token from any repository or project. A namespace issuer for
-the same issuer URI takes precedence, as `konfigyr-identity` looks up the active namespace issuers before the built-in
-ones, so a namespace can enforce an audience and claims, for example with the GitHub preset. An inactive namespace
-issuer is skipped and the built-in one serves the lookup.
+There are no built-in issuers. A workload client is trusted only through an active issuer that its namespace registered,
+so an issuer URI without one, including GitHub Actions and GitLab, fails with `invalid_client`.
 
 ### NamespaceClientType: Three OAuth2 Client Shapes
 
