@@ -1,5 +1,6 @@
 package com.konfigyr.namespace.preset;
 
+import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,10 +29,10 @@ class GitHubTrustedIssuerPresetTest {
 	@DisplayName("should create trusted issuer definition for a GitHub owner")
 	void shouldApplyOwner() {
 		assertThat(preset.apply("GitHub", Map.of("owner", "octo-org")))
-				.returns("GitHub", it -> it.name())
-				.returns("https://token.actions.githubusercontent.com", it -> it.issuerUri())
-				.returns("https://token.actions.githubusercontent.com/.well-known/jwks", it -> it.jwksUri())
-				.returns(null, it -> it.maxTokenAge())
+				.returns("GitHub", NamespaceTrustedIssuerDefinition::name)
+				.returns("https://token.actions.githubusercontent.com", NamespaceTrustedIssuerDefinition::issuerUri)
+				.returns("https://token.actions.githubusercontent.com/.well-known/jwks", NamespaceTrustedIssuerDefinition::jwksUri)
+				.returns(null, NamespaceTrustedIssuerDefinition::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/octo-org"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.customClaims().asMap())

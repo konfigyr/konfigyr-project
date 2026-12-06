@@ -8,11 +8,8 @@ import org.jspecify.annotations.Nullable;
  * Strategy interface for resolving a {@link TrustedIssuerRegistration} given a namespace and an
  * issuer URI.
  * <p>
- * Implementations may back the registry with static well-known issuers, a database
- * table scoped to a namespace, a remote configuration service, or any combination
- * thereof. The {@link CompositeTrustedIssuerRepository} delegates to an ordered list
- * of repositories and returns the first non-null match, which allows global and
- * namespace-scoped implementations to coexist without coupling.
+ * Implementations may back the registry with a database table scoped to a namespace
+ * or a remote configuration service.
  * <p>
  * Returning {@code null} from {@link #lookup} signals that this repository has no
  * record of the issuer for the given namespace; it does not imply that the issuer is
@@ -21,8 +18,6 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Vladimir Spasic
  * @since 1.0.0
- * @see CompositeTrustedIssuerRepository
- * @see WellKnownTrustedIssuers
  */
 @NullMarked
 public interface TrustedIssuerRepository {

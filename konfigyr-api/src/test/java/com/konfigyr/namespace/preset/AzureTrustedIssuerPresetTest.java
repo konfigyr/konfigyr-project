@@ -1,5 +1,6 @@
 package com.konfigyr.namespace.preset;
 
+import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,10 +32,10 @@ class AzureTrustedIssuerPresetTest {
 	@DisplayName("should create trusted issuer definition for an Azure tenant")
 	void shouldApplyTenant() {
 		assertThat(preset.apply("Azure", Map.of("tenantId", TENANT)))
-				.returns("Azure", it -> it.name())
-				.returns("https://login.microsoftonline.com/" + TENANT + "/v2.0", it -> it.issuerUri())
-				.returns("https://login.microsoftonline.com/" + TENANT + "/discovery/v2.0/keys", it -> it.jwksUri())
-				.returns(null, it -> it.maxTokenAge())
+				.returns("Azure", NamespaceTrustedIssuerDefinition::name)
+				.returns("https://login.microsoftonline.com/" + TENANT + "/v2.0", NamespaceTrustedIssuerDefinition::issuerUri)
+				.returns("https://login.microsoftonline.com/" + TENANT + "/discovery/v2.0/keys", NamespaceTrustedIssuerDefinition::jwksUri)
+				.returns(null, NamespaceTrustedIssuerDefinition::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-azure-app"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.customClaims().asMap()).containsExactly(Map.entry("tid", Set.of(TENANT))));
@@ -44,7 +45,7 @@ class AzureTrustedIssuerPresetTest {
 	@DisplayName("should store the tenant in lowercase and ignore surrounding whitespace")
 	void shouldNormalizeTenant() {
 		assertThat(preset.apply("Azure", Map.of("tenantId", "  " + TENANT.toUpperCase() + " ")))
-				.returns("https://login.microsoftonline.com/" + TENANT + "/v2.0", it -> it.issuerUri())
+				.returns("https://login.microsoftonline.com/" + TENANT + "/v2.0", NamespaceTrustedIssuerDefinition::issuerUri)
 				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("tid", Set.of(TENANT)));
 	}
 

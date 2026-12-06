@@ -179,7 +179,7 @@ by `ValueClaimCondition` (a record) and `PatternClaimCondition` (a class that co
 
 - Each implementation validates itself in its constructor, so an invalid state can't be created.
 - Only the implementations that may be stored or submitted by clients are listed in `@JsonSubTypes`. Conditions that
-  are defined in code, such as the built-in issuer condition, are left out so they can't be persisted.
+  are defined in code only are left out so they can't be persisted.
 - The interface is not `sealed` when an implementation lives in another module.
 
 ### Complex Value Objects (Multiple Properties)

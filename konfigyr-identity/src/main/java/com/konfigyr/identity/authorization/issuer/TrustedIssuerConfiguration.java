@@ -2,7 +2,6 @@ package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.identity.authorization.AuthorizationProperties;
 import org.jooq.DSLContext;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,10 +15,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>
  * The two beans registered here are:
  * <ul>
- *   <li>{@link TrustedIssuerRepository} — a {@link CompositeTrustedIssuerRepository} that
- *       consults the namespace issuers first and falls back to the {@link WellKnownTrustedIssuers}
- *       static registry, so an active namespace issuer takes precedence over a built-in one with
- *       the same issuer URI.</li>
+ *   <li>{@link TrustedIssuerRepository} — a {@link NamespaceTrustedIssuerRepository} that resolves
+ *       the active issuers that a namespace registered. An issuer that is not registered by the
+ *       namespace is not trusted.</li>
  *   <li>{@link TrustedIssuerRegistry} — a {@link NimbusTrustedIssuerRegistry} backed by a
  *       Caffeine cache whose size and TTL are controlled via
  *       {@code konfigyr.identity.authorization.trusted-issuers.cache.spec}.</li>
@@ -31,18 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration(proxyBeanMethods = false)
 class TrustedIssuerConfiguration {
 
-	private static final String NAMESPACE_TRUSTED_ISSUER_REPOSITORY = "namespaceTrustedIssuerRepository";
-
-	@Bean(name = NAMESPACE_TRUSTED_ISSUER_REPOSITORY, defaultCandidate = false)
-	NamespaceTrustedIssuerRepository namespaceTrustedIssuerRepository(DSLContext context, JsonMapper jsonMapper) {
-		return new NamespaceTrustedIssuerRepository(context, jsonMapper);
-	}
-
 	@Bean
-	TrustedIssuerRepository trustedIssuerRepository(
-			@Qualifier(NAMESPACE_TRUSTED_ISSUER_REPOSITORY) TrustedIssuerRepository namespaceRepository
-	) {
-		return new CompositeTrustedIssuerRepository(namespaceRepository, WellKnownTrustedIssuers.getInstance());
+	TrustedIssuerRepository trustedIssuerRepository(DSLContext context, JsonMapper jsonMapper) {
+		return new NamespaceTrustedIssuerRepository(context, jsonMapper);
 	}
 
 	@Bean
