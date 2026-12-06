@@ -1,5 +1,6 @@
 package com.konfigyr.security.basic;
 
+import com.konfigyr.entity.EntityId;
 import com.konfigyr.security.OAuthScopes;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -31,6 +32,7 @@ public class NamespaceApplicationDetailsService implements UserDetailsService {
 						OAUTH_APPLICATIONS.CLIENT_SECRET,
 						OAUTH_APPLICATIONS.EXPIRES_AT,
 						OAUTH_APPLICATIONS.SCOPES,
+						NAMESPACES.ID,
 						NAMESPACES.SLUG
 				)
 				.from(OAUTH_APPLICATIONS)
@@ -41,6 +43,7 @@ public class NamespaceApplicationDetailsService implements UserDetailsService {
 					final String scopes = record.get(OAUTH_APPLICATIONS.SCOPES);
 
 					return NamespaceApplicationPrincipal.builder()
+							.namespaceId(EntityId.from(record.get(NAMESPACES.ID)))
 							.namespace(record.get(NAMESPACES.SLUG))
 							.clientId(record.get(OAUTH_APPLICATIONS.CLIENT_ID))
 							.password(record.get(OAUTH_APPLICATIONS.CLIENT_SECRET))
