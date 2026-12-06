@@ -1,8 +1,8 @@
 'use client';
 
-import * as React from 'react';
-
 import { cn } from '@konfigyr/ui/lib/utils';
+import type * as React from 'react';
+
 
 export function Table({ className, variant = 'default', ...props }: { variant?: 'default' | 'card' } & React.ComponentProps<'table'>) {
   return (

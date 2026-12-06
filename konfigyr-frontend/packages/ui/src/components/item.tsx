@@ -1,9 +1,9 @@
-import * as React from 'react';
 import { mergeProps } from '@base-ui/react/merge-props';
 import { useRender } from '@base-ui/react/use-render';
 import { cva } from 'class-variance-authority';
 import { cn } from '@konfigyr/ui/lib/utils';
 import { Separator } from '@konfigyr/ui/components/separator';
+import type * as React from 'react';
 
 import type { ComponentProps } from 'react';
 import type { VariantProps } from 'class-variance-authority';
