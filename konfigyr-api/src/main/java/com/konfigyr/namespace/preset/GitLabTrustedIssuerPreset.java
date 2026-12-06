@@ -3,10 +3,10 @@ package com.konfigyr.namespace.preset;
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
 
-import java.net.URI;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -95,24 +95,25 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 	}
 
 	private String instance(String value) {
-		final String url = value.strip().replaceAll("/+$", "");
-		final URI uri = parse(url);
+		try {
+			final UriComponents uri = UriComponentsBuilder.fromUriString(value.strip()).build();
 
-		if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
-				|| uri.getQuery() != null || uri.getFragment() != null) {
+			if (!"https".equalsIgnoreCase(uri.getScheme()) || StringUtils.isBlank(uri.getHost())
+					|| uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
+				throw new IllegalArgumentException("Not a GitLab instance URL");
+			}
+
+			return UriComponentsBuilder.newInstance()
+					.scheme("https")
+					.host(uri.getHost().toLowerCase(Locale.ROOT))
+					.port(uri.getPort())
+					.replacePath(StringUtils.stripEnd(uri.getPath(), "/"))
+					.build()
+					.encode()
+					.toUriString();
+		} catch (IllegalArgumentException ex) {
 			throw new TrustedIssuerPresetInputException(this, INSTANCE_URL,
 					"must be the https URL of a GitLab instance, such as https://gitlab.com");
-		}
-
-		return "https://" + uri.getHost().toLowerCase(Locale.ROOT) + (uri.getPort() == -1 ? "" : ":" + uri.getPort())
-				+ uri.getRawPath();
-	}
-
-	private static @Nullable URI parse(String value) {
-		try {
-			return URI.create(value);
-		} catch (IllegalArgumentException ex) {
-			return null;
 		}
 	}
 

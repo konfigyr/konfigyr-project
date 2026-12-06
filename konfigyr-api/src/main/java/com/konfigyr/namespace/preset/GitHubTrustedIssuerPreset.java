@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
@@ -49,9 +50,9 @@ final class GitHubTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	@Override
 	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, String> values) {
-		final String owner = values.getOrDefault(OWNER, "").strip();
+		final String owner = StringUtils.strip(values.get(OWNER));
 
-		if (!OWNER_NAME.matcher(owner).matches()) {
+		if (owner == null || !OWNER_NAME.matcher(owner).matches()) {
 			throw new TrustedIssuerPresetInputException(this, OWNER, "must be the name of a GitHub organization or user");
 		}
 
