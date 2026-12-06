@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
@@ -559,10 +560,27 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.bodyJson()
 				.extractingPath("$.data")
 				.asInstanceOf(InstanceOfAssertFactories.list(Map.class))
-				.singleElement()
-				.returns("azure", it -> it.get("id"))
-				.returns("Microsoft Azure", it -> it.get("label"))
-				.returns(Map.of("tenantId", "GUID"), it -> it.get("inputs"));
+				.extracting("id", "label", "inputs")
+				.containsExactly(
+						tuple("azure", "Microsoft Azure", Map.of("tenantId", "GUID")),
+						tuple("github", "GitHub Actions", Map.of("owner", "TEXT"))
+				);
+	}
+
+	@Test
+	@DisplayName("should retrieve the GitHub trusted issuer preset")
+	void getGitHubPreset() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(TrustedIssuersController.PresetDescriptor.class)
+				.returns("github", TrustedIssuersController.PresetDescriptor::id)
+				.returns("GitHub Actions", TrustedIssuersController.PresetDescriptor::label)
+				.returns(Map.of("owner", TrustedIssuerPreset.InputType.TEXT), TrustedIssuersController.PresetDescriptor::inputs);
 	}
 
 	@Test
@@ -690,6 +708,63 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				).andThen(hasFailedWithException(NamespaceTrustedIssuerExistsException.class, ex -> ex
 						.hasMessageContaining("https://login.microsoftonline.com/5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41/v2.0")
 				)));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create trusted issuer from the GitHub preset")
+	void applyGitHubPreset() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":\"octo-org\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED)
+				.bodyJson()
+				.convertTo(NamespaceTrustedIssuer.class)
+				.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
+				.returns("GitHub", NamespaceTrustedIssuer::name)
+				.returns("https://token.actions.githubusercontent.com", NamespaceTrustedIssuer::issuerUri)
+				.returns(true, NamespaceTrustedIssuer::active)
+				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/octo-org"))
+				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
+				.satisfies(it -> assertThat(it.customClaims().asMap())
+						.containsExactly(Map.entry("repository_owner", Set.of("octo-org"))));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "octo/repo", "octo org", "-octo", "octo_org" })
+	@Transactional
+	@DisplayName("should not create trusted issuer from the GitHub preset for an owner that is not valid")
+	void applyGitHubPresetWithInvalidOwner(String owner) {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":\"" + owner + "\"}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not apply the GitHub preset when the namespace already has the GitHub issuer")
+	void applyGitHubPresetTwice() {
+		final var request = mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":\"octo-org\"}}");
+
+		assertThat(request.exchange()).hasStatus(HttpStatus.CREATED);
+
+		assertThat(request.exchange())
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.CONFLICT, problem -> problem
+						.hasTitle("Trusted issuer already exists")
+				).andThen(hasFailedWithException(NamespaceTrustedIssuerExistsException.class)));
 	}
 
 	@Test

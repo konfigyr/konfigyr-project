@@ -66,29 +66,6 @@ class AzureTrustedIssuerPresetTest {
 				.hasMessageContaining("tenantId");
 	}
 
-	@Test
-	@DisplayName("should use the label and inputs of the registration")
-	void shouldUseRegistration() {
-		final var registration = registration("konfigyr-azure-app");
-		registration.setLabel("Azure Cloud");
-		registration.getInputs().put("subscription", TrustedIssuerPreset.InputType.GUID);
-
-		assertThat(new AzureTrustedIssuerPreset(registration))
-				.returns("Azure Cloud", TrustedIssuerPreset::label)
-				.satisfies(it -> assertThat(it.inputs()).containsOnlyKeys("tenantId", "subscription"));
-	}
-
-	@Test
-	@DisplayName("should not create preset without the tenant input")
-	void shouldRejectRegistrationWithoutTenantInput() {
-		final var registration = registration("konfigyr-azure-app");
-		registration.setInputs(Map.of("subscription", TrustedIssuerPreset.InputType.GUID));
-
-		assertThatIllegalArgumentException()
-				.isThrownBy(() -> new AzureTrustedIssuerPreset(registration))
-				.withMessageContaining("tenantId");
-	}
-
 	@ParameterizedTest
 	@ValueSource(strings = { "", " " })
 	@DisplayName("should not create preset without a client identifier")

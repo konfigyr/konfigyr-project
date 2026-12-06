@@ -16,10 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>
  * The two beans registered here are:
  * <ul>
- *   <li>{@link TrustedIssuerRepository} — a {@link CompositeTrustedIssuerRepository}
- *       pre-seeded with the {@link WellKnownTrustedIssuers} static registry. Additional
- *       {@link TrustedIssuerRepository} implementations registered as beans elsewhere in
- *       the application context are composed into the same composite automatically.</li>
+ *   <li>{@link TrustedIssuerRepository} — a {@link CompositeTrustedIssuerRepository} that
+ *       consults the namespace issuers first and falls back to the {@link WellKnownTrustedIssuers}
+ *       static registry, so an active namespace issuer takes precedence over a built-in one with
+ *       the same issuer URI.</li>
  *   <li>{@link TrustedIssuerRegistry} — a {@link NimbusTrustedIssuerRegistry} backed by a
  *       Caffeine cache whose size and TTL are controlled via
  *       {@code konfigyr.identity.authorization.trusted-issuers.cache.spec}.</li>
@@ -42,7 +42,7 @@ class TrustedIssuerConfiguration {
 	TrustedIssuerRepository trustedIssuerRepository(
 			@Qualifier(NAMESPACE_TRUSTED_ISSUER_REPOSITORY) TrustedIssuerRepository namespaceRepository
 	) {
-		return new CompositeTrustedIssuerRepository(WellKnownTrustedIssuers.getInstance(), namespaceRepository);
+		return new CompositeTrustedIssuerRepository(namespaceRepository, WellKnownTrustedIssuers.getInstance());
 	}
 
 	@Bean

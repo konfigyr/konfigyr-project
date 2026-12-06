@@ -36,8 +36,8 @@ class TrustedIssuerPresetsTest {
 	@DisplayName("should offer the Azure preset when the client identifier is configured")
 	void shouldOfferAzurePreset() {
 		assertThat(presets("konfigyr-azure-app").list())
-				.singleElement()
-				.returns("azure", TrustedIssuerPreset::id);
+				.extracting(TrustedIssuerPreset::id)
+				.contains("azure");
 	}
 
 	@ParameterizedTest
@@ -47,7 +47,7 @@ class TrustedIssuerPresetsTest {
 	void shouldNotOfferAzurePreset(String clientId) {
 		final var presets = presets(clientId);
 
-		assertThat(presets.list()).isEmpty();
+		assertThat(presets.list()).extracting(TrustedIssuerPreset::id).doesNotContain("azure");
 
 		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure", tenant(AzureTrustedIssuerPresetTest.TENANT)))
 				.isInstanceOf(TrustedIssuerPresetNotFoundException.class)
@@ -117,6 +117,48 @@ class TrustedIssuerPresetsTest {
 	void shouldRejectInvalidValue() {
 		assertThatThrownBy(() -> presets("konfigyr-azure-app").apply(namespace, "azure", "Azure", tenant("common")))
 				.isInstanceOf(TrustedIssuerPresetInputException.class);
+
+		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should always offer the GitHub preset")
+	void shouldOfferGitHubPreset() {
+		assertThat(presets(null).list())
+				.singleElement()
+				.returns("github", TrustedIssuerPreset::id);
+
+		assertThat(presets("konfigyr-azure-app").list())
+				.extracting(TrustedIssuerPreset::id)
+				.containsExactly("azure", "github");
+	}
+
+	@Test
+	@DisplayName("should create trusted issuer from the GitHub preset")
+	void shouldApplyGitHubPreset() {
+		final var created = new NamespaceTrustedIssuer(
+				EntityId.from(1), EntityId.from(2), "GitHub", null, "https://token.actions.githubusercontent.com", null,
+				true, List.of("https://github.com/octo-org"), TrustedIssuerClaims.builder().build(), null,
+				Set.of(SignatureAlgorithm.RS256), null, null
+		);
+
+		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
+
+		assertThat(presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo-org")))
+				.isSameAs(created);
+
+		final var definition = ArgumentCaptor.forClass(NamespaceTrustedIssuerDefinition.class);
+		verify(manager).createTrustedIssuer(eq(namespace), definition.capture());
+
+		assertThat(definition.getValue().allowedAudiences()).containsExactly("https://github.com/octo-org");
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer when the GitHub owner is not valid")
+	void shouldRejectInvalidGitHubOwner() {
+		assertThatThrownBy(() -> presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo/repo")))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("owner");
 
 		verifyNoInteractions(manager);
 	}

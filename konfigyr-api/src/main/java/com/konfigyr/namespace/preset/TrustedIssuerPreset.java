@@ -60,7 +60,12 @@ public interface TrustedIssuerPreset {
 		/**
 		 * A globally unique identifier, for example the identifier of an Azure tenant.
 		 */
-		GUID
+		GUID,
+
+		/**
+		 * A free text value, for example the name of a GitHub organization, that the preset validates itself.
+		 */
+		TEXT
 
 	}
 
