@@ -1,11 +1,11 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.ValueClaimCondition;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.util.Assert;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -30,13 +30,15 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	static final String TENANT_ID = "tenantId";
 
+	static final String TENANT_CLAIM = "tid";
+
 	private static final String AUTHORITY = "https://login.microsoftonline.com/";
 
 	private static final Pattern GUID = Pattern.compile(
 			"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 	);
 
-	private static final Map<String, InputType> INPUTS = Map.of(TENANT_ID, InputType.GUID);
+	private static final List<Input> INPUTS = List.of(Input.of(TENANT_ID, InputType.GUID, TENANT_CLAIM, ConditionType.VALUE));
 
 	private final String clientId;
 
@@ -62,26 +64,26 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 	}
 
 	@Override
-	public Map<String, InputType> inputs() {
+	public List<Input> inputs() {
 		return INPUTS;
 	}
 
 	@Override
-	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, String> values) {
-		final String tenant = values.getOrDefault(TENANT_ID, "").strip().toLowerCase(Locale.ROOT);
+	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, InputValue> values) {
+		final InputValue tenant = values.get(TENANT_ID).map(it -> it.strip().toLowerCase(Locale.ROOT));
 
-		if (!GUID.matcher(tenant).matches()) {
+		if (!GUID.matcher(tenant.value()).matches()) {
 			throw new TrustedIssuerPresetInputException(this, TENANT_ID, "must be the GUID of an Azure tenant");
 		}
 
 		return NamespaceTrustedIssuerDefinition.builder()
 				.name(name)
-				.description("Microsoft Entra ID tenant " + tenant)
-				.issuerUri(AUTHORITY + tenant + "/v2.0")
-				.jwksUri(AUTHORITY + tenant + "/discovery/v2.0/keys")
+				.description("Microsoft Entra ID tenant " + tenant.value())
+				.issuerUri(AUTHORITY + tenant.value() + "/v2.0")
+				.jwksUri(AUTHORITY + tenant.value() + "/discovery/v2.0/keys")
 				.allowedAudience(clientId)
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.claimCondition(new ValueClaimCondition("tid", tenant))
+				.claimCondition(tenant.toClaimCondition(TENANT_CLAIM))
 				.build();
 	}
 

@@ -11,6 +11,7 @@ import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.support.SearchQuery;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.validator.constraints.Length;
@@ -27,6 +28,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -114,7 +116,7 @@ class TrustedIssuersController {
 		final Namespace namespace = lookupNamespace(slug);
 
 		return Assemblers.trustedIssuer(namespace).assemble(
-				presets.apply(namespace, preset, attributes.name(), attributes.inputs())
+				presets.apply(namespace, preset, attributes.name(), attributes.toInputValues())
 		);
 	}
 
@@ -149,11 +151,31 @@ class TrustedIssuersController {
 
 	record PresetAttributes(
 			@NotBlank @Length(min = 3, max = 30) String name,
-			@NotEmpty @Size(max = 10) Map<@NotBlank String, @NotBlank @Length(max = 255) String> inputs
+			@NotEmpty @Size(max = 10) Map<@NotBlank String, @NotNull @Valid PresetInputAttributes> inputs
 	) {
+
+		Map<String, TrustedIssuerPreset.InputValue> toInputValues() {
+			final Map<String, TrustedIssuerPreset.InputValue> values = new LinkedHashMap<>();
+			inputs.forEach((name, input) -> values.put(name, input.toInputValue()));
+			return values;
+		}
+
 	}
 
-	record PresetDescriptor(String id, String label, Map<String, TrustedIssuerPreset.InputType> inputs) {
+	record PresetInputAttributes(
+			@NotBlank @Length(max = 255) String value,
+			TrustedIssuerPreset.@Nullable ConditionType type
+	) {
+
+		TrustedIssuerPreset.InputValue toInputValue() {
+			return new TrustedIssuerPreset.InputValue(
+					value, type == null ? TrustedIssuerPreset.ConditionType.VALUE : type
+			);
+		}
+
+	}
+
+	record PresetDescriptor(String id, String label, List<TrustedIssuerPreset.Input> inputs) {
 
 		PresetDescriptor(TrustedIssuerPreset preset) {
 			this(preset.id(), preset.label(), preset.inputs());

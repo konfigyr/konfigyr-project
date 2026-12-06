@@ -104,9 +104,35 @@ class TrustedIssuerPresetsTest {
 				.hasMessageContaining("required");
 
 		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure",
-				Map.of("tenantId", AzureTrustedIssuerPresetTest.TENANT, "region", "eu")))
+				Map.of("tenantId", TrustedIssuerPreset.InputValue.of(AzureTrustedIssuerPresetTest.TENANT),
+						"region", TrustedIssuerPreset.InputValue.of("eu"))))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
 				.hasMessageContaining("region");
+
+		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer when an input does not accept the condition type")
+	void shouldRejectUnsupportedConditionType() {
+		final var presets = presets("konfigyr-azure-app");
+		final var pattern = TrustedIssuerPreset.ConditionType.PATTERN;
+
+		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure", Map.of(
+				"tenantId", new TrustedIssuerPreset.InputValue(AzureTrustedIssuerPresetTest.TENANT, pattern)
+		)))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("tenantId")
+				.hasMessageContaining("does not accept a pattern condition");
+
+		assertThatThrownBy(() -> presets(null).apply(namespace, "gitlab", "GitLab", Map.of(
+				"instance_url", new TrustedIssuerPreset.InputValue("https://gitlab.com", pattern),
+				"namespace_path", TrustedIssuerPreset.InputValue.of("acme"),
+				"audience", TrustedIssuerPreset.InputValue.of("konfigyr")
+		)))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("instance_url")
+				.hasMessageContaining("does not accept a pattern condition");
 
 		verifyNoInteractions(manager);
 	}
@@ -143,7 +169,7 @@ class TrustedIssuerPresetsTest {
 
 		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
 
-		assertThat(presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo-org")))
+		assertThat(presets(null).apply(namespace, "github", "GitHub", Map.of("owner", TrustedIssuerPreset.InputValue.of("octo-org"))))
 				.isSameAs(created);
 
 		final var definition = ArgumentCaptor.forClass(NamespaceTrustedIssuerDefinition.class);
@@ -155,7 +181,7 @@ class TrustedIssuerPresetsTest {
 	@Test
 	@DisplayName("should not create trusted issuer when the GitHub owner is not valid")
 	void shouldRejectInvalidGitHubOwner() {
-		assertThatThrownBy(() -> presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo/repo")))
+		assertThatThrownBy(() -> presets(null).apply(namespace, "github", "GitHub", Map.of("owner", TrustedIssuerPreset.InputValue.of("octo/repo"))))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
 				.hasMessageContaining("owner");
 
@@ -173,7 +199,11 @@ class TrustedIssuerPresetsTest {
 
 		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
 
-		final var inputs = Map.of("instance_url", "https://gitlab.com", "namespace_path", "acme", "audience", "konfigyr");
+		final var inputs = Map.of(
+				"instance_url", TrustedIssuerPreset.InputValue.of("https://gitlab.com"),
+				"namespace_path", TrustedIssuerPreset.InputValue.of("acme"),
+				"audience", TrustedIssuerPreset.InputValue.of("konfigyr")
+		);
 
 		assertThat(presets(null).apply(namespace, "gitlab", "GitLab", inputs)).isSameAs(created);
 
@@ -186,7 +216,10 @@ class TrustedIssuerPresetsTest {
 	@Test
 	@DisplayName("should not create trusted issuer from the GitLab preset when an input is missing")
 	void shouldRejectMissingGitLabInput() {
-		final var inputs = Map.of("instance_url", "https://gitlab.com", "namespace_path", "acme");
+		final var inputs = Map.of(
+				"instance_url", TrustedIssuerPreset.InputValue.of("https://gitlab.com"),
+				"namespace_path", TrustedIssuerPreset.InputValue.of("acme")
+		);
 
 		assertThatThrownBy(() -> presets(null).apply(namespace, "gitlab", "GitLab", inputs))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
@@ -201,8 +234,8 @@ class TrustedIssuerPresetsTest {
 		return new TrustedIssuerPresets(manager, properties);
 	}
 
-	private static Map<String, String> tenant(String value) {
-		return Map.of("tenantId", value);
+	private static Map<String, TrustedIssuerPreset.InputValue> tenant(String value) {
+		return Map.of("tenantId", TrustedIssuerPreset.InputValue.of(value));
 	}
 
 }

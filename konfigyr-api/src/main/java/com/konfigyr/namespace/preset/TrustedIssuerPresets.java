@@ -9,7 +9,10 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Registry of the available {@link TrustedIssuerPreset presets} that creates trusted issuers from them.
@@ -74,7 +77,8 @@ public final class TrustedIssuerPresets {
 	/**
 	 * Creates a {@link NamespaceTrustedIssuer} in the given {@link Namespace} from a preset.
 	 * <p>
-	 * Every input of the preset is required and values for unknown inputs are rejected.
+	 * Every input of the preset is required and values for unknown inputs are rejected. A claim input accepts
+	 * only the condition types that it declares, any other input accepts only the {@code value} type.
 	 *
 	 * @param namespace namespace that owns the trusted issuer
 	 * @param id identifier of the preset
@@ -84,17 +88,34 @@ public final class TrustedIssuerPresets {
 	 * @throws TrustedIssuerPresetNotFoundException when the preset is not available
 	 * @throws TrustedIssuerPresetInputException when an input is missing, unknown or not valid for the preset
 	 */
-	public NamespaceTrustedIssuer apply(Namespace namespace, String id, String name, Map<String, String> values) {
+	public NamespaceTrustedIssuer apply(
+			Namespace namespace, String id, String name, Map<String, TrustedIssuerPreset.InputValue> values
+	) {
 		final TrustedIssuerPreset preset = get(id);
 
-		for (String input : preset.inputs().keySet()) {
-			if (!StringUtils.hasText(values.get(input))) {
-				throw new TrustedIssuerPresetInputException(preset, input, "is required");
+		for (TrustedIssuerPreset.Input input : preset.inputs()) {
+			final TrustedIssuerPreset.InputValue value = values.get(input.name());
+
+			if (value == null || !StringUtils.hasText(value.value())) {
+				throw new TrustedIssuerPresetInputException(preset, input.name(), "is required");
+			}
+
+			final boolean accepted = input.claim() == null
+					? value.type() == TrustedIssuerPreset.ConditionType.VALUE
+					: input.conditionTypes().contains(value.type());
+
+			if (!accepted) {
+				throw new TrustedIssuerPresetInputException(preset, input.name(),
+						"does not accept a " + value.type().name().toLowerCase(Locale.ROOT) + " condition");
 			}
 		}
 
+		final Set<String> names = preset.inputs().stream()
+				.map(TrustedIssuerPreset.Input::name)
+				.collect(Collectors.toSet());
+
 		for (String input : values.keySet()) {
-			if (!preset.inputs().containsKey(input)) {
+			if (!names.contains(input)) {
 				throw new TrustedIssuerPresetInputException(preset, input, "is not an input of this preset");
 			}
 		}

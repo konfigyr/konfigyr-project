@@ -587,13 +587,11 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.bodyJson()
 				.extractingPath("$.data")
 				.asInstanceOf(InstanceOfAssertFactories.list(Map.class))
-				.extracting("id", "label", "inputs")
+				.extracting("id", "label")
 				.containsExactly(
-						tuple("azure", "Microsoft Azure", Map.of("tenantId", "GUID")),
-						tuple("github", "GitHub Actions", Map.of("owner", "TEXT")),
-						tuple("gitlab", "GitLab CI/CD", Map.of(
-								"instance_url", "TEXT", "namespace_path", "TEXT", "audience", "TEXT"
-						))
+						tuple("azure", "Microsoft Azure"),
+						tuple("github", "GitHub Actions"),
+						tuple("gitlab", "GitLab CI/CD")
 				);
 	}
 
@@ -610,7 +608,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.convertTo(TrustedIssuersController.PresetDescriptor.class)
 				.returns("github", TrustedIssuersController.PresetDescriptor::id)
 				.returns("GitHub Actions", TrustedIssuersController.PresetDescriptor::label)
-				.returns(Map.of("owner", TrustedIssuerPreset.InputType.TEXT), TrustedIssuersController.PresetDescriptor::inputs);
+				.returns(List.of(TrustedIssuerPreset.Input.of("owner", TrustedIssuerPreset.InputType.TEXT, "repository_owner",
+						TrustedIssuerPreset.ConditionType.VALUE)), TrustedIssuersController.PresetDescriptor::inputs);
 	}
 
 	@Test
@@ -626,8 +625,12 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.convertTo(TrustedIssuersController.PresetDescriptor.class)
 				.returns("gitlab", TrustedIssuersController.PresetDescriptor::id)
 				.returns("GitLab CI/CD", TrustedIssuersController.PresetDescriptor::label)
-				.satisfies(it -> assertThat(it.inputs().keySet())
-						.containsExactlyInAnyOrder("instance_url", "namespace_path", "audience"));
+				.returns(List.of(
+						TrustedIssuerPreset.Input.of("instance_url", TrustedIssuerPreset.InputType.TEXT),
+						TrustedIssuerPreset.Input.of("namespace_path", TrustedIssuerPreset.InputType.TEXT, "namespace_path",
+								TrustedIssuerPreset.ConditionType.VALUE, TrustedIssuerPreset.ConditionType.PATTERN),
+						TrustedIssuerPreset.Input.of("audience", TrustedIssuerPreset.InputType.TEXT)
+				), TrustedIssuersController.PresetDescriptor::inputs);
 	}
 
 	@Test
@@ -643,7 +646,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.convertTo(TrustedIssuersController.PresetDescriptor.class)
 				.returns("azure", TrustedIssuersController.PresetDescriptor::id)
 				.returns("Microsoft Azure", TrustedIssuersController.PresetDescriptor::label)
-				.returns(Map.of("tenantId", TrustedIssuerPreset.InputType.GUID), TrustedIssuersController.PresetDescriptor::inputs);
+				.returns(List.of(TrustedIssuerPreset.Input.of("tenantId", TrustedIssuerPreset.InputType.GUID, "tid",
+						TrustedIssuerPreset.ConditionType.VALUE)), TrustedIssuersController.PresetDescriptor::inputs);
 	}
 
 	@Test
@@ -686,7 +690,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5F1A1D3E-7C1B-4A39-9A3E-0D2C8B5F6E41\"}}")
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\"5F1A1D3E-7C1B-4A39-9A3E-0D2C8B5F6E41\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -712,7 +716,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"" + tenant + "\"}}")
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\"" + tenant + "\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -726,7 +730,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Azure\",\"inputs\":{\"region\":\"eu\"}}")
+				.content("{\"name\":\"Azure\",\"inputs\":{\"region\":{\"value\":\"eu\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -744,7 +748,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		final var request = mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}");
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}}");
 
 		assertThat(request.exchange()).hasStatus(HttpStatus.CREATED);
 
@@ -764,7 +768,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":\"octo-org\"}}")
+				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":{\"value\":\"octo-org\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -789,7 +793,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":\"" + owner + "\"}}")
+				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":{\"value\":\"" + owner + "\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -803,7 +807,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		final var request = mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "github")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":\"octo-org\"}}");
+				.content("{\"name\":\"GitHub\",\"inputs\":{\"owner\":{\"value\":\"octo-org\"}}}");
 
 		assertThat(request.exchange()).hasStatus(HttpStatus.CREATED);
 
@@ -836,6 +840,38 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.claimConditions())
 						.containsExactly(new ValueClaimCondition("namespace_path", "acme/platform")));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create trusted issuer from the GitLab preset with a pattern for the namespace path")
+	void applyGitLabPresetWithPattern() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "gitlab")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(gitLabRequest("https://gitlab.com", "acme(/.*)?", "pattern"))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED)
+				.bodyJson()
+				.convertTo(NamespaceTrustedIssuer.class)
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new PatternClaimCondition("namespace_path", "acme(/.*)?")));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create trusted issuer from the Azure preset with a pattern for the tenant")
+	void applyAzurePresetWithPattern() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\".*\",\"type\":\"pattern\"}}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
 	@ParameterizedTest
@@ -887,8 +923,13 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	}
 
 	private static String gitLabRequest(String instance, String path) {
-		return "{\"name\":\"GitLab\",\"inputs\":{\"instance_url\":\"" + instance
-				+ "\",\"namespace_path\":\"" + path + "\",\"audience\":\"konfigyr\"}}";
+		return gitLabRequest(instance, path, "value");
+	}
+
+	private static String gitLabRequest(String instance, String path, String type) {
+		return "{\"name\":\"GitLab\",\"inputs\":{\"instance_url\":{\"value\":\"" + instance
+				+ "\"},\"namespace_path\":{\"value\":\"" + path + "\",\"type\":\"" + type
+				+ "\"},\"audience\":{\"value\":\"konfigyr\"}}}";
 	}
 
 	@Test
@@ -897,7 +938,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "unknown")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Unknown\",\"inputs\":{\"tenantId\":\"value\"}}")
+				.content("{\"name\":\"Unknown\",\"inputs\":{\"tenantId\":{\"value\":\"value\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -910,7 +951,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
 				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}")
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -923,7 +964,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
 				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}")
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\"5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41\"}}}")
 				.exchange()
 				.assertThat()
 				.apply(log())

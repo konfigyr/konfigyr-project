@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,7 +9,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
-import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,8 +23,12 @@ class GitLabTrustedIssuerPresetTest {
 	void shouldDescribePreset() {
 		assertThat(preset.id()).isEqualTo("gitlab");
 		assertThat(preset.label()).isEqualTo("GitLab CI/CD");
-		assertThat(preset.inputs().keySet()).containsExactly("instance_url", "namespace_path", "audience");
-		assertThat(preset.inputs().values()).containsOnly(TrustedIssuerPreset.InputType.TEXT);
+		assertThat(preset.inputs()).containsExactly(
+				TrustedIssuerPreset.Input.of("instance_url", TrustedIssuerPreset.InputType.TEXT),
+				TrustedIssuerPreset.Input.of("namespace_path", TrustedIssuerPreset.InputType.TEXT, "namespace_path",
+						TrustedIssuerPreset.ConditionType.VALUE, TrustedIssuerPreset.ConditionType.PATTERN),
+				TrustedIssuerPreset.Input.of("audience", TrustedIssuerPreset.InputType.TEXT)
+		);
 	}
 
 	@Test
@@ -48,6 +52,32 @@ class GitLabTrustedIssuerPresetTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
 				.satisfies(it -> assertThat(it.claimConditions())
 						.containsExactly(new ValueClaimCondition("namespace_path", "Acme/Platform.Team/api_v2")));
+	}
+
+	@Test
+	@DisplayName("should create a pattern condition when the path is a pattern")
+	void shouldApplyPathPattern() {
+		final var path = new TrustedIssuerPreset.InputValue("acme(/.*)?", TrustedIssuerPreset.ConditionType.PATTERN);
+
+		assertThat(preset.apply("GitLab", values("https://gitlab.com", path, "konfigyr")))
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new PatternClaimCondition("namespace_path", "acme(/.*)?")))
+				.satisfies(it -> assertThat(it.description()).contains("matching acme(/.*)?"));
+	}
+
+	@Test
+	@DisplayName("should not apply the path rules to a pattern but require it to be a valid expression")
+	void shouldValidatePathPattern() {
+		final var valid = new TrustedIssuerPreset.InputValue("acme/(a|b)/.*", TrustedIssuerPreset.ConditionType.PATTERN);
+		final var invalid = new TrustedIssuerPreset.InputValue("acme/(", TrustedIssuerPreset.ConditionType.PATTERN);
+
+		assertThat(preset.apply("GitLab", values("https://gitlab.com", valid, "konfigyr")).claimConditions())
+				.hasSize(1);
+
+		assertThatThrownBy(() -> preset.apply("GitLab", values("https://gitlab.com", invalid, "konfigyr")))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("namespace_path")
+				.hasMessageContaining("regular expression");
 	}
 
 	@ParameterizedTest
@@ -111,16 +141,18 @@ class GitLabTrustedIssuerPresetTest {
 				.hasMessageContaining("audience");
 	}
 
-	@Test
-	@DisplayName("should reject missing inputs")
-	void shouldRejectMissingInputs() {
-		assertThatThrownBy(() -> preset.apply("GitLab", Map.of()))
-				.isInstanceOf(TrustedIssuerPresetInputException.class)
-				.hasMessageContaining("instance_url");
+	private static Map<String, TrustedIssuerPreset.InputValue> values(String instance, String path, String audience) {
+		return values(instance, TrustedIssuerPreset.InputValue.of(path), audience);
 	}
 
-	private static Map<String, String> values(String instance, String path, String audience) {
-		return new HashMap<>(Map.of("instance_url", instance, "namespace_path", path, "audience", audience));
+	private static Map<String, TrustedIssuerPreset.InputValue> values(
+			String instance, TrustedIssuerPreset.InputValue path, String audience
+	) {
+		return Map.of(
+				"instance_url", TrustedIssuerPreset.InputValue.of(instance),
+				"namespace_path", path,
+				"audience", TrustedIssuerPreset.InputValue.of(audience)
+		);
 	}
 
 }
