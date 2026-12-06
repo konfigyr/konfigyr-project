@@ -4,9 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.net.URI;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -21,7 +19,7 @@ class ValueClaimConditionTest {
 		final var condition = new ValueClaimCondition("tid", "72f988bf-86f1");
 
 		assertThat(condition.claim()).isEqualTo("tid");
-		assertThat(condition.matches("72f988bf-86f1")).isTrue();
+		assertThat(condition.matches(List.of("72f988bf-86f1"))).isTrue();
 	}
 
 	@Test
@@ -29,9 +27,9 @@ class ValueClaimConditionTest {
 	void shouldNotMatchDifferentValue() {
 		final var condition = new ValueClaimCondition("tid", "72f988bf");
 
-		assertThat(condition.matches("72f988bf-86f1")).isFalse();
-		assertThat(condition.matches("86f1")).isFalse();
-		assertThat(condition.matches("")).isFalse();
+		assertThat(condition.matches(List.of("72f988bf-86f1"))).isFalse();
+		assertThat(condition.matches(List.of("86f1"))).isFalse();
+		assertThat(condition.matches(List.of(""))).isFalse();
 	}
 
 	@Test
@@ -39,33 +37,17 @@ class ValueClaimConditionTest {
 	void shouldBeCaseSensitive() {
 		final var condition = new ValueClaimCondition("tid", "abc");
 
-		assertThat(condition.matches("ABC")).isFalse();
+		assertThat(condition.matches(List.of("ABC"))).isFalse();
 	}
 
 	@Test
-	@DisplayName("should match numbers and booleans by their text")
-	void shouldMatchScalarValuesByText() {
-		assertThat(new ValueClaimCondition("count", "5").matches(5)).isTrue();
-		assertThat(new ValueClaimCondition("verified", "true").matches(true)).isTrue();
-	}
+	@DisplayName("should match when any of the claim values is equal")
+	void shouldMatchAnyOfTheValues() {
+		final var condition = new ValueClaimCondition("groups", "payments");
 
-	@Test
-	@DisplayName("should match URIs and URLs by their text")
-	void shouldMatchUriValuesByText() throws Exception {
-		final var condition = new ValueClaimCondition("issuer_url", "https://issuer.example.com/");
-
-		assertThat(condition.matches(URI.create("https://issuer.example.com/"))).isTrue();
-		assertThat(condition.matches(URI.create("https://issuer.example.com/").toURL())).isTrue();
-		assertThat(condition.matches(URI.create("https://other.example.com/"))).isFalse();
-	}
-
-	@Test
-	@DisplayName("should not match values that are not scalars")
-	void shouldNotMatchNonScalarValues() {
-		final var condition = new ValueClaimCondition("groups", "a");
-
-		assertThat(condition.matches(List.of("a"))).isFalse();
-		assertThat(condition.matches(Map.of("a", "a"))).isFalse();
+		assertThat(condition.matches(List.of("developers", "payments"))).isTrue();
+		assertThat(condition.matches(List.of("developers", "payments-admins"))).isFalse();
+		assertThat(condition.matches(List.of())).isFalse();
 	}
 
 	@Test

@@ -21,7 +21,7 @@ class PatternClaimConditionTest {
 		final var condition = new PatternClaimCondition("sub", "repo:acme/.*:ref:refs/heads/main");
 
 		assertThat(condition.claim()).isEqualTo("sub");
-		assertThat(condition.matches("repo:acme/api:ref:refs/heads/main")).isTrue();
+		assertThat(condition.matches(List.of("repo:acme/api:ref:refs/heads/main"))).isTrue();
 	}
 
 	@Test
@@ -29,24 +29,25 @@ class PatternClaimConditionTest {
 	void shouldNotMatchPartially() {
 		final var condition = new PatternClaimCondition("sub", "repo:acme/api");
 
-		assertThat(condition.matches("repo:acme/api:ref:refs/heads/main")).isFalse();
-		assertThat(condition.matches("prefix-repo:acme/api")).isFalse();
+		assertThat(condition.matches(List.of("repo:acme/api:ref:refs/heads/main"))).isFalse();
+		assertThat(condition.matches(List.of("prefix-repo:acme/api"))).isFalse();
 	}
 
 	@Test
 	@DisplayName("should match case-sensitively unless the pattern turns it off")
 	void shouldBeCaseSensitive() {
-		assertThat(new PatternClaimCondition("sub", "acme").matches("ACME")).isFalse();
-		assertThat(new PatternClaimCondition("sub", "(?i)acme").matches("ACME")).isTrue();
+		assertThat(new PatternClaimCondition("sub", "acme").matches(List.of("ACME"))).isFalse();
+		assertThat(new PatternClaimCondition("sub", "(?i)acme").matches(List.of("ACME"))).isTrue();
 	}
 
 	@Test
-	@DisplayName("should match numbers by their text and ignore non-scalar values")
-	void shouldMatchScalarValuesOnly() {
-		final var condition = new PatternClaimCondition("count", "[0-9]+");
+	@DisplayName("should match when any of the claim values matches the pattern")
+	void shouldMatchAnyOfTheValues() {
+		final var condition = new PatternClaimCondition("groups", "payments-.*");
 
-		assertThat(condition.matches(42)).isTrue();
-		assertThat(condition.matches(List.of("42"))).isFalse();
+		assertThat(condition.matches(List.of("developers", "payments-admins"))).isTrue();
+		assertThat(condition.matches(List.of("developers", "finance"))).isFalse();
+		assertThat(condition.matches(List.of())).isFalse();
 	}
 
 	@Test

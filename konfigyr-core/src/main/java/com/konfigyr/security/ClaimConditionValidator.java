@@ -10,9 +10,12 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.util.Assert;
 
+import java.net.URI;
+import java.net.URL;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * An {@link OAuth2TokenValidator} that evaluates {@link ClaimCondition conditions} against the claims
@@ -26,7 +29,9 @@ import java.util.Map;
  *     <li>otherwise the path is resolved through nested claims, where every claim name along
  *     the path may itself contain dots, for example {@code https://sts.amazonaws.com/.principal_tags.team};</li>
  *     <li>a condition on a claim that the token doesn't carry is not satisfied;</li>
- *     <li>a condition on an array claim is satisfied when at least one element satisfies it.</li>
+ *     <li>the claim is converted to the text values that it carries: strings, numbers, booleans, URIs and
+ *     URLs are compared by their text, the scalar elements of an array claim are all taken, and any other
+ *     value is ignored, so a claim without such a value is not satisfied.</li>
  * </ul>
  * <p>
  * The validator is immutable and can be reused to validate many tokens.
@@ -83,13 +88,28 @@ public final class ClaimConditionValidator<T extends ClaimAccessor & OAuth2Token
 	}
 
 	private static boolean matches(Map<String, Object> claims, ClaimCondition condition) {
-		final Object value = resolve(claims, condition.claim());
+		final List<String> values = toText(resolve(claims, condition.claim()));
+		return !values.isEmpty() && condition.matches(values);
+	}
 
-		if (value instanceof Collection<?> values) {
-			return values.stream().anyMatch(element -> element != null && condition.matches(element));
+	private static List<String> toText(@Nullable Object claim) {
+		if (claim instanceof Collection<?> elements) {
+			return elements.stream().map(ClaimConditionValidator::scalarToText)
+					.filter(Objects::nonNull)
+					.toList();
 		}
 
-		return value != null && condition.matches(value);
+		final String text = scalarToText(claim);
+		return text == null ? List.of() : List.of(text);
+	}
+
+	private static @Nullable String scalarToText(@Nullable Object value) {
+		if (value instanceof CharSequence || value instanceof Number || value instanceof Boolean
+				|| value instanceof URI || value instanceof URL) {
+			return value.toString();
+		}
+
+		return null;
 	}
 
 	private static @Nullable Object resolve(Map<String, Object> claims, String path) {

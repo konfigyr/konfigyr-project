@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
 
 import java.io.Serial;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -74,9 +75,8 @@ public final class PatternClaimCondition implements ClaimCondition {
 	}
 
 	@Override
-	public boolean matches(Object candidate) {
-		final String text = ClaimCondition.scalarToText(candidate);
-		return text != null && pattern.matcher(text).matches();
+	public boolean matches(Collection<String> values) {
+		return values.stream().anyMatch(value -> pattern.matcher(value).matches());
 	}
 
 	@Override
