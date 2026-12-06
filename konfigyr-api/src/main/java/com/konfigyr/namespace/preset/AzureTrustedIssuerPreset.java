@@ -36,25 +36,19 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 			"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 	);
 
+	private static final Map<String, InputType> INPUTS = Map.of(TENANT_ID, InputType.GUID);
+
 	private final String clientId;
-	private final String label;
-	private final Map<String, InputType> inputs;
 
 	/**
 	 * Creates a new preset from its registration.
 	 *
-	 * @param registration registration of the preset, its client identifier can't be blank and
-	 *                     it must have the {@code tenantId} input of type {@link InputType#GUID}
+	 * @param registration registration of the preset, its client identifier can't be blank
 	 */
 	AzureTrustedIssuerPreset(TrustedIssuerPresetProperties.AzurePresetRegistration registration) {
 		Assert.hasText(registration.getClientId(), "Konfigyr Azure application client identifier must not be blank");
-		Assert.hasText(registration.getLabel(), "Azure preset label must not be blank");
-		Assert.isTrue(registration.getInputs().get(TENANT_ID) == InputType.GUID,
-				"Azure preset must have the '" + TENANT_ID + "' input of type GUID");
 
 		this.clientId = registration.getClientId().strip();
-		this.label = registration.getLabel();
-		this.inputs = Map.copyOf(registration.getInputs());
 	}
 
 	@Override
@@ -64,12 +58,12 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	@Override
 	public String label() {
-		return label;
+		return "Microsoft Azure";
 	}
 
 	@Override
 	public Map<String, InputType> inputs() {
-		return inputs;
+		return INPUTS;
 	}
 
 	@Override

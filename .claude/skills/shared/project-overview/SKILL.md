@@ -397,6 +397,9 @@ preset, such as what it validates and which issuer it creates, is in its own cla
 
 For Azure, the Konfigyr app registration must issue v2.0 tokens. That is configured in Azure and not by Konfigyr.
 
+The GitHub Actions preset (`GitHubTrustedIssuerPreset`) needs no configuration. It limits the issuer to workflows of the
+entered owner through the `repository_owner` claim, and a restriction to one repository is a condition of the workload client.
+
 The console creates trusted issuers at `/namespace/$namespace/trusted-issuers/create`, where the search params are the
 chosen step: none for the selection, `manual=true` for the full form, or `preset=<id>` for a preset. The preset cards and the
 preset form come only from `GET .../presets`, so a new provider needs no frontend change. The only input type the console
@@ -438,8 +441,10 @@ conditions to the decoder. It fails with `invalid_client` when neither the regis
 
 The built-in GitHub and GitLab registrations (`WellKnownTrustedIssuers`) carry `AnySubjectClaimCondition`, which is
 satisfied by any `sub` and is not registered for JSON, so they stay usable without client conditions. Known gap: a
-client of these shared issuers without conditions accepts a token from any repository or project. Issuer presets
-are expected to close it.
+client of these shared issuers without conditions accepts a token from any repository or project. A namespace issuer for
+the same issuer URI takes precedence, as `konfigyr-identity` looks up the active namespace issuers before the built-in
+ones, so a namespace can enforce an audience and claims, for example with the GitHub preset. An inactive namespace
+issuer is skipped and the built-in one serves the lookup.
 
 ### NamespaceClientType: Three OAuth2 Client Shapes
 

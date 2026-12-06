@@ -55,8 +55,8 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 
 		registry = new NimbusTrustedIssuerRegistry(
 				new CompositeTrustedIssuerRepository(
-						WellKnownTrustedIssuers.getInstance(),
-						new NamespaceTrustedIssuerRepository(context, JsonMapper.shared())
+						new NamespaceTrustedIssuerRepository(context, JsonMapper.shared()),
+						WellKnownTrustedIssuers.getInstance()
 				),
 				operations,
 				"maximumSize=10"

@@ -15,7 +15,7 @@ import java.util.Map;
  * Registry of the available {@link TrustedIssuerPreset presets} that creates trusted issuers from them.
  * <p>
  * A preset is only available when everything it needs is configured, see
- * {@link TrustedIssuerPresetProperties}.
+ * {@link TrustedIssuerPresetProperties}. The GitHub preset needs no configuration and is always available.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -41,6 +41,8 @@ public final class TrustedIssuerPresets {
 		if (StringUtils.hasText(properties.getAzure().getClientId())) {
 			available.add(new AzureTrustedIssuerPreset(properties.getAzure()));
 		}
+
+		available.add(new GitHubTrustedIssuerPreset());
 
 		this.presets = List.copyOf(available);
 	}
