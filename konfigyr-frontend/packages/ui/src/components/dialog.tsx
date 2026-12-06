@@ -1,11 +1,11 @@
 'use client';
 
-import * as React from 'react';
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 
 import { cn } from '@konfigyr/ui/lib/utils';
 import { Button } from '@konfigyr/ui/components/button';
+import type * as React from 'react';
 
 import type { ReactNode } from 'react';
 

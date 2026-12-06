@@ -1,8 +1,8 @@
-import * as React from 'react';
 import { cva } from 'class-variance-authority';
 import { ChevronDownIcon } from 'lucide-react';
 import { NavigationMenu as NavigationMenuPrimitive } from '@base-ui/react/navigation-menu';
 import { cn } from '@konfigyr/ui/lib/utils';
+import type * as React from 'react';
 
 export function NavigationMenu({
   align = 'start',
