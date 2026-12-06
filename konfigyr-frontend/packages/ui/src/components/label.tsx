@@ -1,7 +1,7 @@
 'use client';
 
-import * as React from 'react';
 import { cn } from '@konfigyr/ui/lib/utils';
+import type * as React from 'react';
 
 export function Label({ className, ...props }: React.ComponentProps<'label'>) {
   return (
