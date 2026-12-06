@@ -630,6 +630,18 @@ POST   /namespaces/{namespace}/services/{service}/changes/{number}/merge        
 direction: it's the direct **apply** step that's skipped for `PROTECTED` profiles — `merge` is what makes
 an approved change request authoritative, and is always required to actually apply a submitted change.
 
+### Config Endpoint
+
+```
+GET    /configs/{service}/{profiles}[/{label}]    READ_PROFILES, Basic or Bearer
+```
+
+`VaultEnvironmentController` serves the Spring Cloud Config compatible environment. The route has no namespace,
+so it comes from the principal's `NamespacedPrincipal.getNamespaceId()`. Basic clients are namespace
+applications (`client_id` and secret). Bearer clients present a Konfigyr JWT with a `kfg-` subject and the
+`namespace` claim, for example a workload token. Both need `READ_PROFILES`, and user-account tokens are refused
+with 403 by `PrincipalTypeAuthorizationManager`. A service slug that exists only in another namespace returns 404.
+
 ### Audit Endpoints
 
 There is no top-level `/audit` resource or single-record lookup — audit records are only listed nested

@@ -419,6 +419,18 @@ claim isn't entitled to act on any namespace, regardless of the reason. `AccessD
 message is replaced app-wide by a generic message (see `problem-detail.properties`), so it's safe to
 describe the failure reason in the exception message without leaking it to the client.
 
+### Config Endpoint: Basic and Bearer Clients
+
+`/configs/**` has its own `SecurityFilterChain` (`WebSecurityConfiguration`, order 1) that authenticates
+either HTTP Basic (namespace application `client_id` and secret) or a Bearer JWT, such as a token a
+`WORKLOAD` client got through token exchange. The route carries no namespace, so the controller resolves it
+from `NamespacedPrincipal.getNamespaceId()` for both: the Basic principal (`NamespaceApplicationPrincipal`) loads
+the id from the application row, the JWT principal reads the `namespace` claim.
+
+The chain requires `READ_PROFILES` and a `PrincipalType.OAUTH_CLIENT` principal, enforced by
+`PrincipalTypeAuthorizationManager` (`security.access`), so a user-account token gets 403. A token whose
+principal has no namespace id also gets 403, from the controller.
+
 ### Accessing Token Claims
 
 Inside secured methods:

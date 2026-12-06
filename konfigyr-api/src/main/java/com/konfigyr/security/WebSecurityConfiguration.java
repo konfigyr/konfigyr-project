@@ -1,6 +1,7 @@
 package com.konfigyr.security;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.konfigyr.security.access.PrincipalTypeAuthorizationManager;
 import com.konfigyr.security.basic.NamespaceApplicationDetailsService;
 import com.konfigyr.security.oauth.AuthenticatedPrincipalAuthenticationToken;
 import com.konfigyr.security.oauth.OAuthProtectedResourceMetadataCustomizer;
@@ -18,6 +19,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.CachingUserDetailsService;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -74,12 +77,21 @@ public class WebSecurityConfiguration {
 		return http
 				.securityMatcher("/configs/**")
 				.authorizeHttpRequests(requests -> requests
-						.anyRequest().hasAuthority(OAuthScope.READ_PROFILES.getAuthority())
+						.anyRequest().access(AuthorizationManagers.allOf(
+								AuthorityAuthorizationManager.hasAuthority(OAuthScope.READ_PROFILES.getAuthority()),
+								PrincipalTypeAuthorizationManager.hasType(PrincipalType.OAUTH_CLIENT)
+						))
 				)
 				.cors(cors -> cors.configurationSource(corsConfigurationSource()))
 				.csrf(csrf -> csrf.ignoringRequestMatchers("/configs/**"))
 				.logout(AbstractHttpConfigurer::disable)
 				.httpBasic(Customizer.withDefaults())
+				.oauth2ResourceServer(server -> server
+						.jwt(jwt -> jwt
+								.jwtAuthenticationConverter(AuthenticatedPrincipalAuthenticationToken::of)
+						)
+						.bearerTokenResolver(new RequestAttributeBearerTokenResolver())
+				)
 				.formLogin(AbstractHttpConfigurer::disable)
 				.anonymous(AbstractHttpConfigurer::disable)
 				.rememberMe(AbstractHttpConfigurer::disable)
