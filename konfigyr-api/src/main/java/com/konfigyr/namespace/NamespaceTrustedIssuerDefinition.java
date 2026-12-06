@@ -204,6 +204,22 @@ public record NamespaceTrustedIssuerDefinition(
 		}
 
 		/**
+		 * Adds the JWS algorithm that subject tokens may be signed with.
+		 * <p>
+		 * At least one algorithm is required to build the definition.
+		 *
+		 * @param allowedAlgorithm allowed algorithm, may be {@code null}
+		 * @return this builder
+		 */
+		@NonNull
+		public Builder allowedAlgorithm(@Nullable SignatureAlgorithm allowedAlgorithm) {
+			if (allowedAlgorithm != null) {
+				this.allowedAlgorithms.add(allowedAlgorithm);
+			}
+			return this;
+		}
+
+		/**
 		 * Replaces the JWS algorithms that subject tokens may be signed with.
 		 * <p>
 		 * At least one algorithm is required to build the definition.

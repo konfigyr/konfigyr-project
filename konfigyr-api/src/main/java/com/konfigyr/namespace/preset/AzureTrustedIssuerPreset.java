@@ -7,7 +7,6 @@ import org.springframework.util.Assert;
 
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -80,7 +79,7 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 				.issuerUri(AUTHORITY + tenant + "/v2.0")
 				.jwksUri(AUTHORITY + tenant + "/discovery/v2.0/keys")
 				.allowedAudience(clientId)
-				.allowedAlgorithms(Set.of(SignatureAlgorithm.RS256))
+				.allowedAlgorithm(SignatureAlgorithm.RS256)
 				.customClaim("tid", tenant)
 				.build();
 	}
