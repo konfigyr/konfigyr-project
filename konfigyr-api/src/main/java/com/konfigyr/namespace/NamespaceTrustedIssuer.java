@@ -1,7 +1,7 @@
 package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityId;
-import com.konfigyr.security.TrustedIssuerClaims;
+import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.support.SearchQuery;
 import org.jmolecules.ddd.annotation.Association;
 import org.jmolecules.ddd.annotation.Entity;
@@ -22,7 +22,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -36,7 +35,8 @@ import java.util.Set;
  * @param jwksUri explicit JWKS endpoint; when {@code null}, resolved via OIDC discovery
  * @param active whether this issuer is currently trusted
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty list disables audience validation
- * @param customClaims extra claim name → expected values assertions applied during JWT validation
+ * @param claimConditions conditions that the claims of subject tokens must satisfy during JWT validation;
+ * all of them must be satisfied, can be empty
  * @param maxTokenAge maximum age of subject tokens measured from their {@code iat} claim; {@code null} for no limit
  * @param allowedAlgorithms JWS algorithms that subject tokens may be signed with; never empty
  * @param createdAt creation timestamp
@@ -54,7 +54,7 @@ public record NamespaceTrustedIssuer(
 		@Nullable String jwksUri,
 		boolean active,
 		@NonNull List<String> allowedAudiences,
-		@NonNull TrustedIssuerClaims customClaims,
+		@NonNull List<ClaimCondition> claimConditions,
 		@Nullable Duration maxTokenAge,
 		@NonNull Set<SignatureAlgorithm> allowedAlgorithms,
 		@Nullable OffsetDateTime createdAt,
@@ -75,11 +75,12 @@ public record NamespaceTrustedIssuer(
 		Assert.notNull(namespace, "NamespaceTrustedIssuer namespace id must not be null");
 		Assert.hasText(name, "NamespaceTrustedIssuer name must not be blank");
 		Assert.hasText(issuerUri, "NamespaceTrustedIssuer issuer URI must not be blank");
-		Assert.notNull(customClaims, "NamespaceTrustedIssuer custom claims must not be null");
+		Assert.notNull(claimConditions, "NamespaceTrustedIssuer claim conditions must not be null");
 		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
 				"NamespaceTrustedIssuer maximum token age must be positive");
 		Assert.notEmpty(allowedAlgorithms, "NamespaceTrustedIssuer allowed algorithms must not be empty");
 		allowedAudiences = List.copyOf(allowedAudiences);
+		claimConditions = List.copyOf(claimConditions);
 		allowedAlgorithms = Collections.unmodifiableSet(EnumSet.copyOf(allowedAlgorithms));
 	}
 
@@ -105,7 +106,7 @@ public record NamespaceTrustedIssuer(
 		private String jwksUri;
 		private boolean active = true;
 		private final List<String> allowedAudiences = new ArrayList<>();
-		private final TrustedIssuerClaims.Builder customClaims = TrustedIssuerClaims.builder();
+		private final List<ClaimCondition> claimConditions = new ArrayList<>();
 		private Duration maxTokenAge;
 		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
 		private OffsetDateTime createdAt;
@@ -273,29 +274,32 @@ public record NamespaceTrustedIssuer(
 		}
 
 		/**
-		 * Adds a custom claim assertion. The JWT must contain a claim with the given name that
-		 * carries all of the given expected values. Values of a previously added claim with the
-		 * same name are replaced.
+		 * Adds a condition that the claims of subject tokens must satisfy.
 		 *
-		 * @param claim claim name
-		 * @param values expected claim values
+		 * @param condition claim condition, can't be {@literal null}
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder customClaim(String claim, String... values) {
-			this.customClaims.claim(claim, values);
+		public Builder claimCondition(ClaimCondition condition) {
+			Assert.notNull(condition, "NamespaceTrustedIssuer claim condition must not be null");
+			this.claimConditions.add(condition);
 			return this;
 		}
 
 		/**
-		 * Replaces all custom claim assertions with the given map.
+		 * Replaces all claim conditions with the given ones.
 		 *
-		 * @param customClaims claim name → expected values map, or {@code null} to clear
+		 * @param conditions claim conditions, or {@code null} to clear
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder customClaims(@Nullable Map<String, ? extends Collection<String>> customClaims) {
-			this.customClaims.claims(customClaims);
+		public Builder claimConditions(@Nullable Collection<? extends ClaimCondition> conditions) {
+			this.claimConditions.clear();
+
+			if (conditions != null) {
+				conditions.forEach(this::claimCondition);
+			}
+
 			return this;
 		}
 
@@ -388,7 +392,7 @@ public record NamespaceTrustedIssuer(
 			Assert.hasText(issuerUri, "Namespace trusted issuer issuer URI can not be blank");
 
 			return new NamespaceTrustedIssuer(id, namespace, name, description, issuerUri,
-					jwksUri, active, allowedAudiences, customClaims.build(), maxTokenAge,
+					jwksUri, active, allowedAudiences, claimConditions, maxTokenAge,
 					allowedAlgorithms, createdAt, updatedAt);
 		}
 

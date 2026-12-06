@@ -2,6 +2,7 @@ package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.AbstractIntegrationTest;
+import com.konfigyr.security.ValueClaimCondition;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +14,6 @@ import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -46,9 +46,8 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactly("konfigyr-api")
 				)
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsOnlyKeys("environment")
-						.containsEntry("environment", Set.of("production"))
+				.satisfies(it -> assertThat(it.conditions())
+						.containsExactly(new ValueClaimCondition("environment", "production"))
 				);
 	}
 
@@ -92,7 +91,6 @@ class NamespaceTrustedIssuerRepositoryTest extends AbstractIntegrationTest {
 				.returns("https://ci.john-doe.example.com", TrustedIssuerRegistration::issuerUri)
 				.returns(null, TrustedIssuerRegistration::jwksUri)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims().isEmpty()).isTrue())
 				.satisfies(it -> assertThat(it.conditions()).isEmpty());
 	}
 

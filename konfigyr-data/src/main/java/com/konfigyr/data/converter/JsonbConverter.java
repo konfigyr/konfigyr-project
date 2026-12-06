@@ -100,7 +100,7 @@ public final class JsonbConverter<T> extends AbstractConverter<JSONB, T> {
 		}
 
 		try {
-			return JSONB.jsonbOrNull(mapper.writeValueAsString(value));
+			return JSONB.jsonbOrNull(mapper.writerFor(javaType).writeValueAsString(value));
 		} catch (JacksonException e) {
 			throw new DataTypeException("Error when converting object of type " + toType() + " to JSON", e);
 		}

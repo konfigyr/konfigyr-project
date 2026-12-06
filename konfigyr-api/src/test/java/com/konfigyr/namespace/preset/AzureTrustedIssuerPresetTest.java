@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,7 +9,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -38,7 +38,7 @@ class AzureTrustedIssuerPresetTest {
 				.returns(null, NamespaceTrustedIssuerDefinition::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-azure-app"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap()).containsExactly(Map.entry("tid", Set.of(TENANT))));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("tid", TENANT)));
 	}
 
 	@Test
@@ -46,7 +46,7 @@ class AzureTrustedIssuerPresetTest {
 	void shouldNormalizeTenant() {
 		assertThat(preset.apply("Azure", Map.of("tenantId", "  " + TENANT.toUpperCase() + " ")))
 				.returns("https://login.microsoftonline.com/" + TENANT + "/v2.0", NamespaceTrustedIssuerDefinition::issuerUri)
-				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("tid", Set.of(TENANT)));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("tid", TENANT)));
 	}
 
 	@ParameterizedTest

@@ -17,7 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
  * external provider (such as GitHub Actions or GitLab) as the {@code subject_token}.
  * This class validates that token, verifying its signature against the issuer's public
  * keys, asserting the {@code iss} and timestamp claims, and optionally enforcing
- * {@code aud} constraints and custom claim assertions, before the authorization server
+ * {@code aud} constraints and claim conditions, before the authorization server
  * issues a scoped Konfigyr access token in exchange.
  * <p>
  * A {@link TrustedIssuer} combines the static configuration in a
@@ -50,12 +50,12 @@ public final class TrustedIssuer {
 
 	/**
 	 * Decodes and validates the given compact JWT string, applying the issuer timestamp,
-	 * audience and custom claim constraints configured in the {@link TrustedIssuerRegistration}.
+	 * audience and claim conditions configured in the {@link TrustedIssuerRegistration}.
 	 *
 	 * @param token the compact JWT string to verify
 	 * @return the validated JWT claims
 	 * @throws AuthenticationException if the token is malformed, expired, or fails
-	 *         issuer, audience or custom claim validation
+	 *         issuer, audience or claim condition validation
 	 */
 	public JwtClaimAccessor verify(String token) throws AuthenticationException {
 		return delegate.decode(token);

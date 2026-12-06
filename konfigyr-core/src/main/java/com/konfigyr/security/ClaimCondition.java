@@ -9,6 +9,7 @@ import org.springframework.util.Assert;
 
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.Set;
 
 /**
  * A condition that a claim of a subject token must satisfy.
@@ -38,6 +39,14 @@ import java.util.Collection;
 public interface ClaimCondition extends Serializable {
 
 	/**
+	 * Names of the registered JWT claims that can't be used in a claim condition.
+	 * <p>
+	 * The JWT decoder converts these claims to non-text types before they are validated, and the
+	 * issuer, expiration, not-before and issued-at claims are already verified by the default validators.
+	 */
+	Set<String> RESERVED_CLAIMS = Set.of("iss", "exp", "nbf", "iat");
+
+	/**
 	 * Returns the path of the claim that this condition applies to.
 	 * <p>
 	 * The path is either the name of a claim or a dot-separated path into a nested claim,
@@ -61,7 +70,7 @@ public interface ClaimCondition extends Serializable {
 	/**
 	 * Asserts that the claim path is not blank and that it is not a reserved claim.
 	 * <p>
-	 * The {@link TrustedIssuerClaims#RESERVED_CLAIMS reserved claims} are converted to non-text types
+	 * The {@link #RESERVED_CLAIMS reserved claims} are converted to non-text types
 	 * by the JWT decoder, so they could never match.
 	 *
 	 * @param claim the claim path to be checked
@@ -69,7 +78,7 @@ public interface ClaimCondition extends Serializable {
 	 */
 	static void assertValidClaimPath(@Nullable String claim) {
 		Assert.hasText(claim, "Claim condition path must not be blank");
-		Assert.isTrue(!TrustedIssuerClaims.RESERVED_CLAIMS.contains(claim),
+		Assert.isTrue(!RESERVED_CLAIMS.contains(claim),
 				() -> "Claim condition '%s' is reserved and can't be used".formatted(claim));
 	}
 

@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,7 +10,6 @@ import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,8 +37,8 @@ class GitLabTrustedIssuerPresetTest {
 				.returns(null, NamespaceTrustedIssuerDefinition::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsExactly(Map.entry("namespace_path", Set.of("acme"))));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("namespace_path", "acme")));
 	}
 
 	@Test
@@ -46,8 +46,8 @@ class GitLabTrustedIssuerPresetTest {
 	void shouldApplyNestedGroup() {
 		assertThat(preset.apply("GitLab", values("https://gitlab.com", " Acme/Platform.Team/api_v2 ", " konfigyr ")))
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsEntry("namespace_path", Set.of("Acme/Platform.Team/api_v2")));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("namespace_path", "Acme/Platform.Team/api_v2")));
 	}
 
 	@ParameterizedTest

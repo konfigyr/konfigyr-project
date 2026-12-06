@@ -7,6 +7,7 @@ import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.WorkloadIdentityStubs;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.CompositeClaimCondition;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.security.ValueClaimCondition;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -42,7 +43,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -173,7 +173,7 @@ class NimbusTrustedIssuerRegistryTest {
 	}
 
 	@Test
-	@DisplayName("should throw invalid_client when neither the registration nor the client has a condition")
+	@DisplayName("should throw invalid_client when the client has no condition")
 	void throwsWhenThereAreNoConditions() {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
@@ -186,18 +186,16 @@ class NimbusTrustedIssuerRegistryTest {
 	}
 
 	@Test
-	@DisplayName("should not require client conditions when the registration has a condition")
-	void acceptsRegistrationConditionsWithoutClientConditions() {
-		final var registration = TrustedIssuerRegistration.from(registration(stubs.keysetUri()))
-				.condition(new PatternClaimCondition("sub", "repo:acme/.*"))
-				.build();
+	@DisplayName("should still require a client condition when the issuer has conditions")
+	void throwsWhenOnlyTheIssuerHasConditions() {
+		doReturn(registrationWithConditions(new PatternClaimCondition("sub", "repo:acme/.*")))
+				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		doReturn(registration).when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
-		final var claims = registry.get(clientWithConditions())
-				.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300)));
-
-		assertThat(claims.getSubject()).isEqualTo("repo:acme/api:ref:refs/heads/main");
+		assertThatExceptionOfType(OAuth2AuthenticationException.class)
+				.isThrownBy(() -> registry.get(clientWithConditions()))
+				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
+				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
+				.satisfies(error -> assertThat(error.getDescription()).contains("at least one claim condition"));
 	}
 
 	@Test
@@ -331,30 +329,22 @@ class NimbusTrustedIssuerRegistryTest {
 	}
 
 	@Test
-	@DisplayName("should accept a JWT that carries all configured custom claims")
-	void acceptsTokenWithMatchingCustomClaims() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("production"), "org", List.of("konfigyr"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+	@DisplayName("should accept a JWT that satisfies all the conditions of the issuer")
+	void acceptsTokenSatisfyingIssuerConditions() {
+		doReturn(registrationWithConditions(
+				new ValueClaimCondition("environment", "production"),
+				new PatternClaimCondition("principal_tags.team", "back.*")
+		)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(client())
-						.verify(signToken(Map.of("environment", "production", "org", "konfigyr"))));
+				.isThrownBy(() -> registry.get(client()).verify(signToken(Map.of(
+						"environment", "production", "principal_tags", Map.of("team", "backend")
+				))));
 	}
 
 	@Test
-	@DisplayName("should accept a JWT with an array claim that contains all expected values")
-	void acceptsTokenWithArrayClaimContainingAllValues() {
-		doReturn(registrationWithClaims(Map.of("groups", List.of("backend", "platform"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
-		assertThatNoException()
-				.isThrownBy(() -> registry.get(client())
-						.verify(signToken(Map.of("groups", List.of("platform", "ops", "backend")))));
-	}
-
-	@Test
-	@DisplayName("should accept a JWT when the issuer has no custom claims")
-	void acceptsTokenWhenNoCustomClaimsAreConfigured() {
+	@DisplayName("should accept a JWT when the issuer has no conditions")
+	void acceptsTokenWhenNoIssuerConditionsAreConfigured() {
 		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
@@ -363,111 +353,66 @@ class NimbusTrustedIssuerRegistryTest {
 	}
 
 	@Test
-	@DisplayName("should reject a JWT that lacks a configured custom claim")
-	void rejectsTokenWithMissingCustomClaim() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
+	@DisplayName("should reject a JWT that fails or lacks a claim of an issuer condition")
+	void rejectsTokenFailingIssuerCondition() {
+		doReturn(registrationWithConditions(new ValueClaimCondition("environment", "production")))
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
+		assertClaimRejected(signToken(Map.of("environment", "staging")), "environment");
 		assertClaimRejected(signToken(Map.of()), "environment");
 	}
 
 	@Test
-	@DisplayName("should reject a JWT with a different custom claim value")
-	void rejectsTokenWithDifferentCustomClaimValue() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
+	@DisplayName("should reject a JWT that fails an issuer condition even when it satisfies the client conditions")
+	void rejectsTokenFailingOnlyIssuerCondition() {
+		doReturn(registrationWithConditions(new ValueClaimCondition("environment", "production")))
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		assertClaimRejected(signToken(Map.of("environment", "staging")), "environment");
+		assertThatExceptionOfType(JwtValidationException.class)
+				.isThrownBy(() -> registry.get(clientWithConditions(new PatternClaimCondition("sub", ".*")))
+						.verify(signToken(Map.of("environment", "staging"))));
 	}
 
 	@Test
-	@DisplayName("should reject a JWT that matches only some of the configured custom claims")
-	void rejectsTokenMatchingOnlySomeCustomClaims() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("production"), "org", List.of("konfigyr"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+	@DisplayName("should require every value of an issuer condition that combines them with ALL")
+	void evaluatesCompositeIssuerCondition() {
+		doReturn(registrationWithConditions(new CompositeClaimCondition(
+				CompositeClaimCondition.Operator.ALL, "groups", List.of(
+						new ValueClaimCondition("groups", "backend"),
+						new ValueClaimCondition("groups", "platform")
+				)
+		))).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
-		assertClaimRejected(signToken(Map.of("environment", "production", "org", "other")), "org");
-	}
-
-	@Test
-	@DisplayName("should reject a JWT with an array claim that misses one of the expected values")
-	void rejectsTokenWithArrayClaimMissingValue() {
-		doReturn(registrationWithClaims(Map.of("groups", List.of("backend", "platform"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+		assertThatNoException()
+				.isThrownBy(() -> registry.get(client())
+						.verify(signToken(Map.of("groups", List.of("platform", "ops", "backend")))));
 
 		assertClaimRejected(signToken(Map.of("groups", List.of("backend", "ops"))), "groups");
-	}
-
-	@Test
-	@DisplayName("should reject a JWT with a string claim when several values are expected")
-	void rejectsTokenWithStringClaimWhenSeveralValuesAreExpected() {
-		doReturn(registrationWithClaims(Map.of("groups", List.of("backend", "platform"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
 		assertClaimRejected(signToken(Map.of("groups", "backend")), "groups");
 	}
 
 	@Test
-	@DisplayName("should reject a JWT with an empty, blank or null custom claim value")
-	void rejectsTokenWithEmptyCustomClaimValue() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
-		final var empty = new HashMap<String, Object>();
-		empty.put("environment", null);
-
-		assertClaimRejected(signToken(Map.of("environment", "")), "environment");
-		assertClaimRejected(signToken(Map.of("environment", " ")), "environment");
-		assertClaimRejected(signToken(Map.of("environment", List.of())), "environment");
-		assertClaimRejected(signToken(empty), "environment");
-	}
-
-	@Test
-	@DisplayName("should accept a JWT with a number or boolean claim that matches the expected text value")
-	void acceptsTokenWithScalarCustomClaimValue() {
-		doReturn(registrationWithClaims(Map.of("level", List.of("1"), "verified", List.of("true"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
+	@DisplayName("should accept any value of an issuer condition that combines them with ANY")
+	void evaluatesAnyCompositeIssuerCondition() {
+		doReturn(registrationWithConditions(new CompositeClaimCondition(
+				CompositeClaimCondition.Operator.ANY, "namespace_path", List.of(
+						new ValueClaimCondition("namespace_path", "acme"),
+						new PatternClaimCondition("namespace_path", "platform/.*")
+				)
+		))).when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(client())
-						.verify(signToken(Map.of("level", 1, "verified", true))));
-	}
-
-	@Test
-	@DisplayName("should accept a JWT with an array claim of scalars that matches the expected text values")
-	void acceptsTokenWithScalarArrayCustomClaimValue() {
-		doReturn(registrationWithClaims(Map.of("levels", List.of("1", "true", "admin"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
+				.isThrownBy(() -> registry.get(client()).verify(signToken(Map.of("namespace_path", "acme"))));
 		assertThatNoException()
-				.isThrownBy(() -> registry.get(client())
-						.verify(signToken(Map.of("levels", List.of(1, true, "admin", Map.of("a", "b"))))));
+				.isThrownBy(() -> registry.get(client()).verify(signToken(Map.of("namespace_path", "platform/api"))));
+
+		assertClaimRejected(signToken(Map.of("namespace_path", "other")), "namespace_path");
 	}
 
 	@Test
-	@DisplayName("should reject a JWT with a scalar claim that differs from the expected text value")
-	void rejectsTokenWithDifferentScalarCustomClaimValue() {
-		doReturn(registrationWithClaims(Map.of("level", List.of("1"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
-		assertClaimRejected(signToken(Map.of("level", 2)), "level");
-		assertClaimRejected(signToken(Map.of("level", true)), "level");
-	}
-
-	@Test
-	@DisplayName("should reject a JWT with an object claim or an array of objects")
-	void rejectsTokenWithUnsupportedCustomClaimType() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("production"))))
-				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
-
-		assertClaimRejected(signToken(Map.of("environment", Map.of("name", "production"))), "environment");
-		assertClaimRejected(signToken(Map.of("environment", List.of(Map.of("name", "production")))), "environment");
-	}
-
-	@Test
-	@DisplayName("should name the rejected custom claim but not its expected value")
-	void doesNotLeakExpectedCustomClaimValue() {
-		doReturn(registrationWithClaims(Map.of("environment", List.of("secret-production"))))
+	@DisplayName("should name the rejected claim of an issuer condition but not its expected value")
+	void doesNotLeakExpectedIssuerConditionValue() {
+		doReturn(registrationWithConditions(new ValueClaimCondition("environment", "secret-production")))
 				.when(repository).lookup(NAMESPACE, stubs.issuerUri());
 
 		assertThatExceptionOfType(JwtValidationException.class)
@@ -683,12 +628,12 @@ class NimbusTrustedIssuerRegistryTest {
 				.build();
 	}
 
-	private TrustedIssuerRegistration registrationWithClaims(Map<String, List<String>> customClaims) {
+	private TrustedIssuerRegistration registrationWithConditions(ClaimCondition... conditions) {
 		return TrustedIssuerRegistration.withId("test-issuer")
 				.issuerUri(stubs.issuerUri())
 				.name("Test Issuer")
 				.jwksUri(stubs.keysetUri())
-				.customClaims(customClaims)
+				.conditions(List.of(conditions))
 				.build();
 	}
 

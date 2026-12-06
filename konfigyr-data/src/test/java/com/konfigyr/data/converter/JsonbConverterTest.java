@@ -1,5 +1,7 @@
 package com.konfigyr.data.converter;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.support.Slug;
 import org.jooq.Converter;
@@ -11,6 +13,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.StringNode;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +50,20 @@ class JsonbConverterTest {
 	}
 
 	@Test
+	@DisplayName("should keep the type ids of the elements of a polymorphic collection")
+	void shouldKeepTypeIdsOfCollectionElements() {
+		final var mapper = new ObjectMapper();
+		final var converter = JsonbConverter.<List<Shape>>create(mapper, mapper.getTypeFactory()
+				.constructCollectionType(List.class, Shape.class));
+		final var shapes = List.<Shape>of(new Circle(2), new Circle(3));
+
+		final var json = converter.to(shapes);
+
+		assertThat(json).isEqualTo(JSONB.valueOf("[{\"type\":\"circle\",\"radius\":2},{\"type\":\"circle\",\"radius\":3}]"));
+		assertThat(converter.from(json)).isEqualTo(shapes);
+	}
+
+	@Test
 	@DisplayName("should catch JSON processing errors")
 	void shouldCatchJsonProcessingErrors() {
 		assertThatThrownBy(() -> JsonbConverter.create(Slug.class).from(JSONB.valueOf("some slug")))
@@ -57,6 +74,14 @@ class JsonbConverterTest {
 
 	static JSONB createJsonb(String value) {
 		return JSONB.valueOf(StringNode.valueOf(value).toString());
+	}
+
+	@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+	@JsonSubTypes(@JsonSubTypes.Type(value = Circle.class, name = "circle"))
+	interface Shape {
+	}
+
+	record Circle(int radius) implements Shape {
 	}
 
 }

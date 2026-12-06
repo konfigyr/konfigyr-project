@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -63,7 +64,7 @@ final class GitHubTrustedIssuerPreset implements TrustedIssuerPreset {
 				.jwksUri(ISSUER + "/.well-known/jwks")
 				.allowedAudience("https://github.com/" + owner)
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.customClaim("repository_owner", owner)
+				.claimCondition(new ValueClaimCondition("repository_owner", owner))
 				.build();
 	}
 

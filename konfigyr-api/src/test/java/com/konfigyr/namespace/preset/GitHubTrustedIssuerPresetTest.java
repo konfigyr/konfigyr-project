@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,7 +9,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -35,8 +35,8 @@ class GitHubTrustedIssuerPresetTest {
 				.returns(null, NamespaceTrustedIssuerDefinition::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/octo-org"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsExactly(Map.entry("repository_owner", Set.of("octo-org"))));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("repository_owner", "octo-org")));
 	}
 
 	@Test
@@ -44,7 +44,7 @@ class GitHubTrustedIssuerPresetTest {
 	void shouldKeepOwnerCase() {
 		assertThat(preset.apply("GitHub", Map.of("owner", "  Octo-Org ")))
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/Octo-Org"))
-				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("repository_owner", Set.of("Octo-Org")));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("repository_owner", "Octo-Org")));
 	}
 
 	@ParameterizedTest
@@ -65,8 +65,8 @@ class GitHubTrustedIssuerPresetTest {
 	void shouldAcceptLongestOwner() {
 		final var owner = "a".repeat(39);
 
-		assertThat(preset.apply("GitHub", Map.of("owner", owner)).customClaims().asMap())
-				.containsEntry("repository_owner", Set.of(owner));
+		assertThat(preset.apply("GitHub", Map.of("owner", owner)).claimConditions())
+				.containsExactly(new ValueClaimCondition("repository_owner", owner));
 	}
 
 }

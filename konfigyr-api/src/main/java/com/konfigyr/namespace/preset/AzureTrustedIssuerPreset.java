@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.util.Assert;
@@ -80,7 +81,7 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 				.jwksUri(AUTHORITY + tenant + "/discovery/v2.0/keys")
 				.allowedAudience(clientId)
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.customClaim("tid", tenant)
+				.claimCondition(new ValueClaimCondition("tid", tenant))
 				.build();
 	}
 

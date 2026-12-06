@@ -5,7 +5,6 @@ import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.namespace.NamespaceTrustedIssuer;
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.TrustedIssuerClaims;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,7 +60,7 @@ class TrustedIssuerPresetsTest {
 	void shouldApplyPreset() {
 		final var created = new NamespaceTrustedIssuer(
 				EntityId.from(1), EntityId.from(2), "Azure", null, "https://issuer.example.com", null, true,
-				List.of("konfigyr-azure-app"), TrustedIssuerClaims.builder().build(), null,
+				List.of("konfigyr-azure-app"), List.of(), null,
 				Set.of(SignatureAlgorithm.RS256), null, null
 		);
 
@@ -138,7 +137,7 @@ class TrustedIssuerPresetsTest {
 	void shouldApplyGitHubPreset() {
 		final var created = new NamespaceTrustedIssuer(
 				EntityId.from(1), EntityId.from(2), "GitHub", null, "https://token.actions.githubusercontent.com", null,
-				true, List.of("https://github.com/octo-org"), TrustedIssuerClaims.builder().build(), null,
+				true, List.of("https://github.com/octo-org"), List.of(), null,
 				Set.of(SignatureAlgorithm.RS256), null, null
 		);
 
@@ -168,7 +167,7 @@ class TrustedIssuerPresetsTest {
 	void shouldApplyGitLabPreset() {
 		final var created = new NamespaceTrustedIssuer(
 				EntityId.from(1), EntityId.from(2), "GitLab", null, "https://gitlab.com", null,
-				true, List.of("konfigyr"), TrustedIssuerClaims.builder().build(), null,
+				true, List.of("konfigyr"), List.of(), null,
 				Set.of(SignatureAlgorithm.RS256), null, null
 		);
 

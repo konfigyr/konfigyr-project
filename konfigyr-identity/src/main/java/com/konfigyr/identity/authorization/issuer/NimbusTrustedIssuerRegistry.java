@@ -181,14 +181,9 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			));
 		}
 
-		final List<ClaimCondition> conditions = new ArrayList<>(issuer.conditions());
 		final List<ClaimCondition> clientConditions = settings.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS);
 
-		if (clientConditions != null) {
-			conditions.addAll(clientConditions);
-		}
-
-		if (conditions.isEmpty()) {
+		if (CollectionUtils.isEmpty(clientConditions)) {
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"This OAuth2 Client must define at least one claim condition for the trusted issuer: %s".formatted(issuerUri),
@@ -199,6 +194,9 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		if (log.isDebugEnabled()) {
 			log.debug("Resolving trusted issuer for: [issuer_id={}, issuer_url={}]", issuer.id(), issuer.issuerUri());
 		}
+
+		final List<ClaimCondition> conditions = new ArrayList<>(issuer.conditions());
+		conditions.addAll(clientConditions);
 
 		final JWKSource<SecurityContext> source = cache.get(issuer.id(), ignore -> buildSource(issuer));
 		return new TrustedIssuer(issuer, buildDecoder(issuer, source, conditions));
@@ -324,7 +322,6 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			validators.add(new TokenAgeValidator(issuer.maxTokenAge(), Clock.systemUTC()));
 		}
 
-		validators.add(issuer.customClaims().toValidator());
 		validators.add(new ClaimConditionValidator<>(conditions));
 
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(validators));

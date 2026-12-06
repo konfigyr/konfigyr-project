@@ -7,8 +7,8 @@ import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.*;
 import com.konfigyr.namespace.preset.TrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPresets;
+import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.OAuthScope;
-import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.support.SearchQuery;
 import jakarta.validation.constraints.*;
@@ -147,12 +147,6 @@ class TrustedIssuersController {
 		return namespaces.findBySlug(slug).orElseThrow(() -> new NamespaceNotFoundException(slug));
 	}
 
-	/**
-	 * Matches any claim name that is not one of the {@link TrustedIssuerClaims#RESERVED_CLAIMS reserved claims}.
-	 */
-	static final String RESERVED_CLAIMS_PATTERN = "^(?!(iss|exp|nbf|iat)$).*$";
-	static final String RESERVED_CLAIMS_MESSAGE = "must not be a reserved claim (iss, exp, nbf or iat)";
-
 	record PresetAttributes(
 			@NotBlank @Length(min = 3, max = 30) String name,
 			@NotEmpty @Size(max = 10) Map<@NotBlank String, @NotBlank @Length(max = 255) String> inputs
@@ -173,7 +167,7 @@ class TrustedIssuersController {
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
-			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims,
+			@Nullable @Size(max = 20) List<@NotNull ClaimCondition> claimConditions,
 			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge,
 			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms
 	) {
@@ -185,7 +179,7 @@ class TrustedIssuersController {
 					.issuerUri(issuerUri())
 					.jwksUri(jwksUri())
 					.allowedAudiences(allowedAudiences())
-					.customClaims(customClaims())
+					.claimConditions(claimConditions())
 					.maxTokenAge(maxTokenAge())
 					.allowedAlgorithms(allowedAlgorithms())
 					.build();

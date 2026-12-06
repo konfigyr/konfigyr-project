@@ -1,6 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -90,7 +91,7 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 				.jwksUri(instance + "/oauth/discovery/keys")
 				.allowedAudience(audience)
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.customClaim("namespace_path", path)
+				.claimCondition(new ValueClaimCondition("namespace_path", path))
 				.build();
 	}
 

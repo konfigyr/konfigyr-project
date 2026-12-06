@@ -11,7 +11,9 @@ import com.konfigyr.namespace.preset.TrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPresetInputException;
 import com.konfigyr.namespace.preset.TrustedIssuerPresetNotFoundException;
 import com.konfigyr.security.OAuthScope;
-import com.konfigyr.security.TrustedIssuerClaims;
+import com.konfigyr.security.CompositeClaimCondition;
+import com.konfigyr.security.PatternClaimCondition;
+import com.konfigyr.security.ValueClaimCondition;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -30,10 +32,11 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -66,7 +69,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 										.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 										.returns(true, NamespaceTrustedIssuer::active)
 										.satisfies(i -> assertThat(i.allowedAudiences()).containsExactly("konfigyr-api"))
-										.satisfies(i -> assertThat(i.customClaims().asMap()).containsEntry("environment", Set.of("production"))),
+										.satisfies(i -> assertThat(i.claimConditions()).containsExactly(new ValueClaimCondition("environment", "production"))),
 								issuer -> assertThat(issuer)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::id)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
@@ -76,7 +79,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 										.returns(null, NamespaceTrustedIssuer::jwksUri)
 										.returns(true, NamespaceTrustedIssuer::active)
 										.satisfies(i -> assertThat(i.allowedAudiences()).isEmpty())
-										.satisfies(i -> assertThat(i.customClaims().asMap()).isEmpty()),
+										.satisfies(i -> assertThat(i.claimConditions()).isEmpty()),
 								issuer -> assertThat(issuer)
 										.returns(EntityId.from(3L), NamespaceTrustedIssuer::id)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
@@ -137,7 +140,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms())
 						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
-				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("environment", Set.of("production")));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("environment", "production")));
 	}
 
 	@Test
@@ -207,7 +210,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns(Duration.ofHours(12), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty())
+				.satisfies(it -> assertThat(it.claimConditions()).isEmpty())
 				.satisfies(it -> assertThat(it.createdAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);
@@ -220,7 +223,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"allowedAlgorithms\":[\"RS256\"],\"issuerUri\":\"issuer\",\"jwksUri\":\"jwks\",\"allowedAudiences\":[\" \"],\"customClaims\":{\"missing\":[\"\"],\"empty\":[]}}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"issuerUri\":\"issuer\",\"jwksUri\":\"jwks\",\"allowedAudiences\":[\" \"]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -233,7 +236,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 								.isInstanceOf(Collection.class)
 								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
 								.extracting("pointer")
-								.containsExactlyInAnyOrder("name", "issuerUri", "jwksUri", "allowedAudiences[0]", "customClaims[missing][]", "customClaims[empty]")
+								.containsExactlyInAnyOrder("name", "issuerUri", "jwksUri", "allowedAudiences[0]")
 						)
 				));
 	}
@@ -403,43 +406,61 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(forbidden());
 	}
 
-	@Test
+	@ParameterizedTest
 	@Transactional
-	@DisplayName("should fail to create trusted issuer with reserved custom claim names")
-	void createTrustedIssuerWithReservedClaims() {
+	@ValueSource(strings = {
+			"{\"type\":\"value\",\"claim\":\"iss\",\"value\":\"a\"}",
+			"{\"type\":\"pattern\",\"claim\":\"iat\",\"pattern\":\".*\"}",
+			"{\"type\":\"value\",\"claim\":\" \",\"value\":\"a\"}",
+			"{\"type\":\"value\",\"claim\":\"groups\",\"value\":\" \"}",
+			"{\"type\":\"pattern\",\"claim\":\"sub\",\"pattern\":\"repo:(\"}",
+			"{\"type\":\"composite\",\"operator\":\"all\",\"claim\":\"groups\",\"conditions\":[]}",
+			"{\"type\":\"composite\",\"operator\":\"any\",\"claim\":\"groups\",\"conditions\":[{\"type\":\"value\",\"claim\":\"sub\",\"value\":\"a\"}]}"
+	})
+	@DisplayName("should fail to create trusted issuer with an invalid claim condition and point to it")
+	void createTrustedIssuerWithInvalidClaimCondition(String condition) {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Reserved claims\",\"issuerUri\":\"https://ci.example.com\",\"allowedAudiences\":[\"konfigyr-api\"]," +
-						"\"customClaims\":{\"iss\":[\"a\"],\"exp\":[\"a\"],\"nbf\":[\"a\"],\"iat\":[\"a\"],\"aud\":[\"a\"]}}")
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Invalid condition\",\"issuerUri\":\"https://ci.example.com\"," +
+						"\"allowedAudiences\":[\"konfigyr-api\"],\"claimConditions\":[" +
+						"{\"type\":\"value\",\"claim\":\"environment\",\"value\":\"production\"}," + condition + "]}")
 				.exchange()
 				.assertThat()
 				.apply(log())
 				.hasStatus(HttpStatus.BAD_REQUEST)
 				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
 						.hasPropertySatisfying("errors", errors -> assertThat(errors)
-								.isNotNull()
-								.isInstanceOf(Collection.class)
 								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
 								.extracting("pointer")
-								.containsExactlyInAnyOrder(
-										"customClaims[iss]", "customClaims[exp]", "customClaims[nbf]", "customClaims[iat]"
-								)
+								.containsExactly("claimConditions[1]")
 						)
 				));
 	}
 
 	@Test
-	@DisplayName("should reject exactly the reserved claim names in the custom claims key pattern")
-	void reservedClaimsPatternMatchesReservedClaims() {
-		final var pattern = Pattern.compile(TrustedIssuersController.RESERVED_CLAIMS_PATTERN);
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with too many claim conditions")
+	void createTrustedIssuerWithTooManyClaimConditions() {
+		final var conditions = IntStream.rangeClosed(0, 20)
+				.mapToObj(index -> "{\"type\":\"value\",\"claim\":\"claim-" + index + "\",\"value\":\"a\"}")
+				.collect(Collectors.joining(",", "[", "]"));
 
-		TrustedIssuerClaims.RESERVED_CLAIMS.forEach(claim -> assertThat(pattern.matcher(claim).matches())
-				.as("reserved claim '%s'", claim)
-				.isFalse());
-
-		Set.of("aud", "sub", "jti", "issuer", "iss2", "groups").forEach(claim ->
-				assertThat(pattern.matcher(claim).matches()).as("claim '%s'", claim).isTrue());
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Too many\",\"issuerUri\":\"https://ci.example.com\"," +
+						"\"allowedAudiences\":[\"konfigyr-api\"],\"claimConditions\":" + conditions + "}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("claimConditions")
+						)
+				));
 	}
 
 	@Test
@@ -477,7 +498,9 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Konfigyr CI updated\",\"description\":\"Updated description\"," +
 						"\"issuerUri\":\"https://ci.konfigyr.com\",\"allowedAudiences\":[\"konfigyr-api\", \"konfigyr-cli\"]," +
-						"\"customClaims\":{\"environment\":[\"production\"],\"org\":[\"konfigyr\",\"ebf\"]}," +
+						"\"claimConditions\":[{\"type\":\"value\",\"claim\":\"environment\",\"value\":\"production\"}," +
+						"{\"type\":\"composite\",\"operator\":\"any\",\"claim\":\"org\",\"conditions\":[" +
+						"{\"type\":\"value\",\"claim\":\"org\",\"value\":\"konfigyr\"},{\"type\":\"pattern\",\"claim\":\"org\",\"pattern\":\"eb.*\"}]}]," +
 						"\"allowedAlgorithms\":[\"ES384\",\"PS256\"]}")
 				.exchange()
 				.assertThat()
@@ -493,9 +516,13 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms())
 						.containsExactlyInAnyOrder(SignatureAlgorithm.ES384, SignatureAlgorithm.PS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsEntry("environment", Set.of("production"))
-						.containsEntry("org", Set.of("konfigyr", "ebf")))
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(
+						new ValueClaimCondition("environment", "production"),
+						new CompositeClaimCondition(CompositeClaimCondition.Operator.ANY, "org", List.of(
+								new ValueClaimCondition("org", "konfigyr"),
+								new PatternClaimCondition("org", "eb.*")
+						))
+				))
 				.satisfies(it -> assertThat(it.updatedAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);
@@ -673,8 +700,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("b7f2c1d4-3a5e-4c68-9d10-27e8a4f0b913"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsExactly(Map.entry("tid", Set.of("5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41"))));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("tid", "5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41")));
 	}
 
 	@ParameterizedTest
@@ -750,8 +777,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/octo-org"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsExactly(Map.entry("repository_owner", Set.of("octo-org"))));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("repository_owner", "octo-org")));
 	}
 
 	@ParameterizedTest
@@ -807,8 +834,8 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsExactly(Map.entry("namespace_path", Set.of("acme/platform"))));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("namespace_path", "acme/platform")));
 	}
 
 	@ParameterizedTest
