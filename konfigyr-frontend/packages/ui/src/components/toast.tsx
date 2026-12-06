@@ -1,6 +1,5 @@
 'use client';
 
-import * as React from 'react';
 import { Toast as ToastPrimitive } from '@base-ui/react/toast';
 import {
   CircleCheckIcon,
@@ -13,6 +12,7 @@ import {
 import { Button } from '@konfigyr/ui/components/button';
 import { Spinner } from '@konfigyr/ui/components/spinner';
 import { cn } from '@konfigyr/ui/lib/utils';
+import type * as React from 'react';
 
 export type { ToastManagerAddOptions } from '@base-ui/react/toast';
 
