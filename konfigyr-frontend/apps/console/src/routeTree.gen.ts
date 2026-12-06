@@ -28,6 +28,7 @@ import { Route as AuthenticatedNamespaceNamespaceOverviewIndexRouteImport } from
 import { Route as AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/applications/route'
 import { Route as AuthenticatedNamespaceNamespaceOverviewInvitationsRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/invitations'
 import { Route as AuthenticatedNamespaceNamespaceOverviewMembersRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/members'
+import { Route as AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/trusted-issuers/route'
 import { Route as AuthenticatedNamespaceNamespaceKmsIndexRouteImport } from './routes/_authenticated/namespace/$namespace/kms/index'
 import { Route as AuthenticatedNamespaceNamespaceKmsKeysetRouteImport } from './routes/_authenticated/namespace/$namespace/kms/$keyset'
 import { Route as AuthenticatedNamespaceNamespaceKmsCreateRouteImport } from './routes/_authenticated/namespace/$namespace/kms/create'
@@ -38,6 +39,9 @@ import { Route as AuthenticatedNamespaceNamespaceOverviewApplicationsIdRouteImpo
 import { Route as AuthenticatedNamespaceNamespaceOverviewApplicationsCreateRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/applications/create'
 import { Route as AuthenticatedNamespaceNamespaceOverviewAuditIndexRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/audit/index'
 import { Route as AuthenticatedNamespaceNamespaceOverviewSettingsIndexRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/settings/index'
+import { Route as AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/trusted-issuers/index'
+import { Route as AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/trusted-issuers/$id'
+import { Route as AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/trusted-issuers/create'
 import { Route as AuthenticatedNamespaceNamespaceArtifactoryGroupsIndexRouteImport } from './routes/_authenticated/namespace/$namespace/artifactory/groups/index'
 import { Route as AuthenticatedNamespaceNamespaceArtifactoryGroupsGroupIdRouteRouteImport } from './routes/_authenticated/namespace/$namespace/artifactory/groups/$groupId/route'
 import { Route as AuthenticatedNamespaceNamespaceArtifactoryGroupsCreateRouteImport } from './routes/_authenticated/namespace/$namespace/artifactory/groups/create'
@@ -169,6 +173,12 @@ const AuthenticatedNamespaceNamespaceOverviewMembersRoute =
     path: '/members',
     getParentRoute: () => AuthenticatedNamespaceNamespaceOverviewRouteRoute,
   } as any)
+const AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute =
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteImport.update({
+    id: '/trusted-issuers',
+    path: '/trusted-issuers',
+    getParentRoute: () => AuthenticatedNamespaceNamespaceOverviewRouteRoute,
+  } as any)
 const AuthenticatedNamespaceNamespaceKmsIndexRoute =
   AuthenticatedNamespaceNamespaceKmsIndexRouteImport.update({
     id: '/',
@@ -232,6 +242,29 @@ const AuthenticatedNamespaceNamespaceOverviewSettingsIndexRoute =
     path: '/settings/',
     getParentRoute: () => AuthenticatedNamespaceNamespaceOverviewRouteRoute,
   } as any)
+const AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute =
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () =>
+      AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute,
+  } as any)
+const AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute =
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () =>
+      AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute,
+  } as any)
+const AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute =
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRouteImport.update(
+    {
+      id: '/create',
+      path: '/create',
+      getParentRoute: () =>
+        AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute,
+    } as any,
+  )
 const AuthenticatedNamespaceNamespaceArtifactoryGroupsIndexRoute =
   AuthenticatedNamespaceNamespaceArtifactoryGroupsIndexRouteImport.update({
     id: '/groups/',
@@ -451,6 +484,7 @@ export interface FileRoutesByFullPath {
   '/namespace/$namespace/kms': typeof AuthenticatedNamespaceNamespaceKmsRouteRouteWithChildren
   '/namespace/$namespace/services': typeof AuthenticatedNamespaceNamespaceServicesRouteRouteWithChildren
   '/namespace/$namespace/applications': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteWithChildren
+  '/namespace/$namespace/trusted-issuers': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteWithChildren
   '/namespace/$namespace/services/$service': typeof AuthenticatedNamespaceNamespaceServicesServiceRouteRouteWithChildren
   '/namespace/$namespace/invitations': typeof AuthenticatedNamespaceNamespaceOverviewInvitationsRoute
   '/namespace/$namespace/members': typeof AuthenticatedNamespaceNamespaceOverviewMembersRoute
@@ -464,6 +498,8 @@ export interface FileRoutesByFullPath {
   '/namespace/$namespace/services/$service/manifest': typeof AuthenticatedNamespaceNamespaceServicesServiceManifestRouteRouteWithChildren
   '/namespace/$namespace/applications/$id': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIdRoute
   '/namespace/$namespace/applications/create': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsCreateRoute
+  '/namespace/$namespace/trusted-issuers/$id': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute
+  '/namespace/$namespace/trusted-issuers/create': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute
   '/namespace/$namespace/artifactory/groups/create': typeof AuthenticatedNamespaceNamespaceArtifactoryGroupsCreateRoute
   '/namespace/$namespace/artifactory/transfers/create': typeof AuthenticatedNamespaceNamespaceArtifactoryTransfersCreateRoute
   '/namespace/$namespace/services/$service/create-profile': typeof AuthenticatedNamespaceNamespaceServicesServiceCreateProfileRoute
@@ -471,6 +507,7 @@ export interface FileRoutesByFullPath {
   '/namespace/$namespace/applications/': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIndexRoute
   '/namespace/$namespace/audit/': typeof AuthenticatedNamespaceNamespaceOverviewAuditIndexRoute
   '/namespace/$namespace/settings/': typeof AuthenticatedNamespaceNamespaceOverviewSettingsIndexRoute
+  '/namespace/$namespace/trusted-issuers/': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute
   '/namespace/$namespace/artifactory/groups/': typeof AuthenticatedNamespaceNamespaceArtifactoryGroupsIndexRoute
   '/namespace/$namespace/artifactory/registry/': typeof AuthenticatedNamespaceNamespaceArtifactoryRegistryIndexRoute
   '/namespace/$namespace/artifactory/search/': typeof AuthenticatedNamespaceNamespaceArtifactorySearchIndexRoute
@@ -510,6 +547,8 @@ export interface FileRoutesByTo {
   '/namespace/$namespace/services': typeof AuthenticatedNamespaceNamespaceServicesIndexRoute
   '/namespace/$namespace/applications/$id': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIdRoute
   '/namespace/$namespace/applications/create': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsCreateRoute
+  '/namespace/$namespace/trusted-issuers/$id': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute
+  '/namespace/$namespace/trusted-issuers/create': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute
   '/namespace/$namespace/artifactory/groups/create': typeof AuthenticatedNamespaceNamespaceArtifactoryGroupsCreateRoute
   '/namespace/$namespace/artifactory/transfers/create': typeof AuthenticatedNamespaceNamespaceArtifactoryTransfersCreateRoute
   '/namespace/$namespace/services/$service/create-profile': typeof AuthenticatedNamespaceNamespaceServicesServiceCreateProfileRoute
@@ -517,6 +556,7 @@ export interface FileRoutesByTo {
   '/namespace/$namespace/applications': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIndexRoute
   '/namespace/$namespace/audit': typeof AuthenticatedNamespaceNamespaceOverviewAuditIndexRoute
   '/namespace/$namespace/settings': typeof AuthenticatedNamespaceNamespaceOverviewSettingsIndexRoute
+  '/namespace/$namespace/trusted-issuers': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute
   '/namespace/$namespace/artifactory/groups': typeof AuthenticatedNamespaceNamespaceArtifactoryGroupsIndexRoute
   '/namespace/$namespace/artifactory/registry': typeof AuthenticatedNamespaceNamespaceArtifactoryRegistryIndexRoute
   '/namespace/$namespace/artifactory/search': typeof AuthenticatedNamespaceNamespaceArtifactorySearchIndexRoute
@@ -552,6 +592,7 @@ export interface FileRoutesById {
   '/_authenticated/namespace/$namespace/kms': typeof AuthenticatedNamespaceNamespaceKmsRouteRouteWithChildren
   '/_authenticated/namespace/$namespace/services': typeof AuthenticatedNamespaceNamespaceServicesRouteRouteWithChildren
   '/_authenticated/namespace/$namespace/_overview/applications': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteWithChildren
+  '/_authenticated/namespace/$namespace/_overview/trusted-issuers': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteWithChildren
   '/_authenticated/namespace/$namespace/services/$service': typeof AuthenticatedNamespaceNamespaceServicesServiceRouteRouteWithChildren
   '/_authenticated/namespace/$namespace/_overview/invitations': typeof AuthenticatedNamespaceNamespaceOverviewInvitationsRoute
   '/_authenticated/namespace/$namespace/_overview/members': typeof AuthenticatedNamespaceNamespaceOverviewMembersRoute
@@ -565,6 +606,8 @@ export interface FileRoutesById {
   '/_authenticated/namespace/$namespace/services/$service/manifest': typeof AuthenticatedNamespaceNamespaceServicesServiceManifestRouteRouteWithChildren
   '/_authenticated/namespace/$namespace/_overview/applications/$id': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIdRoute
   '/_authenticated/namespace/$namespace/_overview/applications/create': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsCreateRoute
+  '/_authenticated/namespace/$namespace/_overview/trusted-issuers/$id': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute
+  '/_authenticated/namespace/$namespace/_overview/trusted-issuers/create': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute
   '/_authenticated/namespace/$namespace/artifactory/groups/create': typeof AuthenticatedNamespaceNamespaceArtifactoryGroupsCreateRoute
   '/_authenticated/namespace/$namespace/artifactory/transfers/create': typeof AuthenticatedNamespaceNamespaceArtifactoryTransfersCreateRoute
   '/_authenticated/namespace/$namespace/services/$service/create-profile': typeof AuthenticatedNamespaceNamespaceServicesServiceCreateProfileRoute
@@ -572,6 +615,7 @@ export interface FileRoutesById {
   '/_authenticated/namespace/$namespace/_overview/applications/': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIndexRoute
   '/_authenticated/namespace/$namespace/_overview/audit/': typeof AuthenticatedNamespaceNamespaceOverviewAuditIndexRoute
   '/_authenticated/namespace/$namespace/_overview/settings/': typeof AuthenticatedNamespaceNamespaceOverviewSettingsIndexRoute
+  '/_authenticated/namespace/$namespace/_overview/trusted-issuers/': typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute
   '/_authenticated/namespace/$namespace/artifactory/groups/': typeof AuthenticatedNamespaceNamespaceArtifactoryGroupsIndexRoute
   '/_authenticated/namespace/$namespace/artifactory/registry/': typeof AuthenticatedNamespaceNamespaceArtifactoryRegistryIndexRoute
   '/_authenticated/namespace/$namespace/artifactory/search/': typeof AuthenticatedNamespaceNamespaceArtifactorySearchIndexRoute
@@ -608,6 +652,7 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/kms'
     | '/namespace/$namespace/services'
     | '/namespace/$namespace/applications'
+    | '/namespace/$namespace/trusted-issuers'
     | '/namespace/$namespace/services/$service'
     | '/namespace/$namespace/invitations'
     | '/namespace/$namespace/members'
@@ -621,6 +666,8 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/services/$service/manifest'
     | '/namespace/$namespace/applications/$id'
     | '/namespace/$namespace/applications/create'
+    | '/namespace/$namespace/trusted-issuers/$id'
+    | '/namespace/$namespace/trusted-issuers/create'
     | '/namespace/$namespace/artifactory/groups/create'
     | '/namespace/$namespace/artifactory/transfers/create'
     | '/namespace/$namespace/services/$service/create-profile'
@@ -628,6 +675,7 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/applications/'
     | '/namespace/$namespace/audit/'
     | '/namespace/$namespace/settings/'
+    | '/namespace/$namespace/trusted-issuers/'
     | '/namespace/$namespace/artifactory/groups/'
     | '/namespace/$namespace/artifactory/registry/'
     | '/namespace/$namespace/artifactory/search/'
@@ -667,6 +715,8 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/services'
     | '/namespace/$namespace/applications/$id'
     | '/namespace/$namespace/applications/create'
+    | '/namespace/$namespace/trusted-issuers/$id'
+    | '/namespace/$namespace/trusted-issuers/create'
     | '/namespace/$namespace/artifactory/groups/create'
     | '/namespace/$namespace/artifactory/transfers/create'
     | '/namespace/$namespace/services/$service/create-profile'
@@ -674,6 +724,7 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/applications'
     | '/namespace/$namespace/audit'
     | '/namespace/$namespace/settings'
+    | '/namespace/$namespace/trusted-issuers'
     | '/namespace/$namespace/artifactory/groups'
     | '/namespace/$namespace/artifactory/registry'
     | '/namespace/$namespace/artifactory/search'
@@ -708,6 +759,7 @@ export interface FileRouteTypes {
     | '/_authenticated/namespace/$namespace/kms'
     | '/_authenticated/namespace/$namespace/services'
     | '/_authenticated/namespace/$namespace/_overview/applications'
+    | '/_authenticated/namespace/$namespace/_overview/trusted-issuers'
     | '/_authenticated/namespace/$namespace/services/$service'
     | '/_authenticated/namespace/$namespace/_overview/invitations'
     | '/_authenticated/namespace/$namespace/_overview/members'
@@ -721,6 +773,8 @@ export interface FileRouteTypes {
     | '/_authenticated/namespace/$namespace/services/$service/manifest'
     | '/_authenticated/namespace/$namespace/_overview/applications/$id'
     | '/_authenticated/namespace/$namespace/_overview/applications/create'
+    | '/_authenticated/namespace/$namespace/_overview/trusted-issuers/$id'
+    | '/_authenticated/namespace/$namespace/_overview/trusted-issuers/create'
     | '/_authenticated/namespace/$namespace/artifactory/groups/create'
     | '/_authenticated/namespace/$namespace/artifactory/transfers/create'
     | '/_authenticated/namespace/$namespace/services/$service/create-profile'
@@ -728,6 +782,7 @@ export interface FileRouteTypes {
     | '/_authenticated/namespace/$namespace/_overview/applications/'
     | '/_authenticated/namespace/$namespace/_overview/audit/'
     | '/_authenticated/namespace/$namespace/_overview/settings/'
+    | '/_authenticated/namespace/$namespace/_overview/trusted-issuers/'
     | '/_authenticated/namespace/$namespace/artifactory/groups/'
     | '/_authenticated/namespace/$namespace/artifactory/registry/'
     | '/_authenticated/namespace/$namespace/artifactory/search/'
@@ -891,6 +946,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedNamespaceNamespaceOverviewMembersRouteImport
       parentRoute: typeof AuthenticatedNamespaceNamespaceOverviewRouteRoute
     }
+    '/_authenticated/namespace/$namespace/_overview/trusted-issuers': {
+      id: '/_authenticated/namespace/$namespace/_overview/trusted-issuers'
+      path: '/trusted-issuers'
+      fullPath: '/namespace/$namespace/trusted-issuers'
+      preLoaderRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteImport
+      parentRoute: typeof AuthenticatedNamespaceNamespaceOverviewRouteRoute
+    }
     '/_authenticated/namespace/$namespace/kms/': {
       id: '/_authenticated/namespace/$namespace/kms/'
       path: '/'
@@ -960,6 +1022,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/namespace/$namespace/settings/'
       preLoaderRoute: typeof AuthenticatedNamespaceNamespaceOverviewSettingsIndexRouteImport
       parentRoute: typeof AuthenticatedNamespaceNamespaceOverviewRouteRoute
+    }
+    '/_authenticated/namespace/$namespace/_overview/trusted-issuers/': {
+      id: '/_authenticated/namespace/$namespace/_overview/trusted-issuers/'
+      path: '/'
+      fullPath: '/namespace/$namespace/trusted-issuers/'
+      preLoaderRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRouteImport
+      parentRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute
+    }
+    '/_authenticated/namespace/$namespace/_overview/trusted-issuers/$id': {
+      id: '/_authenticated/namespace/$namespace/_overview/trusted-issuers/$id'
+      path: '/$id'
+      fullPath: '/namespace/$namespace/trusted-issuers/$id'
+      preLoaderRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRouteImport
+      parentRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute
+    }
+    '/_authenticated/namespace/$namespace/_overview/trusted-issuers/create': {
+      id: '/_authenticated/namespace/$namespace/_overview/trusted-issuers/create'
+      path: '/create'
+      fullPath: '/namespace/$namespace/trusted-issuers/create'
+      preLoaderRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRouteImport
+      parentRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute
     }
     '/_authenticated/namespace/$namespace/artifactory/groups/': {
       id: '/_authenticated/namespace/$namespace/artifactory/groups/'
@@ -1160,8 +1243,30 @@ const AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteWithChildren 
     AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteChildren,
   )
 
+interface AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteChildren {
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute
+}
+
+const AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteChildren: AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteChildren =
+  {
+    AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute:
+      AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIdRoute,
+    AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute:
+      AuthenticatedNamespaceNamespaceOverviewTrustedIssuersCreateRoute,
+    AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute:
+      AuthenticatedNamespaceNamespaceOverviewTrustedIssuersIndexRoute,
+  }
+
+const AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteWithChildren =
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute._addFileChildren(
+    AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteChildren,
+  )
+
 interface AuthenticatedNamespaceNamespaceOverviewRouteRouteChildren {
   AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRoute: typeof AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteWithChildren
+  AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute: typeof AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteWithChildren
   AuthenticatedNamespaceNamespaceOverviewInvitationsRoute: typeof AuthenticatedNamespaceNamespaceOverviewInvitationsRoute
   AuthenticatedNamespaceNamespaceOverviewMembersRoute: typeof AuthenticatedNamespaceNamespaceOverviewMembersRoute
   AuthenticatedNamespaceNamespaceOverviewIndexRoute: typeof AuthenticatedNamespaceNamespaceOverviewIndexRoute
@@ -1173,6 +1278,8 @@ const AuthenticatedNamespaceNamespaceOverviewRouteRouteChildren: AuthenticatedNa
   {
     AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRoute:
       AuthenticatedNamespaceNamespaceOverviewApplicationsRouteRouteWithChildren,
+    AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRoute:
+      AuthenticatedNamespaceNamespaceOverviewTrustedIssuersRouteRouteWithChildren,
     AuthenticatedNamespaceNamespaceOverviewInvitationsRoute:
       AuthenticatedNamespaceNamespaceOverviewInvitationsRoute,
     AuthenticatedNamespaceNamespaceOverviewMembersRoute:

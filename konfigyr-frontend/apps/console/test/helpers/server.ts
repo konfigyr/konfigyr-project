@@ -9,6 +9,7 @@ import artifacts from './server/namespace/artifacts';
 import groups from './server/namespace/groups';
 import invitations from './server/namespace/invitations';
 import transfers from './server/namespace/transfers';
+import trustedIssuers from './server/namespace/trusted-issuers';
 import audit from './server/audit';
 import dashboard from './server/dashboard';
 import oidc from './server/oidc';
@@ -27,6 +28,7 @@ export const handlers = [
   ...groups,
   ...invitations,
   ...transfers,
+  ...trustedIssuers,
   ...audit,
   ...dashboard,
   ...oidc,

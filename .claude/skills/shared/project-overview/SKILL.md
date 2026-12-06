@@ -397,6 +397,15 @@ preset, such as what it validates and which issuer it creates, is in its own cla
 
 For Azure, the Konfigyr app registration must issue v2.0 tokens. That is configured in Azure and not by Konfigyr.
 
+The console creates trusted issuers at `/namespace/$namespace/trusted-issuers/create`, where the search params are the
+chosen step: none for the selection, `manual=true` for the full form, or `preset=<id>` for a preset. The preset cards and the
+preset form come only from `GET .../presets`, so a new provider needs no frontend change. The only input type the console
+validates is `GUID`; any other type is a plain text input checked by the API. The API reports an invalid preset input as a
+400 without a pointer, which the console shows next to the preset's only input. The trusted issuer and application lists
+are paged through the `page` and `size` search params. Editing at `.../trusted-issuers/$id` uses the manual form for every
+issuer, including one that was created from a preset, and the maximum token age is entered in minutes (the API stores an
+ISO-8601 duration). Deleting a trusted issuer is not in the console yet.
+
 ### Workload Client Claim Conditions
 
 `NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
@@ -703,6 +712,7 @@ pathless `_authenticated` layout; `/auth/*`, `/api/$`, and `/error` do not.
 /namespace/$namespace/groups[/create|/$groupId[/edit]]     RBAC groups
 /namespace/$namespace/invitations                          Pending invitations
 /namespace/$namespace/applications[/create|/$id]           OAuth2 client applications
+/namespace/$namespace/trusted-issuers[/create|/$id]         Workload identity trusted issuers (list, create from a preset or manually, edit)
 /namespace/$namespace/audit                                Audit log
 /namespace/$namespace/kms[/create|/$keyset]                Keysets
 /namespace/$namespace/services/$service                    Service detail/settings/create-profile
