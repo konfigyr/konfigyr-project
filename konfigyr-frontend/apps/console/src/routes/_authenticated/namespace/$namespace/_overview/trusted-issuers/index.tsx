@@ -1,11 +1,14 @@
 import { z } from 'zod';
+import { useCallback } from 'react';
 import { useNamespace } from '@konfigyr/hooks';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { TrustedIssuers } from '@konfigyr/components/namespace/trusted-issuers/trusted-issuers';
 
-import type { Pageable } from '@konfigyr/hooks/types';
+import type { TrustedIssuerSearchQuery } from '@konfigyr/hooks/types';
 
 const searchQuerySchema = z.object({
+  term: z.string().min(3).optional().catch(undefined),
+  active: z.boolean().optional().catch(undefined),
   page: z.number().optional().catch(undefined),
   size: z.number().optional().catch(undefined),
 });
@@ -19,11 +22,17 @@ export const Route = createFileRoute(
 
 function RouteComponent() {
   const namespace = useNamespace();
-  const pageable: Pageable = Route.useSearch();
+  const query: TrustedIssuerSearchQuery = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+
+  const onQueryChange = useCallback(async (value: TrustedIssuerSearchQuery) => {
+    await navigate({
+      search: current => ({ ...current, ...value, page: undefined }),
+      viewTransition: false,
+    });
+  }, []);
 
   return (
-    <div className="lg:w-2/3 xl:w-3/5 px-4 mx-auto">
-      <TrustedIssuers namespace={namespace} pageable={pageable} />
-    </div>
+    <TrustedIssuers namespace={namespace} query={query} onQueryChange={onQueryChange} />
   );
 }

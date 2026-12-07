@@ -1,3 +1,4 @@
+import type { Pageable } from '@konfigyr/hateoas';
 import type { Artifact, PropertyDescriptor } from '@konfigyr/hooks/artifactory/types';
 
 export interface Namespace {
@@ -126,6 +127,11 @@ export interface TrustedIssuer {
   updatedAt?: string;
 }
 
+export interface TrustedIssuerSearchQuery extends Pageable {
+  term?: string;
+  active?: boolean;
+}
+
 export interface CreateTrustedIssuer {
   name: string;
   description?: string;
@@ -135,6 +141,7 @@ export interface CreateTrustedIssuer {
   claimConditions?: Array<ClaimCondition>;
   maxTokenAge?: string;
   allowedAlgorithms: Array<SignatureAlgorithm>;
+  active?: boolean;
 }
 
 /**

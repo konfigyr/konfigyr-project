@@ -36,6 +36,18 @@ const update = http.put('http://localhost/api/namespaces/:slug/trusted-issuers/:
   return HttpResponse.json({ ...trustedIssuers.azureIssuer, id: params['id'], ...body });
 });
 
+const remove = http.delete('http://localhost/api/namespaces/:slug/trusted-issuers/:id', ({ params }) => {
+  if (params['slug'] === namespaces.konfigyr.slug && params['id'] === trustedIssuers.azureIssuer.id) {
+    return new HttpResponse(null, { status: 204 });
+  }
+
+  return HttpResponse.json({
+    status: 404,
+    title: 'Not found',
+    detail: `Trusted issuer with identifier '${params['id']}' not found.`,
+  }, { status: 404 });
+});
+
 const presets = http.get('http://localhost/api/namespaces/:slug/trusted-issuers/presets', ({ params }) => {
   const result = [];
 
@@ -66,6 +78,7 @@ export default [
   presets,
   get,
   update,
+  remove,
   create,
   apply,
 ];

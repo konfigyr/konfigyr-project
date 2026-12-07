@@ -30,6 +30,8 @@ import java.util.Set;
  * @param maxTokenAge maximum age of subject tokens measured from their {@code iat} claim; must be positive,
  *                    {@code null} for no limit
  * @param allowedAlgorithms JWS algorithms that subject tokens may be signed with; must not be empty
+ * @param active whether the trusted issuer is active; when {@code null}, a created issuer is active and an
+ *               updated issuer keeps its current state
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -42,7 +44,8 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull List<String> allowedAudiences,
 		@NonNull List<ClaimCondition> claimConditions,
 		@Nullable Duration maxTokenAge,
-		@NonNull Set<SignatureAlgorithm> allowedAlgorithms
+		@NonNull Set<SignatureAlgorithm> allowedAlgorithms,
+		@Nullable Boolean active
 ) implements Serializable {
 
 	@Serial
@@ -83,6 +86,7 @@ public record NamespaceTrustedIssuerDefinition(
 		private final List<ClaimCondition> claimConditions = new ArrayList<>();
 		private Duration maxTokenAge;
 		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
+		private Boolean active;
 
 		private Builder() {
 		}
@@ -241,6 +245,18 @@ public record NamespaceTrustedIssuerDefinition(
 		}
 
 		/**
+		 * Specify whether the trusted issuer is active.
+		 *
+		 * @param active active state, or {@code null} to use the default for the operation
+		 * @return this builder
+		 */
+		@NonNull
+		public Builder active(@Nullable Boolean active) {
+			this.active = active;
+			return this;
+		}
+
+		/**
 		 * Builds a {@link NamespaceTrustedIssuerDefinition}.
 		 *
 		 * @return definition, never {@literal null}
@@ -249,7 +265,7 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull
 		public NamespaceTrustedIssuerDefinition build() {
 			return new NamespaceTrustedIssuerDefinition(name, description, issuerUri, jwksUri,
-					allowedAudiences, claimConditions, maxTokenAge, allowedAlgorithms);
+					allowedAudiences, claimConditions, maxTokenAge, allowedAlgorithms, active);
 		}
 
 	}
