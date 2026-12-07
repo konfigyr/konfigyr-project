@@ -8,11 +8,10 @@ import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.OAuthScopes;
-import com.konfigyr.security.PatternClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.support.Avatar;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.security.CompositeClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
 import com.konfigyr.support.Slug;
 import com.konfigyr.test.AbstractIntegrationTest;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -555,7 +554,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(NamespaceClientType.WORKLOAD, NamespaceApplication::type)
 				.extracting(NamespaceApplication::settings, InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
 				.returns("https://token.actions.githubusercontent.com", NamespaceApplicationSettings.WorkloadSettings::issuerUri)
-				.returns(List.of(new PatternClaimCondition("sub", "repo:konfigyr/*:ref:refs/heads/main")), NamespaceApplicationSettings.WorkloadSettings::conditions);
+				.returns(List.of(new ClaimConditionDefinition.Pattern("sub", "repo:konfigyr/*:ref:refs/heads/main")), NamespaceApplicationSettings.WorkloadSettings::conditions);
 	}
 
 	@Test
@@ -732,7 +731,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		final var namespace = lookupNamespace("konfigyr");
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://gitlab.example.com",
-				List.of(new PatternClaimCondition("sub", "project_path:konfigyr/api:ref_type:branch:ref:main"))
+				List.of(new ClaimConditionDefinition.Pattern("sub", "project_path:konfigyr/api:ref_type:branch:ref:main"))
 		);
 		final var definition = NamespaceApplicationDefinition.builder()
 				.namespace(namespace)
@@ -834,7 +833,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		final var namespace = lookupNamespace("konfigyr");
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://gitlab.example.com",
-				List.of(new PatternClaimCondition("sub", "project_path:konfigyr/.*"))
+				List.of(new ClaimConditionDefinition.Pattern("sub", "project_path:konfigyr/.*"))
 		);
 
 		// application 5 is an agent, application 6 is a workload that needs a sub condition
@@ -1043,7 +1042,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(Duration.ofHours(24), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("environment", "production")));
+						.containsExactly(new ClaimConditionDefinition.Value("environment", "production")));
 	}
 
 	@Test
@@ -1074,12 +1073,12 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.description("Self-hosted Jenkins instance")
 				.issuerUri("https://jenkins.konfigyr.com")
 				.allowedAudience("konfigyr-api")
-				.claimCondition(new ValueClaimCondition("environment", "production"))
-				.claimCondition(new CompositeClaimCondition(CompositeClaimCondition.Operator.ALL, "groups", List.of(
-						new ValueClaimCondition("groups", "backend"),
-						new ValueClaimCondition("groups", "platform")
+				.claimCondition(new ClaimConditionDefinition.Value("environment", "production"))
+				.claimCondition(new ClaimConditionDefinition.Composite(CompositeClaimCondition.Operator.ALL, "groups", List.of(
+						new ClaimConditionDefinition.Value("groups", "backend"),
+						new ClaimConditionDefinition.Value("groups", "platform")
 				)))
-				.claimCondition(new PatternClaimCondition("sub", "repo:acme/.*"))
+				.claimCondition(new ClaimConditionDefinition.Pattern("sub", "repo:acme/.*"))
 				.maxTokenAge(Duration.ofMinutes(30))
 				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384, SignatureAlgorithm.RS256))
 				.build();
@@ -1099,12 +1098,12 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.satisfies(it -> assertThat(it.allowedAlgorithms())
 						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
 				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(
-						new ValueClaimCondition("environment", "production"),
-						new CompositeClaimCondition(CompositeClaimCondition.Operator.ALL, "groups", List.of(
-								new ValueClaimCondition("groups", "backend"),
-								new ValueClaimCondition("groups", "platform")
+						new ClaimConditionDefinition.Value("environment", "production"),
+						new ClaimConditionDefinition.Composite(CompositeClaimCondition.Operator.ALL, "groups", List.of(
+								new ClaimConditionDefinition.Value("groups", "backend"),
+								new ClaimConditionDefinition.Value("groups", "platform")
 						)),
-						new PatternClaimCondition("sub", "repo:acme/.*")
+						new ClaimConditionDefinition.Pattern("sub", "repo:acme/.*")
 				));
 
 		assertThat(issuer.createdAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));

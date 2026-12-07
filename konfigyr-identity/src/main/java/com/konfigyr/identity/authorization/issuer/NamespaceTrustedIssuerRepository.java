@@ -3,6 +3,7 @@ package com.konfigyr.identity.authorization.issuer;
 import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.Converter;
 import org.jooq.DSLContext;
@@ -41,7 +42,7 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 
 	private final DSLContext context;
 	private final Converter<JSONB, List<String>> audiencesConverter;
-	private final Converter<JSONB, @Nullable List<ClaimCondition>> conditionsConverter;
+	private final Converter<JSONB, @Nullable List<ClaimConditionDefinition>> conditionsConverter;
 	private final Converter<JSONB, Set<SignatureAlgorithm>> algorithmsConverter;
 
 	NamespaceTrustedIssuerRepository(DSLContext context, JsonMapper jsonMapper) {
@@ -49,7 +50,7 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 		this.audiencesConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
 				.constructCollectionType(List.class, String.class));
 		this.conditionsConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
-				.constructCollectionType(List.class, ClaimCondition.class));
+				.constructCollectionType(List.class, ClaimConditionDefinition.class));
 		this.algorithmsConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
 				.constructCollectionType(Set.class, SignatureAlgorithm.class));
 	}
@@ -77,6 +78,10 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 				.fetchOne(this::toRegistration);
 	}
 
+	private static @Nullable List<ClaimCondition> toConditions(@Nullable List<ClaimConditionDefinition> definitions) {
+		return definitions == null ? null : definitions.stream().map(ClaimConditionDefinition::toCondition).toList();
+	}
+
 	private TrustedIssuerRegistration toRegistration(Record record) {
 		final String id = EntityId.from(record.get(NAMESPACE_TRUSTED_ISSUERS.ID)).serialize();
 		final List<String> audiences = record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, audiencesConverter);
@@ -96,7 +101,7 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 				.name(record.get(NAMESPACE_TRUSTED_ISSUERS.NAME))
 				.issuerUri(record.get(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI))
 				.jwksUri(record.get(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI))
-				.conditions(record.get(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, conditionsConverter))
+				.conditions(toConditions(record.get(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, conditionsConverter)))
 				.allowedAudiences(audiences)
 				.maxTokenAge(maxTokenAge == null ? null : Duration.ofSeconds(maxTokenAge))
 				.allowedAlgorithms(record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, algorithmsConverter))

@@ -1,8 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,7 +41,7 @@ class GitLabTrustedIssuerPresetTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("namespace_path", "acme")));
+						.containsExactly(new ClaimConditionDefinition.Value("namespace_path", "acme")));
 	}
 
 	@Test
@@ -51,7 +50,7 @@ class GitLabTrustedIssuerPresetTest {
 		assertThat(preset.apply("GitLab", values("https://gitlab.com", " Acme/Platform.Team/api_v2 ", " konfigyr ")))
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("namespace_path", "Acme/Platform.Team/api_v2")));
+						.containsExactly(new ClaimConditionDefinition.Value("namespace_path", "Acme/Platform.Team/api_v2")));
 	}
 
 	@Test
@@ -61,7 +60,7 @@ class GitLabTrustedIssuerPresetTest {
 
 		assertThat(preset.apply("GitLab", values("https://gitlab.com", path, "konfigyr")))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new PatternClaimCondition("namespace_path", "acme(/.*)?")))
+						.containsExactly(new ClaimConditionDefinition.Pattern("namespace_path", "acme(/.*)?")))
 				.satisfies(it -> assertThat(it.description()).contains("matching acme(/.*)?"));
 	}
 

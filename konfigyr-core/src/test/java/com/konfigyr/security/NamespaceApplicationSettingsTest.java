@@ -1,5 +1,7 @@
 package com.konfigyr.security;
 
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -7,7 +9,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class NamespaceApplicationSettingsTest {
 
@@ -51,25 +52,13 @@ class NamespaceApplicationSettingsTest {
 	}
 
 	@Test
-	@DisplayName("should treat missing WorkloadSettings conditions as none")
-	void shouldTreatMissingConditionsAsNone() {
-		final var json = """
-				{"type":"workload","issuerUri":"https://gitlab.com"}
-				""";
-
-		assertThat(mapper.readValue(json, NamespaceApplicationSettings.class))
-				.isInstanceOfSatisfying(NamespaceApplicationSettings.WorkloadSettings.class,
-						workload -> assertThat(workload.conditions()).isEmpty());
-	}
-
-	@Test
 	@DisplayName("should serialize and deserialize WorkloadSettings with claim conditions")
 	void shouldSerializeAndDeserializeWorkloadSettingsWithConditions() {
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://login.microsoftonline.com/tenant/v2.0",
 				List.of(
-						new ValueClaimCondition("tid", "72f988bf"),
-						new PatternClaimCondition("oid", "a1b2.*")
+						new ClaimConditionDefinition.Value("tid", "72f988bf"),
+						new ClaimConditionDefinition.Pattern("oid", "a1b2.*")
 				)
 		);
 
@@ -84,11 +73,30 @@ class NamespaceApplicationSettingsTest {
 	}
 
 	@Test
-	@DisplayName("should reject WorkloadSettings with a blank issuer URI")
-	void shouldRejectBlankIssuerUri() {
-		assertThatIllegalArgumentException().isThrownBy(() ->
-				new NamespaceApplicationSettings.WorkloadSettings(" ", List.of())
-		);
+	@DisplayName("should report violations of WorkloadSettings and its claim conditions")
+	void shouldValidateWorkloadSettings() {
+		assertThat(violations(new NamespaceApplicationSettings.WorkloadSettings(" ", List.of())))
+				.containsExactly("issuerUri: must be a valid URL", "issuerUri: must not be blank");
+
+		assertThat(violations(new NamespaceApplicationSettings.WorkloadSettings(
+				"https://gitlab.com", List.of(new ClaimConditionDefinition.Pattern("sub", "[unclosed"))
+		))).containsExactly("conditions[0].pattern: invalid or unsafe regular expression");
+	}
+
+	@Test
+	@DisplayName("should report violations of AgentSettings redirect URIs")
+	void shouldValidateAgentSettings() {
+		assertThat(violations(new NamespaceApplicationSettings.AgentSettings(List.of())))
+				.containsExactly("redirectUris: must not be empty");
+	}
+
+	private static List<String> violations(NamespaceApplicationSettings settings) {
+		try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+			return factory.getValidator().validate(settings).stream()
+					.map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+					.sorted()
+					.toList();
+		}
 	}
 
 }

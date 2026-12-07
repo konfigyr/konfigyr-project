@@ -575,7 +575,7 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.settings())
 						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
 						.returns("https://issuer.com", NamespaceApplicationSettings.WorkloadSettings::issuerUri)
-						.returns(List.of(new ValueClaimCondition("sub", "repo:acme/api")),
+						.returns(List.of(new ClaimConditionDefinition.Value("sub", "repo:acme/api")),
 								NamespaceApplicationSettings.WorkloadSettings::conditions)
 				)
 				.satisfies(it -> assertThat(it.createdAt())
@@ -608,8 +608,8 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.settings())
 						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
 						.returns(List.of(
-								new ValueClaimCondition("team", "backend"),
-								new PatternClaimCondition("sub", "repo:acme/.*")
+								new ClaimConditionDefinition.Value("team", "backend"),
+								new ClaimConditionDefinition.Pattern("sub", "repo:acme/.*")
 						), NamespaceApplicationSettings.WorkloadSettings::conditions)
 				);
 	}
@@ -635,8 +635,8 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.settings())
 						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
 						.returns(List.of(
-								new ValueClaimCondition("team", "platform"),
-								new ValueClaimCondition("sub", "repo:acme/api")
+								new ClaimConditionDefinition.Value("team", "platform"),
+								new ClaimConditionDefinition.Value("sub", "repo:acme/api")
 						), NamespaceApplicationSettings.WorkloadSettings::conditions)
 				);
 	}
@@ -654,7 +654,7 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.convertTo(NamespaceApplication.class)
 				.satisfies(it -> assertThat(it.settings())
 						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
-						.returns(List.of(new PatternClaimCondition("sub", "repo:konfigyr/*:ref:refs/heads/main")),
+						.returns(List.of(new ClaimConditionDefinition.Pattern("sub", "repo:konfigyr/*:ref:refs/heads/main")),
 								NamespaceApplicationSettings.WorkloadSettings::conditions)
 				);
 	}
@@ -677,7 +677,7 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.convertTo(NamespaceApplication.class)
 				.satisfies(it -> assertThat(it.settings())
 						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
-						.returns(List.of(new ValueClaimCondition("sub", "repo:acme/api")),
+						.returns(List.of(new ClaimConditionDefinition.Value("sub", "repo:acme/api")),
 								NamespaceApplicationSettings.WorkloadSettings::conditions)
 				);
 	}

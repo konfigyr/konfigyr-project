@@ -1,13 +1,11 @@
 package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityId;
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.OAuthScopes;
-import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.validation.DirectFieldBindingResult;
@@ -20,14 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NamespaceApplicationValidatorTest {
 
-	static final ClaimCondition SUBJECT = new PatternClaimCondition("sub", "repo:acme/.*");
+	static final ClaimConditionDefinition SUBJECT = new ClaimConditionDefinition.Pattern("sub", "repo:acme/.*");
 
 	final NamespaceApplicationValidator validator = new NamespaceApplicationValidator();
 
 	@Test
 	@DisplayName("should accept workload application with a condition for the sub claim")
 	void acceptsWorkloadWithSubjectCondition() {
-		assertThat(validate(NamespaceClientType.WORKLOAD, workload(SUBJECT, new ValueClaimCondition("team", "backend"))))
+		assertThat(validate(NamespaceClientType.WORKLOAD, workload(SUBJECT, new ClaimConditionDefinition.Value("team", "backend"))))
 				.satisfies(errors -> assertThat(errors.hasErrors()).isFalse());
 	}
 
@@ -71,7 +69,7 @@ class NamespaceApplicationValidatorTest {
 	@Test
 	@DisplayName("should reject workload application without a condition for the sub claim")
 	void rejectsWorkloadWithoutSubjectCondition() {
-		assertThat(validate(NamespaceClientType.WORKLOAD, workload(new ValueClaimCondition("team", "backend"))))
+		assertThat(validate(NamespaceClientType.WORKLOAD, workload(new ClaimConditionDefinition.Value("team", "backend"))))
 				.satisfies(errors -> assertThat(errors.getFieldErrors())
 						.singleElement()
 						.returns("settings.conditions", error -> error.getField())
@@ -92,7 +90,7 @@ class NamespaceApplicationValidatorTest {
 	@Test
 	@DisplayName("should reject workload application with two conditions for the same claim")
 	void rejectsWorkloadWithDuplicateClaims() {
-		assertThat(validate(NamespaceClientType.WORKLOAD, workload(SUBJECT, new ValueClaimCondition("sub", "repo:acme/api"))))
+		assertThat(validate(NamespaceClientType.WORKLOAD, workload(SUBJECT, new ClaimConditionDefinition.Value("sub", "repo:acme/api"))))
 				.satisfies(errors -> assertThat(errors.getFieldErrors())
 						.singleElement()
 						.returns("settings.conditions", error -> error.getField())
@@ -103,10 +101,10 @@ class NamespaceApplicationValidatorTest {
 	@DisplayName("should report every violated rule of a workload application")
 	void reportsAllViolations() {
 		final var conditions = IntStream.rangeClosed(1, NamespaceApplicationValidator.MAX_CONDITIONS + 1)
-				.mapToObj(index -> (ClaimCondition) new ValueClaimCondition("team", "backend-" + index))
+				.mapToObj(index -> (ClaimConditionDefinition) new ClaimConditionDefinition.Value("team", "backend-" + index))
 				.toList();
 
-		assertThat(validate(NamespaceClientType.WORKLOAD, workload(conditions.toArray(ClaimCondition[]::new))))
+		assertThat(validate(NamespaceClientType.WORKLOAD, workload(conditions.toArray(ClaimConditionDefinition[]::new))))
 				.satisfies(errors -> assertThat(errors.getFieldErrors())
 						.extracting(error -> error.getCode())
 						.containsExactlyInAnyOrder(
@@ -148,7 +146,7 @@ class NamespaceApplicationValidatorTest {
 	@Test
 	@DisplayName("should validate against the given type instead of the type of the definition")
 	void validatesAgainstGivenType() {
-		final var definition = definition(NamespaceClientType.AGENT, workload(new ValueClaimCondition("team", "backend")));
+		final var definition = definition(NamespaceClientType.AGENT, workload(new ClaimConditionDefinition.Value("team", "backend")));
 		final Errors errors = new DirectFieldBindingResult(definition, "definition");
 
 		validator.validate(NamespaceClientType.WORKLOAD, definition, errors);
@@ -172,14 +170,14 @@ class NamespaceApplicationValidatorTest {
 		);
 	}
 
-	private static NamespaceApplicationSettings.WorkloadSettings workload(ClaimCondition... conditions) {
+	private static NamespaceApplicationSettings.WorkloadSettings workload(ClaimConditionDefinition... conditions) {
 		return new NamespaceApplicationSettings.WorkloadSettings("https://issuer.com", List.of(conditions));
 	}
 
-	private static ClaimCondition[] conditions(int count) {
+	private static ClaimConditionDefinition[] conditions(int count) {
 		return IntStream.rangeClosed(1, count)
-				.mapToObj(index -> index == 1 ? SUBJECT : new ValueClaimCondition("claim-" + index, "value"))
-				.toArray(ClaimCondition[]::new);
+				.mapToObj(index -> index == 1 ? SUBJECT : new ClaimConditionDefinition.Value("claim-" + index, "value"))
+				.toArray(ClaimConditionDefinition[]::new);
 	}
 
 }

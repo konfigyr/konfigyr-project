@@ -4,6 +4,7 @@ import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.authorization.AuthorizationProperties;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientId;
 import com.konfigyr.security.NamespaceClientType;
@@ -167,7 +168,7 @@ public class RegisteredNamespaceClientRepository implements RegisteredClientRepo
 					.whenHasText()
 					.to(uri -> builder.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, uri));
 
-			RegisteredClientSettings.mapper().from(workload.conditions())
+			RegisteredClientSettings.mapper().from(workload.conditions().stream().map(ClaimConditionDefinition::toCondition).toList())
 					.whenNot(List::isEmpty)
 					.to(conditions -> builder.setting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS, conditions));
 		}

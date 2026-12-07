@@ -83,7 +83,7 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 				.jwksUri(AUTHORITY + tenant.value() + "/discovery/v2.0/keys")
 				.allowedAudience(clientId)
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.claimCondition(tenant.toClaimCondition(TENANT_CLAIM))
+				.claimCondition(tenant.toClaimConditionDefinition(TENANT_CLAIM))
 				.build();
 	}
 

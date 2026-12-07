@@ -1,6 +1,6 @@
 package com.konfigyr.namespace;
 
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
 import org.jspecify.annotations.NullMarked;
@@ -102,7 +102,7 @@ final class NamespaceApplicationValidator {
 		validateConditions(workload.conditions(), errors);
 	}
 
-	private static void validateConditions(List<ClaimCondition> conditions, Errors errors) {
+	private static void validateConditions(List<ClaimConditionDefinition> conditions, Errors errors) {
 		if (conditions.stream().noneMatch(condition -> StandardClaimNames.SUB.equals(condition.claim()))) {
 			errors.rejectValue(CONDITIONS, SUBJECT_CONDITION_REQUIRED,
 					"Workload applications must have a claim condition for the sub claim");
@@ -115,7 +115,7 @@ final class NamespaceApplicationValidator {
 
 		final Set<String> claims = new HashSet<>();
 
-		if (!conditions.stream().map(ClaimCondition::claim).allMatch(claims::add)) {
+		if (!conditions.stream().map(ClaimConditionDefinition::claim).allMatch(claims::add)) {
 			errors.rejectValue(CONDITIONS, CONDITIONS_DUPLICATED,
 					"Workload applications cannot have more than one claim condition for the same claim");
 		}

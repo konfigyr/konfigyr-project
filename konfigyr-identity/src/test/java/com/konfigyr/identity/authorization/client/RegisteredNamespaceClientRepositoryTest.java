@@ -6,6 +6,7 @@ import com.konfigyr.identity.authorization.AuthorizationProperties;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.security.ValueClaimCondition;
 import org.jooq.DSLContext;
@@ -170,7 +171,10 @@ class RegisteredNamespaceClientRepositoryTest extends AbstractIntegrationTest im
 		final var id = 900L;
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://login.microsoftonline.com/tenant/v2.0",
-				List.of(new ValueClaimCondition("tid", "72f988bf"), new PatternClaimCondition("oid", "a1b2.*"))
+				List.of(
+						new ClaimConditionDefinition.Value("tid", "72f988bf"),
+						new ClaimConditionDefinition.Pattern("oid", "a1b2.*")
+				)
 		);
 
 		context.insertInto(OAUTH_APPLICATIONS)
@@ -189,7 +193,7 @@ class RegisteredNamespaceClientRepositoryTest extends AbstractIntegrationTest im
 					.satisfies(it -> assertThat(it.getClientSettings())
 							.returns(settings.issuerUri(),
 									s -> s.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI))
-							.returns(settings.conditions(),
+							.returns(List.of(new ValueClaimCondition("tid", "72f988bf"), new PatternClaimCondition("oid", "a1b2.*")),
 									s -> s.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS)));
 		} finally {
 			context.deleteFrom(OAUTH_APPLICATIONS).where(OAUTH_APPLICATIONS.ID.eq(id)).execute();

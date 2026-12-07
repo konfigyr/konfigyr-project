@@ -1,7 +1,5 @@
 package com.konfigyr.security;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.konfigyr.pattern.PatternMatcher;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NullMarked;
@@ -42,8 +40,7 @@ public final class PatternClaimCondition implements ClaimCondition {
 	 * @throws IllegalArgumentException when the claim path is blank or reserved, or when the pattern
 	 * is blank or not a valid regular expression
 	 */
-	@JsonCreator
-	public PatternClaimCondition(@JsonProperty("claim") String claim, @JsonProperty("pattern") String pattern) {
+	public PatternClaimCondition(String claim, String pattern) {
 		ClaimCondition.assertValidClaimPath(claim);
 		Assert.hasText(pattern, () -> "Claim condition '%s' must not have a blank pattern".formatted(claim));
 
@@ -59,7 +56,6 @@ public final class PatternClaimCondition implements ClaimCondition {
 	}
 
 	@Override
-	@JsonProperty("claim")
 	public String claim() {
 		return claim;
 	}
@@ -69,7 +65,6 @@ public final class PatternClaimCondition implements ClaimCondition {
 	 *
 	 * @return the regular expression, never {@literal null}
 	 */
-	@JsonProperty("pattern")
 	public String pattern() {
 		return pattern.pattern();
 	}

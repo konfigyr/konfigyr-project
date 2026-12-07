@@ -10,6 +10,7 @@ import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.OAuthScopes;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.support.SearchQuery;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -153,7 +154,7 @@ class ApplicationsController {
 			@NotBlank String name,
 			@NotNull NamespaceClientType type,
 			@NotNull OAuthScopes scopes,
-			@Validated NamespaceApplicationSettings settings,
+			@Valid NamespaceApplicationSettings settings,
 			@Future OffsetDateTime expiresAt
 	) {
 

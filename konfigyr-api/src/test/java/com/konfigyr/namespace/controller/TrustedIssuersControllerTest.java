@@ -12,14 +12,15 @@ import com.konfigyr.namespace.preset.TrustedIssuerPresetInputException;
 import com.konfigyr.namespace.preset.TrustedIssuerPresetNotFoundException;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.CompositeClaimCondition;
-import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,7 +71,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 										.returns("https://ci.konfigyr.com/jwks.json", NamespaceTrustedIssuer::jwksUri)
 										.returns(true, NamespaceTrustedIssuer::active)
 										.satisfies(i -> assertThat(i.allowedAudiences()).containsExactly("konfigyr-api"))
-										.satisfies(i -> assertThat(i.claimConditions()).containsExactly(new ValueClaimCondition("environment", "production"))),
+										.satisfies(i -> assertThat(i.claimConditions()).containsExactly(new ClaimConditionDefinition.Value("environment", "production"))),
 								issuer -> assertThat(issuer)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::id)
 										.returns(EntityId.from(2L), NamespaceTrustedIssuer::namespace)
@@ -140,7 +142,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms())
 						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
-				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("environment", "production")));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ClaimConditionDefinition.Value("environment", "production")));
 	}
 
 	@Test
@@ -408,17 +410,9 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 
 	@ParameterizedTest
 	@Transactional
-	@ValueSource(strings = {
-			"{\"type\":\"value\",\"claim\":\"iss\",\"value\":\"a\"}",
-			"{\"type\":\"pattern\",\"claim\":\"iat\",\"pattern\":\".*\"}",
-			"{\"type\":\"value\",\"claim\":\" \",\"value\":\"a\"}",
-			"{\"type\":\"value\",\"claim\":\"groups\",\"value\":\" \"}",
-			"{\"type\":\"pattern\",\"claim\":\"sub\",\"pattern\":\"repo:(\"}",
-			"{\"type\":\"composite\",\"operator\":\"all\",\"claim\":\"groups\",\"conditions\":[]}",
-			"{\"type\":\"composite\",\"operator\":\"any\",\"claim\":\"groups\",\"conditions\":[{\"type\":\"value\",\"claim\":\"sub\",\"value\":\"a\"}]}"
-	})
+	@MethodSource("invalidClaimConditions")
 	@DisplayName("should fail to create trusted issuer with an invalid claim condition and point to it")
-	void createTrustedIssuerWithInvalidClaimCondition(String condition) {
+	void createTrustedIssuerWithInvalidClaimCondition(String condition, String pointer) {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -433,9 +427,21 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 						.hasPropertySatisfying("errors", errors -> assertThat(errors)
 								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
 								.extracting("pointer")
-								.containsExactly("claimConditions[1]")
+								.containsExactly(pointer)
 						)
 				));
+	}
+
+	static Stream<Arguments> invalidClaimConditions() {
+		return Stream.of(
+				Arguments.of("{\"type\":\"value\",\"claim\":\"iss\",\"value\":\"a\"}", "claimConditions[1].claim"),
+				Arguments.of("{\"type\":\"pattern\",\"claim\":\"iat\",\"pattern\":\".*\"}", "claimConditions[1].claim"),
+				Arguments.of("{\"type\":\"value\",\"claim\":\" \",\"value\":\"a\"}", "claimConditions[1].claim"),
+				Arguments.of("{\"type\":\"value\",\"claim\":\"groups\",\"value\":\" \"}", "claimConditions[1].value"),
+				Arguments.of("{\"type\":\"pattern\",\"claim\":\"sub\",\"pattern\":\"repo:(\"}", "claimConditions[1].pattern"),
+				Arguments.of("{\"type\":\"composite\",\"operator\":\"all\",\"claim\":\"groups\",\"conditions\":[]}", "claimConditions[1].conditions"),
+				Arguments.of("{\"type\":\"composite\",\"operator\":\"any\",\"claim\":\"groups\",\"conditions\":[{\"type\":\"value\",\"claim\":\"sub\",\"value\":\"a\"}]}", "claimConditions[1].conditions")
+		);
 	}
 
 	@Test
@@ -517,10 +523,10 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAlgorithms())
 						.containsExactlyInAnyOrder(SignatureAlgorithm.ES384, SignatureAlgorithm.PS256))
 				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(
-						new ValueClaimCondition("environment", "production"),
-						new CompositeClaimCondition(CompositeClaimCondition.Operator.ANY, "org", List.of(
-								new ValueClaimCondition("org", "konfigyr"),
-								new PatternClaimCondition("org", "eb.*")
+						new ClaimConditionDefinition.Value("environment", "production"),
+						new ClaimConditionDefinition.Composite(CompositeClaimCondition.Operator.ANY, "org", List.of(
+								new ClaimConditionDefinition.Value("org", "konfigyr"),
+								new ClaimConditionDefinition.Pattern("org", "eb.*")
 						))
 				))
 				.satisfies(it -> assertThat(it.updatedAt())
@@ -724,7 +730,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("b7f2c1d4-3a5e-4c68-9d10-27e8a4f0b913"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("tid", "5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41")));
+						.containsExactly(new ClaimConditionDefinition.Value("tid", "5f1a1d3e-7c1b-4a39-9a3e-0d2c8b5f6e41")));
 	}
 
 	@ParameterizedTest
@@ -801,7 +807,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/octo-org"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("repository_owner", "octo-org")));
+						.containsExactly(new ClaimConditionDefinition.Value("repository_owner", "octo-org")));
 	}
 
 	@ParameterizedTest
@@ -858,7 +864,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("namespace_path", "acme/platform")));
+						.containsExactly(new ClaimConditionDefinition.Value("namespace_path", "acme/platform")));
 	}
 
 	@Test
@@ -876,7 +882,7 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.bodyJson()
 				.convertTo(NamespaceTrustedIssuer.class)
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new PatternClaimCondition("namespace_path", "acme(/.*)?")));
+						.containsExactly(new ClaimConditionDefinition.Pattern("namespace_path", "acme(/.*)?")));
 	}
 
 	@Test

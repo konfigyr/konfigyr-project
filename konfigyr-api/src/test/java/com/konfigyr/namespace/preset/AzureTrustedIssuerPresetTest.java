@@ -1,7 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +40,7 @@ class AzureTrustedIssuerPresetTest {
 				.returns(null, NamespaceTrustedIssuerDefinition::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-azure-app"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
-				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("tid", TENANT)));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ClaimConditionDefinition.Value("tid", TENANT)));
 	}
 
 	@Test
@@ -48,7 +48,7 @@ class AzureTrustedIssuerPresetTest {
 	void shouldNormalizeTenant() {
 		assertThat(preset.apply("Azure", Map.of("tenantId", TrustedIssuerPreset.InputValue.of("  " + TENANT.toUpperCase() + " "))))
 				.returns("https://login.microsoftonline.com/" + TENANT + "/v2.0", NamespaceTrustedIssuerDefinition::issuerUri)
-				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("tid", TENANT)));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ClaimConditionDefinition.Value("tid", TENANT)));
 	}
 
 	@ParameterizedTest

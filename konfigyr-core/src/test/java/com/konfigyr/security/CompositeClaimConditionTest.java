@@ -2,7 +2,6 @@ package com.konfigyr.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,8 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class CompositeClaimConditionTest {
-
-	final JsonMapper mapper = JsonMapper.shared();
 
 	@Test
 	@DisplayName("should require every condition to be satisfied by an array claim with ALL")
@@ -111,28 +108,6 @@ class CompositeClaimConditionTest {
 		assertThatIllegalArgumentException()
 				.isThrownBy(() -> new CompositeClaimCondition(ALL, "groups", List.of(nested)))
 				.withMessageContaining("only combine value and pattern");
-	}
-
-	@Test
-	@DisplayName("should serialize and deserialize as a claim condition")
-	void shouldSerializeAndDeserialize() {
-		final var condition = new CompositeClaimCondition(ANY, "groups", List.of(
-				new ValueClaimCondition("groups", "backend"),
-				new PatternClaimCondition("groups", "platform-.*")
-		));
-
-		final var json = mapper.writeValueAsString(condition);
-
-		assertThat(json)
-				.contains("\"type\":\"composite\"")
-				.contains("\"operator\":\"any\"")
-				.contains("\"claim\":\"groups\"")
-				.contains("\"type\":\"value\"")
-				.contains("\"type\":\"pattern\"");
-
-		assertThat(mapper.readValue(json, ClaimCondition.class))
-				.isInstanceOf(CompositeClaimCondition.class)
-				.isEqualTo(condition);
 	}
 
 }
