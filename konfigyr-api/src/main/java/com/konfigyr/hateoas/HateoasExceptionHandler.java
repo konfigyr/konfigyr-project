@@ -204,11 +204,15 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 	) {
 		if (ex.getCause() instanceof ValueInstantiationException cause
 				&& cause.getCause() instanceof IllegalArgumentException invalid) {
-			final ProblemDetail body = createProblemDetail(ex, HttpStatus.BAD_REQUEST, "Failed to read request",
-					null, null, request);
-			body.setProperty("errors", List.of(ValidationError.pointer(pointer(cause.getPath()), invalid.getMessage())));
+			final String pointer = pointer(cause.getPath());
 
-			return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
+			if (!pointer.isEmpty()) {
+				final ProblemDetail body = createProblemDetail(ex, HttpStatus.BAD_REQUEST, "Failed to read request",
+						null, null, request);
+				body.setProperty("errors", List.of(ValidationError.pointer(pointer, invalid.getMessage())));
+
+				return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
+			}
 		}
 
 		return super.handleHttpMessageNotReadable(ex, headers, status, request);

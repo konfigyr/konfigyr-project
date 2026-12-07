@@ -66,9 +66,8 @@ public interface TrustedIssuerPreset {
 	/**
 	 * A value that a {@link TrustedIssuerPreset} needs from the customer.
 	 * <p>
-	 * An input that feeds a claim declares the {@code claim} and the types of the condition that
-	 * the supplied value can become. The console uses them to render the claim condition builder for it.
-	 * An input without a claim is used by the preset for something else, such as the audience.
+	 * A claim input declares the claim that its value is a condition for and the condition types that
+	 * the value can become. An input without a claim is not a condition.
 	 *
 	 * @param name name of the input
 	 * @param type type of the value
@@ -165,9 +164,9 @@ public interface TrustedIssuerPreset {
 		}
 
 		/**
-		 * Creates the {@link ClaimCondition} that this value stands for.
+		 * Creates the {@link ClaimCondition} for this value.
 		 * <p>
-		 * The value is used as it is, so a preset normalizes it before it calls this method.
+		 * The value is used as it is.
 		 *
 		 * @param claim the claim that the condition applies to
 		 * @return a {@link ValueClaimCondition} or a {@link PatternClaimCondition}, never {@code null}

@@ -181,6 +181,55 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
     expect(await findByText('Claim condition has an invalid pattern')).toBeInTheDocument();
   });
 
+  test('should clear the API error of a claim condition row once the row is edited', async () => {
+    server.use(
+      http.post('http://localhost/api/namespaces/:slug/trusted-issuers', () => HttpResponse.json({
+        status: 400,
+        title: 'Bad request',
+        detail: 'Validation failed',
+        errors: [{ pointer: 'claimConditions[0]', detail: 'Claim condition has an invalid pattern' }],
+      }, { status: 400 })),
+    );
+
+    const user = userEvent.setup();
+    const { getByLabelText, getByRole, findByText, queryByText } = renderWithQueryClient(<ConnectedForm />);
+
+    await user.type(getByLabelText('Name'), 'GitHub');
+    await user.type(getByLabelText('Issuer URI'), 'https://issuer.example.com');
+    await user.type(getByLabelText('Audience'), 'konfigyr');
+    await user.click(getByRole('button', { name: /add condition/i }));
+    await user.type(getByLabelText('Claim'), 'groups');
+    await user.type(getByLabelText('Value or pattern'), 'backend');
+    await user.click(getByRole('button', { name: /create trusted issuer/i }));
+
+    expect(await findByText('Claim condition has an invalid pattern')).toBeInTheDocument();
+
+    await user.type(getByLabelText('Value or pattern'), '-team');
+
+    await waitFor(() => expect(queryByText('Claim condition has an invalid pattern')).not.toBeInTheDocument());
+  });
+
+  test('should remove an entry of a condition that combines several values', async () => {
+    const user = userEvent.setup();
+    const { getByLabelText, getByRole, findByRole, findByLabelText, getAllByLabelText, getAllByRole } = renderWithQueryClient(
+      <TrustedIssuerForm handleSubmit={vi.fn()} />,
+    );
+
+    await user.click(getByRole('button', { name: /add condition/i }));
+    await user.type(getByLabelText('Claim'), 'groups');
+    await user.click(getByRole('combobox', { name: 'Condition type' }));
+    await user.click(await findByRole('option', { name: 'Matches any of' }));
+    await user.type(await findByLabelText('Entry value or pattern'), 'backend');
+    await user.click(getByRole('button', { name: /add entry/i }));
+
+    expect(getAllByLabelText('Entry value or pattern')).toHaveLength(2);
+
+    await user.click(getAllByRole('button', { name: 'Remove entry' })[1]);
+
+    await waitFor(() => expect(getAllByLabelText('Entry value or pattern')).toHaveLength(1));
+    expect(getByLabelText('Entry value or pattern')).toHaveValue('backend');
+  });
+
   test('should only send one request when the form is submitted twice quickly', async () => {
     const requests = vi.fn();
 

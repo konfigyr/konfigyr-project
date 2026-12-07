@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { Button } from '@konfigyr/ui/components/button';
@@ -218,6 +219,32 @@ export function ConditionTypeSelect({ value, options, label, onChange }: {
   );
 }
 
+/**
+ * Shows the error that the API reports for a whole row. The error is cleared as soon as the row is edited,
+ * as none of the inputs of the row owns it.
+ */
+function ConditionRowError({ form, index, row }: { form: any, index: number, row: ConditionFormValue }) {
+  return (
+    <form.Field name={`conditions[${index}]`}>
+      {(field: any) => <ConditionRowErrorMessage field={field} row={row} />}
+    </form.Field>
+  );
+}
+
+function ConditionRowErrorMessage({ field, row }: { field: any, row: ConditionFormValue }) {
+  const serialized = JSON.stringify(row);
+  const errors = field.state.meta.errors as Array<unknown>;
+
+  useEffect(() => {
+    field.setMeta((meta: any) => (
+      Object.values(meta.errorMap ?? {}).some(error => error !== undefined) ? { ...meta, errorMap: {} } : meta
+    ));
+    // the error is cleared when the row changes, not when the error itself arrives
+  }, [serialized]);
+
+  return <FieldError errors={errors.map(normalizeFieldError)} />;
+}
+
 function ConditionEntries({ form, index, entries }: {
   form: any,
   index: number,
@@ -420,9 +447,7 @@ export function ClaimConditionsField({ form, field, conditions, legend, descript
                     <ConditionEntries form={form} index={index} entries={condition.entries ?? []} />
                   )}
 
-                  <form.Field name={`conditions[${index}]`}>
-                    {(error: any) => <FieldError errors={error.state.meta.errors.map(normalizeFieldError)} />}
-                  </form.Field>
+                  <ConditionRowError form={form} index={index} row={condition} />
                 </div>
               );
             }}

@@ -9,14 +9,12 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * A {@link ClaimCondition} that combines several conditions on the same claim.
+ * A {@link ClaimCondition} that combines several conditions on one claim.
  * <p>
- * With the {@link Operator#ALL} operator every condition must be satisfied by the values of the claim, so an
- * array claim must satisfy each of them through one of its elements. With the {@link Operator#ANY} operator
- * one satisfied condition is enough.
+ * With {@link Operator#ALL} every condition must be satisfied by the values of the claim.
+ * With {@link Operator#ANY} one satisfied condition is enough.
  * <p>
- * The composite is flat: it holds only {@link ValueClaimCondition value} and {@link PatternClaimCondition pattern}
- * conditions, and each of them must apply to the claim of the composite.
+ * The conditions must apply to the claim of this condition and can't be composites.
  *
  * @param operator   the way the conditions are combined
  * @param claim      the path of the claim that all the conditions apply to

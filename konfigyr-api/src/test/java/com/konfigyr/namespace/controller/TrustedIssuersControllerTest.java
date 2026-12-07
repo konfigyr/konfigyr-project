@@ -862,6 +862,26 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 
 	@Test
 	@Transactional
+	@DisplayName("should point to the value of a preset input that is blank")
+	void applyPresetWithBlankInput() {
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Azure\",\"inputs\":{\"tenantId\":{\"value\":\" \"}}}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("inputs[tenantId].value")
+						)
+				));
+	}
+
+	@Test
+	@Transactional
 	@DisplayName("should not create trusted issuer from the Azure preset with a pattern for the tenant")
 	void applyAzurePresetWithPattern() {
 		mvc.post().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
