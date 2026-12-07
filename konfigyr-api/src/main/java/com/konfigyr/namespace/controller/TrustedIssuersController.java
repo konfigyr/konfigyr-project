@@ -46,8 +46,8 @@ class TrustedIssuersController {
 	@PreAuthorize("isAdmin(#slug)")
 	PagedModel<EntityModel<NamespaceTrustedIssuer>> find(
 			@PathVariable @NonNull String slug,
-			@RequestParam(required = false) @Nullable String term,
-			@RequestParam(required = false) @Nullable Boolean active,
+			@RequestParam(required = false) String term,
+			@RequestParam(required = false) Boolean active,
 			@NonNull Pageable pageable
 	) {
 		final Namespace namespace = lookupNamespace(slug);
@@ -191,7 +191,8 @@ class TrustedIssuersController {
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
 			@Nullable @Size(max = 20) List<@NotNull ClaimCondition> claimConditions,
 			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge,
-			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms
+			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms,
+			@Nullable Boolean active
 	) {
 
 		NamespaceTrustedIssuerDefinition toDefinition() {
@@ -204,6 +205,7 @@ class TrustedIssuersController {
 					.claimConditions(claimConditions())
 					.maxTokenAge(maxTokenAge())
 					.allowedAlgorithms(allowedAlgorithms())
+					.active(active())
 					.build();
 		}
 

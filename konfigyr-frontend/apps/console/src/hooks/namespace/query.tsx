@@ -18,6 +18,7 @@ import type {
   ServiceCatalog,
   TrustedIssuer,
   TrustedIssuerPreset,
+  TrustedIssuerSearchQuery,
 } from './types';
 
 export const namespaceKeys = {
@@ -29,8 +30,8 @@ export const namespaceKeys = {
     pageable ? ['namespace', slug, 'applications', 'list', pageable] : ['namespace', slug, 'applications', 'list']
   ),
   getNamespaceApplication: (slug: string, id: string) => ['namespace', slug, 'applications', id],
-  getNamespaceTrustedIssuers: (slug: string, pageable?: Pageable) => (
-    pageable ? ['namespace', slug, 'trusted-issuers', 'list', pageable] : ['namespace', slug, 'trusted-issuers', 'list']
+  getNamespaceTrustedIssuers: (slug: string, query?: TrustedIssuerSearchQuery) => (
+    query ? ['namespace', slug, 'trusted-issuers', 'list', query] : ['namespace', slug, 'trusted-issuers', 'list']
   ),
   getNamespaceTrustedIssuer: (slug: string, id: string) => ['namespace', slug, 'trusted-issuers', 'issuer', id],
   getNamespaceTrustedIssuerPresets: (slug: string) => ['namespace', slug, 'trusted-issuers', 'presets'],
@@ -337,12 +338,12 @@ export const useRemoveNamespaceService = (namespace: string) => {
 /**
  * Hook that fetches the trusted issuers of the given namespace.
  */
-export const useGetTrustedIssuers = (slug: string, pageable: Pageable = {}) => {
+export const useGetTrustedIssuers = (slug: string, query: TrustedIssuerSearchQuery = {}) => {
   return useQuery(
     queryOptions({
-      queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug, pageable),
+      queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug, query),
       queryFn: async ({ signal }): Promise<PageResponse<TrustedIssuer>> => {
-        return await request.get(`api/namespaces/${slug}/trusted-issuers`, { signal, searchParams: { ...pageable } })
+        return await request.get(`api/namespaces/${slug}/trusted-issuers`, { signal, searchParams: { ...query } })
           .json<PageResponse<TrustedIssuer>>();
       },
       placeholderData: previousData => previousData,
@@ -425,6 +426,24 @@ export const useUpdateTrustedIssuer = (slug: string, id: string) => {
     },
     onSuccess(issuer: TrustedIssuer) {
       client.setQueryData(namespaceKeys.getNamespaceTrustedIssuer(slug, id), issuer);
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
+    },
+  });
+};
+
+/**
+ * Hook that removes the trusted issuer with the given identifier from the namespace.
+ */
+export const useRemoveTrustedIssuer = (slug: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await request.delete(`api/namespaces/${slug}/trusted-issuers/${id}`);
+      return id;
+    },
+    onSuccess(id: string) {
+      client.removeQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuer(slug, id) });
       return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
     },
   });

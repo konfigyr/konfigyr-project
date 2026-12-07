@@ -1193,6 +1193,41 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	}
 
 	@Test
+	@Transactional
+	@DisplayName("should deactivate and reactivate trusted issuer when updating it")
+	void shouldUpdateTrustedIssuerActiveState() {
+		final var namespace = lookupNamespace("konfigyr");
+		final var builder = NamespaceTrustedIssuerDefinition.builder()
+				.name("Konfigyr CI")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256));
+
+		assertThat(manager.updateTrustedIssuer(namespace, EntityId.from(1), builder.active(false).build()))
+				.returns(false, NamespaceTrustedIssuer::active);
+
+		assertThat(manager.updateTrustedIssuer(namespace, EntityId.from(1), builder.active(true).build()))
+				.returns(true, NamespaceTrustedIssuer::active);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should keep the active state of the trusted issuer when it is not specified in the update")
+	void shouldKeepTrustedIssuerActiveStateWhenNotSpecified() {
+		final var namespace = lookupNamespace("konfigyr");
+		final var builder = NamespaceTrustedIssuerDefinition.builder()
+				.name("Konfigyr CI")
+				.issuerUri("https://ci.konfigyr.com")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256));
+
+		manager.updateTrustedIssuer(namespace, EntityId.from(1), builder.active(false).build());
+
+		assertThat(manager.updateTrustedIssuer(namespace, EntityId.from(1), builder.active(null).build()))
+				.returns(false, NamespaceTrustedIssuer::active);
+	}
+
+	@Test
 	@DisplayName("should fail to update trusted issuer from a different namespace")
 	void shouldNotUpdateTrustedIssuerFromDifferentNamespace(AssertablePublishedEvents events) {
 		final var definition = NamespaceTrustedIssuerDefinition.builder()
@@ -1272,7 +1307,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		assertThatIllegalArgumentException()
 				.isThrownBy(() -> new NamespaceTrustedIssuerDefinition(
 						"Attempt", null, "https://ci.konfigyr.com", null, List.of("konfigyr-api"),
-						List.of(), null, Set.of()
+						List.of(), null, Set.of(), null
 				))
 				.withMessageContaining("allowed algorithms must not be empty");
 	}

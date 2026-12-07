@@ -529,6 +529,25 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	}
 
 	@Test
+	@Transactional
+	@DisplayName("should deactivate trusted issuer when updating it")
+	void deactivateTrustedIssuer() {
+		mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(1).serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Konfigyr CI\",\"issuerUri\":\"https://ci.konfigyr.com\"," +
+						"\"allowedAudiences\":[\"konfigyr-api\"],\"allowedAlgorithms\":[\"RS256\"],\"active\":false}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(NamespaceTrustedIssuer.class)
+				.returns(EntityId.from(1L), NamespaceTrustedIssuer::id)
+				.returns(false, NamespaceTrustedIssuer::active);
+	}
+
+	@Test
 	@DisplayName("should not update unknown trusted issuer")
 	void updateUnknownTrustedIssuer() {
 		mvc.put().uri("/namespaces/{slug}/trusted-issuers/{id}", "konfigyr", EntityId.from(9999).serialize())

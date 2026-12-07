@@ -502,7 +502,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 									.set(NAMESPACE_TRUSTED_ISSUERS.DESCRIPTION, definition.description())
 									.set(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI, definition.issuerUri())
 									.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
-									.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, true)
+									.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, definition.active() == null || definition.active())
 									.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, definition.allowedAudiences(), converters.stringList())
 									.set(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, definition.claimConditions(), converters.claimConditions())
 									.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
@@ -552,6 +552,10 @@ class DefaultNamespaceManager implements NamespaceManager {
 					.set(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, converters.claimConditions().to(definition.claimConditions()))
 					.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
 					.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, converters.algorithms().to(definition.allowedAlgorithms()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, DSL.coalesce(
+							DSL.val(definition.active(), NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE.getDataType()),
+							NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE
+					))
 					.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
 					.where(DSL.and(
 							NAMESPACE_TRUSTED_ISSUERS.ID.eq(id.get()),
