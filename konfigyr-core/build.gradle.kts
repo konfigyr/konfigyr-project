@@ -26,6 +26,8 @@ dependencies {
 
     api(libs.hypersistence.tsid)
 
+    implementation(libs.re2j)
+
     api("commons-codec:commons-codec")
 
     testImplementation(project(":konfigyr-test"))

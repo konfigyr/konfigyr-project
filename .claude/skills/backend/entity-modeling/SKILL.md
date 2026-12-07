@@ -180,8 +180,8 @@ tests the text values of a claim, and is implemented by `ValueClaimCondition` an
 condition can be built from conditions without the evaluating code knowing which kind it holds.
 
 - Each implementation validates itself in its constructor, so an invalid state can't be created.
-- Only the implementations that may be stored or submitted by clients are listed in `@JsonSubTypes`. Conditions that
-  are defined in code only are left out so they can't be persisted.
+- The conditions have no JSON representation. `ClaimConditionDefinition` is the transport and storage type: it doesn't
+  enforce invariants, is validated with Bean Validation and creates the condition with `toCondition()`.
 - The interface is not `sealed` when an implementation lives in another module.
 
 ### Complex Value Objects (Multiple Properties)

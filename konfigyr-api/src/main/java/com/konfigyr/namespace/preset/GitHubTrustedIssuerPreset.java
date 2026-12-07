@@ -66,7 +66,7 @@ final class GitHubTrustedIssuerPreset implements TrustedIssuerPreset {
 				.jwksUri(ISSUER + "/.well-known/jwks")
 				.allowedAudience("https://github.com/" + input.value())
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.claimCondition(input.toClaimCondition(OWNER_CLAIM))
+				.claimCondition(input.toClaimConditionDefinition(OWNER_CLAIM))
 				.build();
 	}
 

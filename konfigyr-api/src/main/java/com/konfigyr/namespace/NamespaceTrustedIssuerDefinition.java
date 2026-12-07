@@ -1,6 +1,6 @@
 package com.konfigyr.namespace;
 
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -42,7 +42,7 @@ public record NamespaceTrustedIssuerDefinition(
 		@NonNull String issuerUri,
 		@Nullable String jwksUri,
 		@NonNull List<String> allowedAudiences,
-		@NonNull List<ClaimCondition> claimConditions,
+		@NonNull List<ClaimConditionDefinition> claimConditions,
 		@Nullable Duration maxTokenAge,
 		@NonNull Set<SignatureAlgorithm> allowedAlgorithms,
 		@Nullable Boolean active
@@ -61,6 +61,7 @@ public record NamespaceTrustedIssuerDefinition(
 		Assert.notEmpty(allowedAlgorithms, "NamespaceTrustedIssuerDefinition allowed algorithms must not be empty");
 		allowedAudiences = List.copyOf(allowedAudiences);
 		claimConditions = List.copyOf(claimConditions);
+		claimConditions.forEach(ClaimConditionDefinition::toCondition);
 		allowedAlgorithms = Collections.unmodifiableSet(EnumSet.copyOf(allowedAlgorithms));
 	}
 
@@ -83,7 +84,7 @@ public record NamespaceTrustedIssuerDefinition(
 		private String issuerUri;
 		private String jwksUri;
 		private final List<String> allowedAudiences = new ArrayList<>();
-		private final List<ClaimCondition> claimConditions = new ArrayList<>();
+		private final List<ClaimConditionDefinition> claimConditions = new ArrayList<>();
 		private Duration maxTokenAge;
 		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
 		private Boolean active;
@@ -176,7 +177,7 @@ public record NamespaceTrustedIssuerDefinition(
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder claimCondition(ClaimCondition condition) {
+		public Builder claimCondition(ClaimConditionDefinition condition) {
 			Assert.notNull(condition, "NamespaceTrustedIssuerDefinition claim condition must not be null");
 			this.claimConditions.add(condition);
 			return this;
@@ -189,7 +190,7 @@ public record NamespaceTrustedIssuerDefinition(
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder claimConditions(@Nullable Collection<? extends ClaimCondition> conditions) {
+		public Builder claimConditions(@Nullable Collection<? extends ClaimConditionDefinition> conditions) {
 			this.claimConditions.clear();
 
 			if (conditions != null) {

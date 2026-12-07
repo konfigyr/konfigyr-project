@@ -2,12 +2,13 @@ package com.konfigyr.security;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import org.hibernate.validator.constraints.URL;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NonNull;
-import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 
 import java.util.List;
@@ -42,9 +43,13 @@ public sealed interface NamespaceApplicationSettings
 	 */
 	record AgentSettings(@NonNull @NotEmpty List<@NotBlank @URL String> redirectUris) implements NamespaceApplicationSettings {
 
+		/**
+		 * Creates agent settings.
+		 *
+		 * @param redirectUris the allowed redirect URIs for the Authorization Code + PKCE flow
+		 */
 		public AgentSettings {
-			Assert.notEmpty(redirectUris, "AgentSettings requires at least one redirect URI");
-			redirectUris = List.copyOf(redirectUris);
+			redirectUris = CollectionUtils.isEmpty(redirectUris) ? List.of() : List.copyOf(redirectUris);
 		}
 
 	}
@@ -64,7 +69,7 @@ public sealed interface NamespaceApplicationSettings
 	 */
 	record WorkloadSettings(
 			@NonNull @NotBlank @URL String issuerUri,
-			@NonNull List<ClaimCondition> conditions
+			@NonNull List<@NotNull @Valid ClaimConditionDefinition> conditions
 	) implements NamespaceApplicationSettings {
 
 		/**
@@ -72,10 +77,8 @@ public sealed interface NamespaceApplicationSettings
 		 *
 		 * @param issuerUri  the OIDC issuer URI of the external identity provider
 		 * @param conditions the claim conditions of the subject token, {@literal null} is treated as none
-		 * @throws IllegalArgumentException when the issuer URI is blank
 		 */
 		public WorkloadSettings {
-			Assert.hasText(issuerUri, "WorkloadSettings requires a non-blank issuer URI");
 			conditions = CollectionUtils.isEmpty(conditions) ? List.of() : List.copyOf(conditions);
 		}
 

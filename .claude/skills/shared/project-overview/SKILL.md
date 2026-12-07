@@ -354,7 +354,7 @@ with `ES384`, so such an issuer needs it added explicitly.
 
 ### Trusted Issuer Claim Conditions
 
-A trusted issuer restricts the subject tokens it accepts with a list of `ClaimCondition`s, the same type that workload
+A trusted issuer restricts the subject tokens it accepts with a list of `ClaimConditionDefinition`s, the same type that workload
 applications use (see *Workload Client Claim Conditions*). They are stored as a jsonb array in
 `namespace_trusted_issuers.claim_conditions` and all of them must be satisfied. The REST API accepts and returns them as
 `claimConditions`, for example `{"claimConditions":[{"type":"value","claim":"environment","value":"production"}]}`, with at
@@ -365,10 +365,11 @@ the JWT decoder converts them to non-text types and the default validators alrea
 Unlike an application, an issuer may have several conditions on the same claim. To require several values of one claim use
 a `CompositeClaimCondition` with the `all` operator, and to accept one of several values use the `any` operator.
 
-An invalid condition is rejected while the request body is read, because the condition constructors validate themselves.
-`HateoasExceptionHandler` turns that into a 400 whose error points to the condition, for example `claimConditions[1]`.
+An invalid condition is rejected by Bean Validation of the `ClaimConditionDefinition`, as a 400 whose error points to the
+field, for example `claimConditions[1].pattern`. The definition is the only JSON form of a condition, the `ClaimCondition`
+classes are created from it with `toCondition()`.
 
-`konfigyr-identity` reads the conditions into the `conditions` of the `TrustedIssuerRegistration` and
+`konfigyr-identity` reads the definitions and creates the conditions of the `TrustedIssuerRegistration` and
 `NimbusTrustedIssuerRegistry.buildDecoder` validates them with the conditions of the client in one
 `ClaimConditionValidator`. A failure is reported as `invalid_request` with the description
 `Invalid subject_token: Subject token claim '{claim}' does not satisfy the required condition`.
@@ -386,7 +387,7 @@ A preset declares its inputs as `TrustedIssuerPreset.Input`s. An input that is a
 and the `conditionTypes` (`value`, `pattern`) that its value can become, so the console can offer the right controls. An
 input without a claim, such as the audience, is used by the preset for something else. The apply request sends a
 `{value, type}` per input and `TrustedIssuerPresets` rejects a type that the input does not allow with a 400.
-`InputValue.toClaimCondition(claim)` creates the `ValueClaimCondition` or `PatternClaimCondition` for the supplied value.
+`InputValue.toClaimConditionDefinition(claim)` creates the value or pattern `ClaimConditionDefinition` for the supplied value.
 
 A preset is only available when the properties it needs are set (`TrustedIssuerPresetProperties`). Otherwise it is
 not listed and applying it responds with a 404. The endpoints are in `TrustedIssuersController`. The behavior of a

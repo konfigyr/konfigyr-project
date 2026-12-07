@@ -1,7 +1,5 @@
 package com.konfigyr.security;
 
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -19,9 +17,7 @@ import java.util.Set;
  * missing claims, array claims and the conversion of claim values to text are handled by the code
  * that evaluates the condition.
  * <p>
- * Only the {@link ValueClaimCondition}, {@link PatternClaimCondition} and {@link CompositeClaimCondition}
- * implementations are registered for JSON serialization, so only they can be persisted or submitted by clients.
- * Other implementations are meant for conditions that are defined in code.
+ * Conditions have no JSON representation, use the {@link ClaimConditionDefinition} to transport or store them.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -30,12 +26,6 @@ import java.util.Set;
  */
 @NullMarked
 @ValueObject
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-@JsonSubTypes({
-		@JsonSubTypes.Type(value = ValueClaimCondition.class, name = "value"),
-		@JsonSubTypes.Type(value = PatternClaimCondition.class, name = "pattern"),
-		@JsonSubTypes.Type(value = CompositeClaimCondition.class, name = "composite")
-})
 public interface ClaimCondition extends Serializable {
 
 	/**

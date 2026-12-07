@@ -7,7 +7,7 @@ import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.*;
 import com.konfigyr.namespace.preset.TrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPresets;
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.support.SearchQuery;
@@ -189,7 +189,7 @@ class TrustedIssuersController {
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
-			@Nullable @Size(max = 20) List<@NotNull ClaimCondition> claimConditions,
+			@Nullable @Size(max = 20) List<@NotNull @Valid ClaimConditionDefinition> claimConditions,
 			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge,
 			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms,
 			@Nullable Boolean active

@@ -1,7 +1,6 @@
 package com.konfigyr.namespace.preset;
 
-import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -13,8 +12,8 @@ class TrustedIssuerPresetInputValueTest {
 	@Test
 	@DisplayName("should create a value condition for a value input")
 	void shouldCreateValueCondition() {
-		assertThat(TrustedIssuerPreset.InputValue.of("acme").toClaimCondition("namespace_path"))
-				.isEqualTo(new ValueClaimCondition("namespace_path", "acme"));
+		assertThat(TrustedIssuerPreset.InputValue.of("acme").toClaimConditionDefinition("namespace_path"))
+				.isEqualTo(new ClaimConditionDefinition.Value("namespace_path", "acme"));
 	}
 
 	@Test
@@ -22,15 +21,15 @@ class TrustedIssuerPresetInputValueTest {
 	void shouldCreatePatternCondition() {
 		final var value = new TrustedIssuerPreset.InputValue("acme(/.*)?", TrustedIssuerPreset.ConditionType.PATTERN);
 
-		assertThat(value.toClaimCondition("namespace_path"))
-				.isEqualTo(new PatternClaimCondition("namespace_path", "acme(/.*)?"));
+		assertThat(value.toClaimConditionDefinition("namespace_path"))
+				.isEqualTo(new ClaimConditionDefinition.Pattern("namespace_path", "acme(/.*)?"));
 	}
 
 	@Test
 	@DisplayName("should use the value as it is")
 	void shouldNotNormalizeValue() {
-		assertThat(TrustedIssuerPreset.InputValue.of(" Acme ").toClaimCondition("namespace_path"))
-				.isEqualTo(new ValueClaimCondition("namespace_path", " Acme "));
+		assertThat(TrustedIssuerPreset.InputValue.of(" Acme ").toClaimConditionDefinition("namespace_path"))
+				.isEqualTo(new ClaimConditionDefinition.Value("namespace_path", " Acme "));
 	}
 
 	@Test
@@ -52,9 +51,9 @@ class TrustedIssuerPresetInputValueTest {
 		final var invalid = new TrustedIssuerPreset.InputValue("acme/(", TrustedIssuerPreset.ConditionType.PATTERN);
 
 		assertThatIllegalArgumentException()
-				.isThrownBy(() -> TrustedIssuerPreset.InputValue.of("acme").toClaimCondition("iss"));
+				.isThrownBy(() -> TrustedIssuerPreset.InputValue.of("acme").toClaimConditionDefinition("iss"));
 		assertThatIllegalArgumentException()
-				.isThrownBy(() -> invalid.toClaimCondition("namespace_path"));
+				.isThrownBy(() -> invalid.toClaimConditionDefinition("namespace_path"));
 	}
 
 }

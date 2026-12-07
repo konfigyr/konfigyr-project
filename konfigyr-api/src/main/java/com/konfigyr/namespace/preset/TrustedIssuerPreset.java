@@ -2,9 +2,7 @@ package com.konfigyr.namespace.preset;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.ClaimCondition;
-import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
@@ -164,26 +162,31 @@ public interface TrustedIssuerPreset {
 		}
 
 		/**
-		 * Creates the {@link ClaimCondition} for this value.
+		 * Creates the {@link ClaimConditionDefinition} for this value.
 		 * <p>
 		 * The value is used as it is.
 		 *
 		 * @param claim the claim that the condition applies to
-		 * @return a {@link ValueClaimCondition} or a {@link PatternClaimCondition}, never {@code null}
+		 * @return a value or a pattern definition, never {@code null}
 		 * @throws IllegalArgumentException when the claim is blank or reserved, or when the value is not a
 		 * valid condition for it, such as an invalid regular expression
 		 */
-		public ClaimCondition toClaimCondition(String claim) {
-			return switch (type) {
-				case VALUE -> new ValueClaimCondition(claim, value);
-				case PATTERN -> new PatternClaimCondition(claim, value);
+		public ClaimConditionDefinition toClaimConditionDefinition(String claim) {
+			final ClaimConditionDefinition definition = switch (type) {
+				case VALUE -> new ClaimConditionDefinition.Value(claim, value);
+				case PATTERN -> new ClaimConditionDefinition.Pattern(claim, value);
 			};
+
+			// the definition doesn't enforce its invariants, so the condition is created to verify them
+			definition.toCondition();
+
+			return definition;
 		}
 
 	}
 
 	/**
-	 * The type of {@link ClaimCondition} that the value of a claim input becomes.
+	 * The type of {@link ClaimConditionDefinition} that the value of a claim input becomes.
 	 */
 	enum ConditionType {
 

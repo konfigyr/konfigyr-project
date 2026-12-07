@@ -5,7 +5,7 @@ import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientId;
 import com.konfigyr.security.NamespaceClientType;
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.jooq.Converter;
 import org.jooq.JSONB;
 import org.jspecify.annotations.NullMarked;
@@ -23,7 +23,7 @@ final class NamespaceConverters {
 	private final Converter<String, NamespaceClientType> clientTypeConverter;
 	private final Converter<String, NamespaceClientId> clientIdConverter;
 	private final Converter<JSONB, List<String>> stringListConverter;
-	private final Converter<JSONB, List<ClaimCondition>> claimConditionsConverter;
+	private final Converter<JSONB, List<ClaimConditionDefinition>> claimConditionsConverter;
 	private final Converter<JSONB, Set<SignatureAlgorithm>> algorithmsConverter;
 	private final Converter<Long, Duration> durationConverter;
 
@@ -38,7 +38,7 @@ final class NamespaceConverters {
 		this.stringListConverter = JsonbConverter.create(mapper,
 				mapper.getTypeFactory().constructCollectionType(List.class, String.class));
 		this.claimConditionsConverter = JsonbConverter.create(mapper,
-				mapper.getTypeFactory().constructCollectionType(List.class, ClaimCondition.class));
+				mapper.getTypeFactory().constructCollectionType(List.class, ClaimConditionDefinition.class));
 		this.algorithmsConverter = JsonbConverter.create(mapper,
 				mapper.getTypeFactory().constructCollectionType(Set.class, SignatureAlgorithm.class));
 		this.durationConverter = DurationConverter.seconds();
@@ -60,7 +60,7 @@ final class NamespaceConverters {
 		return stringListConverter;
 	}
 
-	Converter<JSONB, List<ClaimCondition>> claimConditions() {
+	Converter<JSONB, List<ClaimConditionDefinition>> claimConditions() {
 		return claimConditionsConverter;
 	}
 

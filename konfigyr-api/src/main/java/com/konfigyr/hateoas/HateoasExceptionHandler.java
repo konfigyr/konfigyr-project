@@ -6,7 +6,6 @@ import org.springframework.context.MessageSourceResolvable;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.*;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.AuthorizationServiceException;
@@ -40,8 +39,6 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.exc.ValueInstantiationException;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -197,27 +194,6 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 		return handleExceptionInternal(ex, body, headers, status, request);
 	}
 
-	@Override
-	protected ResponseEntity<@NonNull Object> handleHttpMessageNotReadable(
-			@NonNull HttpMessageNotReadableException ex, @NonNull HttpHeaders headers,
-			@NonNull HttpStatusCode status, @NonNull WebRequest request
-	) {
-		if (ex.getCause() instanceof ValueInstantiationException cause
-				&& cause.getCause() instanceof IllegalArgumentException invalid) {
-			final String pointer = pointer(cause.getPath());
-
-			if (!pointer.isEmpty()) {
-				final ProblemDetail body = createProblemDetail(ex, HttpStatus.BAD_REQUEST, "Failed to read request",
-						null, null, request);
-				body.setProperty("errors", List.of(ValidationError.pointer(pointer, invalid.getMessage())));
-
-				return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
-			}
-		}
-
-		return super.handleHttpMessageNotReadable(ex, headers, status, request);
-	}
-
 	@ExceptionHandler(BindException.class)
 	final ResponseEntity<@NonNull Object> handleBindException(@NonNull BindException ex, @NonNull WebRequest request) {
 		final ProblemDetail body = ErrorResponse.create(ex, HttpStatus.BAD_REQUEST, ex.getMessage())
@@ -324,23 +300,6 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 			return resolvable.getDefaultMessage();
 		}
 		return getMessageSource().getMessage(resolvable, locale);
-	}
-
-	private static String pointer(@NonNull List<JacksonException.Reference> path) {
-		final StringBuilder pointer = new StringBuilder();
-
-		for (JacksonException.Reference reference : path) {
-			if (reference.getIndex() >= 0) {
-				pointer.append('[').append(reference.getIndex()).append(']');
-			} else if (reference.getPropertyName() != null) {
-				if (!pointer.isEmpty()) {
-					pointer.append('.');
-				}
-				pointer.append(reference.getPropertyName());
-			}
-		}
-
-		return pointer.toString();
 	}
 
 	protected static String authoritiesToString(Collection<? extends GrantedAuthority> authorities) {

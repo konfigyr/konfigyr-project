@@ -1,6 +1,6 @@
 package com.konfigyr.namespace;
 
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
 import org.jspecify.annotations.NullMarked;
@@ -18,13 +18,14 @@ import java.util.Set;
  * The following rules apply to a {@link NamespaceClientType#WORKLOAD} application:
  * <ul>
  *     <li>it must have {@link NamespaceApplicationSettings.WorkloadSettings workload settings};</li>
+ *     <li>its claim conditions must be valid;</li>
  *     <li>it must have a claim condition for the {@code sub} claim;</li>
  *     <li>it cannot have more than {@link #MAX_CONDITIONS} claim conditions;</li>
  *     <li>it can't have two claim conditions for the same claim.</li>
  * </ul>
  * Applications of any other type can't have claim conditions.
  * <p>
- * Errors are rejected using the {@link #SETTINGS_REQUIRED}, {@link #CONDITIONS_UNSUPPORTED},
+ * Errors are rejected using the {@link #SETTINGS_REQUIRED}, {@link #CONDITIONS_UNSUPPORTED}, {@link #CONDITIONS_INVALID},
  * {@link #SUBJECT_CONDITION_REQUIRED}, {@link #CONDITIONS_LIMIT_EXCEEDED} and {@link #CONDITIONS_DUPLICATED} error codes,
  * so that the messages can be translated. The target of the {@link Errors} should resolve the
  * {@code settings} and {@code settings.conditions} fields of the definition, for example
@@ -53,6 +54,11 @@ final class NamespaceApplicationValidator {
 	 * Error code used when an application that is not a workload has claim conditions.
 	 */
 	static final String CONDITIONS_UNSUPPORTED = CODE_PREFIX + "CONDITIONS_UNSUPPORTED";
+
+	/**
+	 * Error code used when a workload application has a claim condition that can't be created from its definition.
+	 */
+	static final String CONDITIONS_INVALID = CODE_PREFIX + "CONDITIONS_INVALID";
 
 	/**
 	 * Error code used when a workload application has no claim condition for the {@code sub} claim.
@@ -102,7 +108,15 @@ final class NamespaceApplicationValidator {
 		validateConditions(workload.conditions(), errors);
 	}
 
-	private static void validateConditions(List<ClaimCondition> conditions, Errors errors) {
+	private static void validateConditions(List<ClaimConditionDefinition> conditions, Errors errors) {
+		for (final ClaimConditionDefinition condition : conditions) {
+			try {
+				condition.toCondition();
+			} catch (IllegalArgumentException ex) {
+				errors.rejectValue(CONDITIONS, CONDITIONS_INVALID, new Object[] { ex.getMessage() }, ex.getMessage());
+			}
+		}
+
 		if (conditions.stream().noneMatch(condition -> StandardClaimNames.SUB.equals(condition.claim()))) {
 			errors.rejectValue(CONDITIONS, SUBJECT_CONDITION_REQUIRED,
 					"Workload applications must have a claim condition for the sub claim");
@@ -115,7 +129,7 @@ final class NamespaceApplicationValidator {
 
 		final Set<String> claims = new HashSet<>();
 
-		if (!conditions.stream().map(ClaimCondition::claim).allMatch(claims::add)) {
+		if (!conditions.stream().map(ClaimConditionDefinition::claim).allMatch(claims::add)) {
 			errors.rejectValue(CONDITIONS, CONDITIONS_DUPLICATED,
 					"Workload applications cannot have more than one claim condition for the same claim");
 		}

@@ -25,6 +25,7 @@ konfigyr-mail        = "1.1.0"
 bmuschko-docker      = "10.0.0"
 studer-jooq          = "10.2.1"
 mcp                  = "2.2.0"
+re2j                 = "1.9"
 
 [libraries]
 spring-boot-bom          = { group = "org.springframework.boot",                        name = "spring-boot-dependencies",           version.ref = "spring-boot" }
@@ -55,6 +56,7 @@ tink                     = { group = "com.google.crypto.tink",                  
 konfigyr-artifactory     = { group = "com.konfigyr",                                    name = "konfigyr-artifactory",               version.ref = "konfigyr-artifactory" }
 konfigyr-mail-test       = { group = "com.konfigyr",                                    name = "konfigyr-mail-test",                 version.ref = "konfigyr-mail" }
 mcp-sdk                  = { group = "io.modelcontextprotocol.sdk",                     name = "mcp",                                version.ref = "mcp" }
+re2j                     = { group = "com.google.re2j",                                 name = "re2j",                               version.ref = "re2j" }
 
 [plugins]
 spring-boot     = { id = "org.springframework.boot",        version.ref = "spring-boot" }

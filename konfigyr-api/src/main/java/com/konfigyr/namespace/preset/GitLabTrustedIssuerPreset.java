@@ -1,9 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.ClaimCondition;
-import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -73,7 +71,7 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, InputValue> values) {
 		final String instance = instance(values.get(INSTANCE_URL).value());
 		final String audience = StringUtils.strip(values.get(AUDIENCE).value());
-		final ClaimCondition condition = condition(values.get(NAMESPACE_PATH));
+		final ClaimConditionDefinition condition = condition(values.get(NAMESPACE_PATH));
 
 		if (StringUtils.isBlank(audience)) {
 			throw new TrustedIssuerPresetInputException(this, AUDIENCE, "must not be blank");
@@ -90,7 +88,7 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 				.build();
 	}
 
-	private ClaimCondition condition(InputValue input) {
+	private ClaimConditionDefinition condition(InputValue input) {
 		final InputValue path = input.map(StringUtils::strip);
 
 		if (path.type() == ConditionType.VALUE && !PATH.matcher(path.value()).matches()) {
@@ -99,19 +97,19 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 		}
 
 		try {
-			return path.toClaimCondition(NAMESPACE_PATH);
+			return path.toClaimConditionDefinition(NAMESPACE_PATH);
 		} catch (IllegalArgumentException ex) {
 			throw new TrustedIssuerPresetInputException(this, NAMESPACE_PATH,
 					"must be a valid regular expression for the path of a GitLab group or user");
 		}
 	}
 
-	private static String describe(ClaimCondition condition, String instance) {
-		if (condition instanceof PatternClaimCondition pattern) {
+	private static String describe(ClaimConditionDefinition condition, String instance) {
+		if (condition instanceof ClaimConditionDefinition.Pattern pattern) {
 			return "GitLab CI/CD pipelines of paths matching " + pattern.pattern() + " on " + instance;
 		}
 
-		return "GitLab CI/CD pipelines of " + ((ValueClaimCondition) condition).value() + " on " + instance;
+		return "GitLab CI/CD pipelines of " + ((ClaimConditionDefinition.Value) condition).value() + " on " + instance;
 	}
 
 	private String instance(String value) {

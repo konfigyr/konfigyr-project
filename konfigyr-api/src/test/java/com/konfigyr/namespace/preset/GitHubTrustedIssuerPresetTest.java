@@ -1,7 +1,7 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.ValueClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +38,7 @@ class GitHubTrustedIssuerPresetTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/octo-org"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.RS256))
 				.satisfies(it -> assertThat(it.claimConditions())
-						.containsExactly(new ValueClaimCondition("repository_owner", "octo-org")));
+						.containsExactly(new ClaimConditionDefinition.Value("repository_owner", "octo-org")));
 	}
 
 	@Test
@@ -46,7 +46,7 @@ class GitHubTrustedIssuerPresetTest {
 	void shouldKeepOwnerCase() {
 		assertThat(preset.apply("GitHub", Map.of("owner", TrustedIssuerPreset.InputValue.of("  Octo-Org "))))
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("https://github.com/Octo-Org"))
-				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ValueClaimCondition("repository_owner", "Octo-Org")));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(new ClaimConditionDefinition.Value("repository_owner", "Octo-Org")));
 	}
 
 	@ParameterizedTest
@@ -68,7 +68,7 @@ class GitHubTrustedIssuerPresetTest {
 		final var owner = "a".repeat(39);
 
 		assertThat(preset.apply("GitHub", Map.of("owner", TrustedIssuerPreset.InputValue.of(owner))).claimConditions())
-				.containsExactly(new ValueClaimCondition("repository_owner", owner));
+				.containsExactly(new ClaimConditionDefinition.Value("repository_owner", owner));
 	}
 
 }

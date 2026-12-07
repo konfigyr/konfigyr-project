@@ -1,7 +1,7 @@
 package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityId;
-import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.support.SearchQuery;
 import org.jmolecules.ddd.annotation.Association;
 import org.jmolecules.ddd.annotation.Entity;
@@ -54,7 +54,7 @@ public record NamespaceTrustedIssuer(
 		@Nullable String jwksUri,
 		boolean active,
 		@NonNull List<String> allowedAudiences,
-		@NonNull List<ClaimCondition> claimConditions,
+		@NonNull List<ClaimConditionDefinition> claimConditions,
 		@Nullable Duration maxTokenAge,
 		@NonNull Set<SignatureAlgorithm> allowedAlgorithms,
 		@Nullable OffsetDateTime createdAt,
@@ -106,7 +106,7 @@ public record NamespaceTrustedIssuer(
 		private String jwksUri;
 		private boolean active = true;
 		private final List<String> allowedAudiences = new ArrayList<>();
-		private final List<ClaimCondition> claimConditions = new ArrayList<>();
+		private final List<ClaimConditionDefinition> claimConditions = new ArrayList<>();
 		private Duration maxTokenAge;
 		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
 		private OffsetDateTime createdAt;
@@ -280,7 +280,7 @@ public record NamespaceTrustedIssuer(
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder claimCondition(ClaimCondition condition) {
+		public Builder claimCondition(ClaimConditionDefinition condition) {
 			Assert.notNull(condition, "NamespaceTrustedIssuer claim condition must not be null");
 			this.claimConditions.add(condition);
 			return this;
@@ -293,7 +293,7 @@ public record NamespaceTrustedIssuer(
 		 * @return this builder
 		 */
 		@NonNull
-		public Builder claimConditions(@Nullable Collection<? extends ClaimCondition> conditions) {
+		public Builder claimConditions(@Nullable Collection<? extends ClaimConditionDefinition> conditions) {
 			this.claimConditions.clear();
 
 			if (conditions != null) {

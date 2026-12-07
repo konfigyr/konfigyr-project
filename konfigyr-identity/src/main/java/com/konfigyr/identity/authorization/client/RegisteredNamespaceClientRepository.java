@@ -4,6 +4,7 @@ import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.authorization.AuthorizationProperties;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.ClaimConditionDefinition;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientId;
 import com.konfigyr.security.NamespaceClientType;
@@ -162,14 +163,16 @@ public class RegisteredNamespaceClientRepository implements RegisteredClientRepo
 	}
 
 	private static void applyWorkloadSettings(ClientSettings.Builder builder, NamespaceApplicationSettings settings) {
-		if (settings instanceof NamespaceApplicationSettings.WorkloadSettings workload) {
-			RegisteredClientSettings.mapper().from(workload.issuerUri())
+		if (settings instanceof NamespaceApplicationSettings.WorkloadSettings(
+				String issuerUri, List<ClaimConditionDefinition> conditions
+		)) {
+			RegisteredClientSettings.mapper().from(issuerUri)
 					.whenHasText()
 					.to(uri -> builder.setting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI, uri));
 
-			RegisteredClientSettings.mapper().from(workload.conditions())
+			RegisteredClientSettings.mapper().from(conditions.stream().map(ClaimConditionDefinition::toCondition).toList())
 					.whenNot(List::isEmpty)
-					.to(conditions -> builder.setting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS, conditions));
+					.to(it -> builder.setting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS, it));
 		}
 	}
 
