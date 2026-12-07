@@ -52,6 +52,18 @@ class NamespaceApplicationSettingsTest {
 	}
 
 	@Test
+	@DisplayName("should treat missing WorkloadSettings conditions as none")
+	void shouldTreatMissingConditionsAsNone() {
+		final var json = """
+				{"type":"workload","issuerUri":"https://gitlab.com"}
+				""";
+
+		assertThat(mapper.readValue(json, NamespaceApplicationSettings.class))
+				.isInstanceOfSatisfying(NamespaceApplicationSettings.WorkloadSettings.class,
+						workload -> assertThat(workload.conditions()).isEmpty());
+	}
+
+	@Test
 	@DisplayName("should serialize and deserialize WorkloadSettings with claim conditions")
 	void shouldSerializeAndDeserializeWorkloadSettingsWithConditions() {
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(

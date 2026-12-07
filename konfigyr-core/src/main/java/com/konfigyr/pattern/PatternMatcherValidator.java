@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Bean Validation constraint validator for {@link ValidPatternMatcher}.
  * <p>
- * The value is valid when it is {@code null} or when it can be compiled by {@link PatternMatcher}.
+ * The value is valid when it is {@code null} or blank, or when it can be compiled by {@link PatternMatcher}.
  *
  * @author Vladimir Spasic
  * @since 1.0
@@ -18,7 +18,7 @@ public final class PatternMatcherValidator implements ConstraintValidator<ValidP
 
 	@Override
 	public boolean isValid(@Nullable String value, ConstraintValidatorContext context) {
-		if (value == null) {
+		if (value == null || value.isBlank()) {
 			return true;
 		}
 

@@ -13,7 +13,7 @@ import java.lang.annotation.*;
  * Invalid syntax, lookarounds, backreferences, patterns that are too long and patterns
  * that are too complex are rejected.
  * <p>
- * A {@code null} value is valid, use {@code @NotNull} or {@code @NotBlank} to reject it.
+ * A {@code null} or blank value is valid, use {@code @NotNull} or {@code @NotBlank} to reject it.
  *
  * @author Vladimir Spasic
  * @since 1.0

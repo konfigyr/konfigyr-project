@@ -61,6 +61,7 @@ public record NamespaceTrustedIssuerDefinition(
 		Assert.notEmpty(allowedAlgorithms, "NamespaceTrustedIssuerDefinition allowed algorithms must not be empty");
 		allowedAudiences = List.copyOf(allowedAudiences);
 		claimConditions = List.copyOf(claimConditions);
+		claimConditions.forEach(ClaimConditionDefinition::toCondition);
 		allowedAlgorithms = Collections.unmodifiableSet(EnumSet.copyOf(allowedAlgorithms));
 	}
 

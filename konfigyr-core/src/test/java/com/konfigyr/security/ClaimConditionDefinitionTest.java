@@ -52,6 +52,7 @@ class ClaimConditionDefinitionTest {
 	@DisplayName("should report blank values and invalid patterns")
 	void shouldValidateValuesAndPatterns() {
 		assertThat(messages(new Value("sub", " "))).containsExactly("value: must not be blank");
+		assertThat(messages(new Pattern("sub", " "))).containsExactly("pattern: must not be blank");
 		assertThat(messages(new Pattern("sub", "[unclosed"))).containsExactly("pattern: invalid or unsafe regular expression");
 		assertThat(messages(new Pattern("sub", "(?=lookahead)"))).containsExactly("pattern: invalid or unsafe regular expression");
 	}

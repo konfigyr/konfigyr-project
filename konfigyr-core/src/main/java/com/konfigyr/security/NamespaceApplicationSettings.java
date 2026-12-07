@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import org.hibernate.validator.constraints.URL;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NonNull;
+import org.springframework.util.CollectionUtils;
 
 import java.util.List;
 
@@ -42,6 +43,15 @@ public sealed interface NamespaceApplicationSettings
 	 */
 	record AgentSettings(@NonNull @NotEmpty List<@NotBlank @URL String> redirectUris) implements NamespaceApplicationSettings {
 
+		/**
+		 * Creates agent settings.
+		 *
+		 * @param redirectUris the allowed redirect URIs for the Authorization Code + PKCE flow
+		 */
+		public AgentSettings {
+			redirectUris = CollectionUtils.isEmpty(redirectUris) ? List.of() : List.copyOf(redirectUris);
+		}
+
 	}
 
 	/**
@@ -61,6 +71,16 @@ public sealed interface NamespaceApplicationSettings
 			@NonNull @NotBlank @URL String issuerUri,
 			@NonNull List<@NotNull @Valid ClaimConditionDefinition> conditions
 	) implements NamespaceApplicationSettings {
+
+		/**
+		 * Creates workload settings.
+		 *
+		 * @param issuerUri  the OIDC issuer URI of the external identity provider
+		 * @param conditions the claim conditions of the subject token, {@literal null} is treated as none
+		 */
+		public WorkloadSettings {
+			conditions = CollectionUtils.isEmpty(conditions) ? List.of() : List.copyOf(conditions);
+		}
 
 	}
 

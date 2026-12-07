@@ -98,6 +98,16 @@ class NamespaceApplicationValidatorTest {
 	}
 
 	@Test
+	@DisplayName("should reject a workload application with a claim condition that can't be created")
+	void rejectsInvalidConditions() {
+		assertThat(validate(NamespaceClientType.WORKLOAD, workload(SUBJECT, new ClaimConditionDefinition.Pattern("groups", "[unclosed"))))
+				.satisfies(errors -> assertThat(errors.getFieldErrors())
+						.singleElement()
+						.returns("settings.conditions", error -> error.getField())
+						.returns(NamespaceApplicationValidator.CONDITIONS_INVALID, error -> error.getCode()));
+	}
+
+	@Test
 	@DisplayName("should report every violated rule of a workload application")
 	void reportsAllViolations() {
 		final var conditions = IntStream.rangeClosed(1, NamespaceApplicationValidator.MAX_CONDITIONS + 1)

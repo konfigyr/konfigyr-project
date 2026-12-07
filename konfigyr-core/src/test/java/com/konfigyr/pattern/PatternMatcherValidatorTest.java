@@ -20,6 +20,13 @@ import static org.assertj.core.api.Assertions.assertThatIterable;
 class PatternMatcherValidatorTest {
 
 	@Test
+	@DisplayName("Blank value passes; blank reporting is left to @NotBlank")
+	void blankValuePasses() {
+		assertValidationResult(new Request(" "))
+				.isEmpty();
+	}
+
+	@Test
 	@DisplayName("Valid pattern passes validation")
 	void validPatternPasses() {
 		assertValidationResult(new Request("^(admin|editor)$"))
@@ -48,12 +55,10 @@ class PatternMatcherValidatorTest {
 				.containsExactly("must not be blank");
 
 		assertValidationResult(new AggregateRequest("  "))
-				.satisfiesOnlyOnce(assertConstraintViolation())
 				.extracting(ConstraintViolation::getMessage)
 				.containsExactlyInAnyOrder(
 						"must not be blank",
-						"size must be between 6 and 12",
-						"invalid or unsafe regular expression"
+						"size must be between 6 and 12"
 				);
 
 		assertValidationResult(new AggregateRequest("abc"))
