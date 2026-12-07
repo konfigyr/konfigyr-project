@@ -2,6 +2,7 @@ package com.konfigyr.security;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.konfigyr.pattern.PatternMatcher;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -10,7 +11,6 @@ import org.springframework.util.Assert;
 import java.io.Serial;
 import java.util.Collection;
 import java.util.Objects;
-import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
@@ -32,7 +32,7 @@ public final class PatternClaimCondition implements ClaimCondition {
 	private static final long serialVersionUID = 5398150382724106432L;
 
 	private final String claim;
-	private final Pattern pattern;
+	private final PatternMatcher pattern;
 
 	/**
 	 * Creates a new condition.
@@ -48,7 +48,7 @@ public final class PatternClaimCondition implements ClaimCondition {
 		Assert.hasText(pattern, () -> "Claim condition '%s' must not have a blank pattern".formatted(claim));
 
 		try {
-			this.pattern = Pattern.compile(pattern);
+			this.pattern = PatternMatcher.compile(pattern);
 		} catch (PatternSyntaxException ex) {
 			throw new IllegalArgumentException(
 					"Claim condition '%s' has an invalid pattern: %s".formatted(claim, ex.getDescription()), ex
@@ -76,7 +76,7 @@ public final class PatternClaimCondition implements ClaimCondition {
 
 	@Override
 	public boolean matches(Collection<String> values) {
-		return values.stream().anyMatch(value -> pattern.matcher(value).matches());
+		return values.stream().anyMatch(pattern::matches);
 	}
 
 	@Override
