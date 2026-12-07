@@ -297,8 +297,8 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Created.class)
-				.matching(KeysetManagementEvent::id, keyset.id())
-				.matching(KeysetManagementEvent::namespace, EntityId.from(2));
+				.matchingValue(KeysetManagementEvent::id, keyset.id())
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(2));
 	}
 
 	@Test
@@ -380,9 +380,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Deactivated.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(1))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(1))
-				.matching(KeysetManagementEvent.Deactivated::key, "106475");
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(1))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(1))
+				.matchingValue(KeysetManagementEvent.Deactivated::key, "106475");
 	}
 
 	@Test
@@ -401,9 +401,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Destroyed.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(1))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(1))
-				.matching(KeysetManagementEvent.Destroyed::key, "106475");
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(1))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(1))
+				.matchingValue(KeysetManagementEvent.Destroyed::key, "106475");
 	}
 
 	@Test
@@ -422,9 +422,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Destroyed.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(3))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(2))
-				.matching(KeysetManagementEvent.Destroyed::key, "374108");
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(3))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(2))
+				.matchingValue(KeysetManagementEvent.Destroyed::key, "374108");
 	}
 
 	@Test
@@ -443,9 +443,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Reactivated.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(3))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(2))
-				.matching(KeysetManagementEvent.Reactivated::key, "374108");
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(3))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(2))
+				.matchingValue(KeysetManagementEvent.Reactivated::key, "374108");
 	}
 
 	@Test
@@ -464,9 +464,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Restored.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(4))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(2))
-				.matching(KeysetManagementEvent.Restored::key, "162009");
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(4))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(2))
+				.matchingValue(KeysetManagementEvent.Restored::key, "162009");
 	}
 
 	@Test
@@ -503,9 +503,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Destroyed.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(3))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(2))
-				.matching(KeysetManagementEvent.Destroyed::key, "374108");
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(3))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(2))
+				.matchingValue(KeysetManagementEvent.Destroyed::key, "374108");
 	}
 
 	@Test
@@ -588,8 +588,8 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Rotated.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(1))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(1));
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(1))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(1));
 	}
 
 	@Transactional
@@ -607,8 +607,8 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Rotated.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(id))
-				.matching(KeysetManagementEvent::namespace, namespace.id());
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(id))
+				.matchingValue(KeysetManagementEvent::namespace, namespace.id());
 	}
 
 	@Test
@@ -654,8 +654,8 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(KeysetManagementEvent.Deleted.class)
-				.matching(KeysetManagementEvent::id, EntityId.from(2))
-				.matching(KeysetManagementEvent::namespace, EntityId.from(2));
+				.matchingValue(KeysetManagementEvent::id, EntityId.from(2))
+				.matchingValue(KeysetManagementEvent::namespace, EntityId.from(2));
 	}
 
 	@Test

@@ -24,10 +24,10 @@ jobs:
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v6.4.1
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v6
         with:
-          java-version: 25
+          java-version: 27
           distribution: 'temurin'
 
       - name: Set up Gradle
@@ -78,10 +78,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v6
         with:
-          java-version: 25
+          java-version: 27
           distribution: 'temurin'
 
       - name: Set up Gradle

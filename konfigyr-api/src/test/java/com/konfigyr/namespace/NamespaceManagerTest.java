@@ -197,7 +197,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.Created.class)
-				.matching(NamespaceEvent::id, namespace.id());
+				.matchingValue(NamespaceEvent::id, namespace.id());
 
 		assertThat(members.find(namespace))
 				.isNotNull()
@@ -333,9 +333,9 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.Renamed.class)
-				.matching(NamespaceEvent::id, EntityId.from(2))
-				.matching(NamespaceEvent.Renamed::from, Slug.slugify("konfigyr"))
-				.matching(NamespaceEvent.Renamed::to, Slug.slugify("konfigyr-renamed"));
+				.matchingValue(NamespaceEvent::id, EntityId.from(2))
+				.matchingValue(NamespaceEvent.Renamed::from, Slug.slugify("konfigyr"))
+				.matchingValue(NamespaceEvent.Renamed::to, Slug.slugify("konfigyr-renamed"));
 	}
 
 	@Test
@@ -386,7 +386,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.Deleted.class)
-				.matching(EntityEvent::id, EntityId.from(2));
+				.matchingValue(EntityEvent::id, EntityId.from(2));
 	}
 
 	@Test
@@ -598,8 +598,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationCreated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationCreated::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationCreated::application, application);
 	}
 
 	@Test
@@ -641,8 +641,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationCreated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationCreated::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationCreated::application, application);
 	}
 
 	@Test
@@ -688,8 +688,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationCreated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationCreated::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationCreated::application, application);
 	}
 
 	@Test
@@ -721,8 +721,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationCreated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationCreated::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationCreated::application, application);
 	}
 
 	@Test
@@ -755,8 +755,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationCreated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationCreated::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationCreated::application, application);
 	}
 
 	@Test
@@ -794,8 +794,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationUpdated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationUpdated::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationUpdated::application, application);
 	}
 
 	@Test
@@ -913,8 +913,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationReset.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.ApplicationReset::application, application);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.ApplicationReset::application, application);
 	}
 
 	@Test
@@ -949,8 +949,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.ApplicationRemoved.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(event -> event.application().id(), EntityId.from(1));
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(event -> event.application().id(), EntityId.from(1));
 	}
 
 	@Test
@@ -1114,8 +1114,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.TrustedIssuerCreated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.TrustedIssuerCreated::issuer, issuer);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.TrustedIssuerCreated::issuer, issuer);
 	}
 
 	@Test
@@ -1188,8 +1188,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.TrustedIssuerUpdated.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(NamespaceEvent.TrustedIssuerUpdated::issuer, issuer);
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(NamespaceEvent.TrustedIssuerUpdated::issuer, issuer);
 	}
 
 	@Test
@@ -1316,8 +1316,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.TrustedIssuerRemoved.class)
-				.matching(NamespaceEvent::get, namespace)
-				.matching(event -> event.issuer().id(), EntityId.from(1));
+				.matchingValue(NamespaceEvent::get, namespace)
+				.matchingValue(event -> event.issuer().id(), EntityId.from(1));
 	}
 
 	@Test

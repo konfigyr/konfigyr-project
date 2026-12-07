@@ -44,7 +44,7 @@ subprojects {
     }
 
     configure<LombokExtension> {
-        version.set("1.18.44")
+        version.set("1.18.48")
     }
 
     dependencies {
@@ -71,6 +71,8 @@ subprojects {
             implementation(catalog.commons.compress)
             // Pulled in transitively by the checkstyle tool JVM; pinned to suppress CVE alerts.
             implementation(catalog.guava)
+            // Pulled in transitively by Spring Modulith; pinned to read Java 27 class files.
+            implementation(catalog.archunit)
         }
     }
 
@@ -78,7 +80,7 @@ subprojects {
         withJavadocJar()
         withSourcesJar()
         toolchain {
-            languageVersion = JavaLanguageVersion.of(25)
+            languageVersion = JavaLanguageVersion.of(27)
         }
     }
 
