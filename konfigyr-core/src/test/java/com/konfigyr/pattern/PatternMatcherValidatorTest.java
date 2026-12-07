@@ -110,7 +110,8 @@ class PatternMatcherValidatorTest {
 		};
 	}
 
-	interface ValidationGroup {}
+	interface ValidationGroup {
+	}
 
 	record Request(@ValidPatternMatcher String pattern) {
 	}
