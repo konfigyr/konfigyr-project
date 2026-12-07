@@ -46,8 +46,46 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerPresetForm/>'
     await user.click(getByRole('button', { name: /create trusted issuer/i }));
 
     await waitFor(() => {
-      expect(handleSubmit).toHaveBeenCalledWith({ name: 'Azure prod', inputs: { tenantId: TENANT } });
+      expect(handleSubmit).toHaveBeenCalledWith({
+        name: 'Azure prod',
+        inputs: { tenantId: { value: TENANT, type: 'value' } },
+      });
     });
+  });
+
+  test('should submit a pattern for an input that allows one and leave the type off the other inputs', async () => {
+    const handleSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { getByLabelText, getByRole, findByRole } = renderWithQueryClient(
+      <TrustedIssuerPresetForm preset={trustedIssuers.gitlabPreset} handleSubmit={handleSubmit} />,
+    );
+
+    await user.type(getByLabelText('Name'), 'GitLab');
+    await user.type(getByLabelText('Instance url'), 'https://gitlab.com');
+    await user.click(getByRole('combobox', { name: 'Condition type' }));
+    await user.click(await findByRole('option', { name: 'Matches pattern' }));
+    await user.type(getByLabelText('Namespace path'), 'acme(/.*)?');
+    await user.type(getByLabelText('Audience'), 'konfigyr');
+    await user.click(getByRole('button', { name: /create trusted issuer/i }));
+
+    await waitFor(() => {
+      expect(handleSubmit).toHaveBeenCalledWith({
+        name: 'GitLab',
+        inputs: {
+          instance_url: { value: 'https://gitlab.com', type: undefined },
+          namespace_path: { value: 'acme(/.*)?', type: 'pattern' },
+          audience: { value: 'konfigyr', type: undefined },
+        },
+      });
+    });
+  });
+
+  test('should not offer a condition type for an input that allows only one', () => {
+    const { queryByRole } = renderWithQueryClient(
+      <TrustedIssuerPresetForm preset={trustedIssuers.azurePreset} handleSubmit={vi.fn()} />,
+    );
+
+    expect(queryByRole('combobox', { name: 'Condition type' })).not.toBeInTheDocument();
   });
 
   test('should not submit an input that is not a GUID', async () => {
@@ -132,16 +170,17 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerPresetForm/>'
 
   test('should validate the name and every input of the preset', () => {
     const schema = createPresetSchema(trustedIssuers.azurePreset);
-    const invalid = schema.safeParse({ name: 'ab', inputs: { tenantId: 'common' } });
+    const invalid = schema.safeParse({ name: 'ab', inputs: { tenantId: 'common' }, types: { tenantId: 'value' } });
 
     expect(invalid.success).toBe(false);
     expect(invalid.error?.issues.map(issue => issue.path.join('.')).sort()).toEqual(['inputs.tenantId', 'name']);
-    expect(schema.safeParse({ name: 'Azure', inputs: { tenantId: TENANT } }).success).toBe(true);
+    expect(schema.safeParse({ name: 'Azure', inputs: { tenantId: TENANT }, types: { tenantId: 'value' } }).success).toBe(true);
   });
 
   test('should resolve API pointers to preset form fields', () => {
     expect(resolvePresetPointer('name')).toBe('name');
     expect(resolvePresetPointer('inputs[tenantId]')).toBe('inputs.tenantId');
+    expect(resolvePresetPointer('inputs[tenantId].value')).toBe('inputs.tenantId');
     expect(resolvePresetPointer('unknown')).toBeUndefined();
   });
 });

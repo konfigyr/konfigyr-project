@@ -211,12 +211,22 @@ export function ApplicationDetails ({ namespace, application }: ApplicationDetai
                       <div className="flex flex-wrap items-center gap-2 ">
                         <code className="rounded bg-muted px-1.5 py-0.5">{condition.claim}</code>
                         <span className="text-muted-foreground">
-                          {condition.type === 'value'
-                            ? <FormattedMessage defaultMessage="equals" description="Claim condition type that matches an exact value" />
-                            : <FormattedMessage defaultMessage="matches" description="Claim condition type that matches a pattern" />}
+                          {condition.type === 'value' && (
+                            <FormattedMessage defaultMessage="equals" description="Claim condition type that matches an exact value" />
+                          )}
+                          {condition.type === 'pattern' && (
+                            <FormattedMessage defaultMessage="matches" description="Claim condition type that matches a pattern" />
+                          )}
+                          {condition.type === 'composite' && (condition.operator === 'all'
+                            ? <FormattedMessage defaultMessage="matches all of" description="Claim condition type that requires every entry to be satisfied" />
+                            : <FormattedMessage defaultMessage="matches any of" description="Claim condition type that requires one entry to be satisfied" />)}
                         </span>
                         <code className="rounded bg-muted px-1.5 py-0.5 break-all">
-                          {condition.type === 'value' ? condition.value : condition.pattern}
+                          {condition.type === 'value' && condition.value}
+                          {condition.type === 'pattern' && condition.pattern}
+                          {condition.type === 'composite' && condition.conditions
+                            .map(entry => entry.type === 'value' ? entry.value : `/${entry.pattern}/`)
+                            .join(', ')}
                         </code>
                       </div>
                     </li>

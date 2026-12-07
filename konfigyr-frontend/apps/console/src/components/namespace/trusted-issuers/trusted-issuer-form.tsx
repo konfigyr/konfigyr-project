@@ -3,8 +3,13 @@ import { useRef } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useErrorNotification } from '@konfigyr/components/error';
-import { RESERVED_CLAIMS } from '@konfigyr/components/namespace/applications/application-conditions-field';
 import { issuerUriSchema } from '@konfigyr/components/namespace/applications/application-form';
+import {
+  ClaimConditionsField,
+  toClaimCondition,
+  toConditionFormValue,
+  validateConditions,
+} from '@konfigyr/components/namespace/conditions/claim-conditions-field';
 import { Button } from '@konfigyr/ui/components/button';
 import { Checkbox } from '@konfigyr/ui/components/checkbox';
 import {
@@ -29,6 +34,7 @@ import { CreateTrustedIssuerLabel, UpdateTrustedIssuerLabel } from './messages';
 import { toServerFormErrors } from './errors';
 
 import type { ReactNode } from 'react';
+import type { ConditionFormValue } from '@konfigyr/components/namespace/conditions/claim-conditions-field';
 import type { CreateTrustedIssuer, SignatureAlgorithm, TrustedIssuer } from '@konfigyr/hooks/types';
 
 export const SIGNATURE_ALGORITHMS: Array<SignatureAlgorithm> = [
@@ -36,18 +42,7 @@ export const SIGNATURE_ALGORITHMS: Array<SignatureAlgorithm> = [
 ];
 
 export const MAX_AUDIENCES = 10;
-export const MAX_CLAIMS = 20;
-export const MAX_CLAIM_VALUES = 20;
 export const MAX_TOKEN_AGE_MINUTES = 24 * 60;
-
-/**
- * Representation of a custom claim row in the form. The expected values are entered
- * as a comma separated text.
- */
-export interface ClaimFormValue {
-  name: string;
-  values: string;
-}
 
 export interface TrustedIssuerFormValues {
   name: string;
@@ -57,14 +52,8 @@ export interface TrustedIssuerFormValues {
   audiences: Array<string>;
   algorithms: Array<SignatureAlgorithm>;
   maxTokenAgeMinutes: string;
-  claims: Array<ClaimFormValue>;
+  conditions: Array<ConditionFormValue>;
 }
-
-export const emptyClaim = (): ClaimFormValue => ({ name: '', values: '' });
-
-export const splitClaimValues = (values: string): Array<string> => (
-  values.split(',').map(value => value.trim()).filter(value => value !== '')
-);
 
 const defaultValues: TrustedIssuerFormValues = {
   name: '',
@@ -74,7 +63,7 @@ const defaultValues: TrustedIssuerFormValues = {
   audiences: [''],
   algorithms: ['RS256'],
   maxTokenAgeMinutes: '',
-  claims: [],
+  conditions: [],
 };
 
 const DURATION_PATTERN = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/;
@@ -98,8 +87,7 @@ export const durationToMinutes = (duration?: string | null): string => {
 };
 
 /**
- * Converts a stored trusted issuer to the values of the form. The expected values of every claim are joined
- * in the order that they are stored.
+ * Converts a stored trusted issuer to the values of the form.
  */
 export const toFormValues = (issuer: TrustedIssuer): TrustedIssuerFormValues => ({
   name: issuer.name,
@@ -109,7 +97,7 @@ export const toFormValues = (issuer: TrustedIssuer): TrustedIssuerFormValues => 
   audiences: issuer.allowedAudiences.length > 0 ? issuer.allowedAudiences : [''],
   algorithms: issuer.allowedAlgorithms,
   maxTokenAgeMinutes: durationToMinutes(issuer.maxTokenAge),
-  claims: Object.entries(issuer.customClaims).map(([name, values]) => ({ name, values: values.join(', ') })),
+  conditions: issuer.claimConditions.map(toConditionFormValue),
 });
 
 const jwksUriSchema = z.string().superRefine((value, ctx) => {
@@ -163,40 +151,13 @@ export const trustedIssuerSchema = z.object({
       });
     }
   }),
-  claims: z.array(z.object({ name: z.string(), values: z.string() })).superRefine((claims, ctx) => {
-    if (claims.length > MAX_CLAIMS) {
-      ctx.addIssue({ code: 'custom', message: `Cannot have more than ${MAX_CLAIMS} custom claims`, path: [] });
-    }
-
-    const seen = new Set<string>();
-
-    claims.forEach(({ name, values }, index) => {
-      const claim = name.trim();
-
-      if (claim === '') {
-        ctx.addIssue({ code: 'custom', message: 'Claim cannot be blank', path: [index, 'name'] });
-      } else if (RESERVED_CLAIMS.includes(claim)) {
-        ctx.addIssue({ code: 'custom', message: `Claim '${claim}' is reserved`, path: [index, 'name'] });
-      } else if (seen.has(claim)) {
-        ctx.addIssue({ code: 'custom', message: 'Claim is already used by another row', path: [index, 'name'] });
-      }
-
-      seen.add(claim);
-
-      const expected = splitClaimValues(values);
-
-      if (expected.length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'At least one value is required', path: [index, 'values'] });
-      } else if (expected.length > MAX_CLAIM_VALUES) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `Cannot have more than ${MAX_CLAIM_VALUES} values`,
-          path: [index, 'values'],
-        });
-      }
-    });
-  }),
-});
+  conditions: z.array(z.object({
+    type: z.enum(['value', 'pattern', 'all', 'any']),
+    claim: z.string(),
+    value: z.string(),
+    entries: z.array(z.object({ type: z.enum(['value', 'pattern']), value: z.string() })).optional(),
+  })),
+}).superRefine((data, ctx) => validateConditions(data.conditions, ctx));
 
 export const toCreateTrustedIssuer = (value: TrustedIssuerFormValues): CreateTrustedIssuer => {
   const description = value.description.trim();
@@ -211,22 +172,20 @@ export const toCreateTrustedIssuer = (value: TrustedIssuerFormValues): CreateTru
     allowedAudiences: value.audiences.map(audience => audience.trim()),
     allowedAlgorithms: value.algorithms,
     maxTokenAge: maxTokenAge ? `PT${Number(maxTokenAge)}M` : undefined,
-    customClaims: value.claims.length > 0
-      ? Object.fromEntries(value.claims.map(claim => [claim.name.trim(), splitClaimValues(claim.values)]))
-      : undefined,
+    claimConditions: value.conditions.length > 0 ? value.conditions.map(toClaimCondition) : undefined,
   };
 };
 
-const CLAIM_POINTER = /^customClaims\[(.+?)](\[])?$/;
+const CONDITION_POINTER = /^claimConditions\[(\d+)](?:[.[].*)?$/;
 const AUDIENCE_POINTER = /^allowedAudiences(\[\d+])?$/;
 
 /**
  * Maps the pointer of an API validation error to the name of a field in the trusted issuer form.
- * A claim is found by its name, so the error is shown next to the row that holds it.
+ * An error of a claim condition is shown below the row that holds it.
  */
 export const resolveTrustedIssuerPointer = (
   pointer: string,
-  value: Pick<TrustedIssuerFormValues, 'claims'>,
+  value: Pick<TrustedIssuerFormValues, 'conditions'>,
 ): string | undefined => {
   if (['name', 'description', 'issuerUri', 'jwksUri'].includes(pointer)) {
     return pointer;
@@ -245,19 +204,14 @@ export const resolveTrustedIssuerPointer = (
     return audience[1] ? `audiences${audience[1]}` : 'audiences';
   }
 
-  if (pointer === 'customClaims') {
-    return 'claims';
+  if (pointer === 'claimConditions') {
+    return 'conditions';
   }
 
-  const claim = CLAIM_POINTER.exec(pointer);
-  if (claim) {
-    const index = value.claims.findIndex(it => it.name.trim() === claim[1]);
-
-    if (index < 0) {
-      return 'claims';
-    }
-
-    return `claims[${index}].${claim[2] ? 'values' : 'name'}`;
+  const condition = CONDITION_POINTER.exec(pointer);
+  if (condition) {
+    const index = Number(condition[1]);
+    return index < value.conditions.length ? `conditions[${index}]` : 'conditions';
   }
 
   return undefined;
@@ -397,95 +351,25 @@ function AlgorithmsField({ field }: { field: any }) {
   );
 }
 
-function ClaimsField({ form, field }: { form: any, field: any }) {
-  const intl = useIntl();
-  const claims = field.state.value as Array<ClaimFormValue>;
-
+function ConditionsField({ form, field }: { form: any, field: any }) {
   return (
-    <FieldSet>
-      <FieldLegend variant="label" className="sr-only">
-        <FormattedMessage
-          defaultMessage="Custom claims"
-          description="Label for the trusted issuer custom claims field group"
-        />
-      </FieldLegend>
-      <FieldDescription>
-        <FormattedMessage
-          defaultMessage="A token must carry every listed value of a claim. Separate several values with a comma."
-          description="Help text for the trusted issuer custom claims field"
-        />
-      </FieldDescription>
-      <FieldGroup className="gap-3">
-        {claims.map((_, index) => (
-          <div key={index} role="group" className="grid gap-2 md:grid-cols-[1fr_2fr_auto] md:items-start">
-            <form.Field name={`claims[${index}].name`}>
-              {(name: any) => (
-                <Field>
-                  <Input
-                    value={name.state.value as string}
-                    placeholder="groups"
-                    aria-label={intl.formatMessage({
-                      defaultMessage: 'Claim',
-                      description: 'Accessible label for the claim name input of a custom claim',
-                    })}
-                    aria-invalid={!name.state.meta.isValid}
-                    onChange={(e) => name.handleChange(e.target.value)}
-                    onBlur={() => name.handleBlur()}
-                  />
-                  <FieldError errors={name.state.meta.errors.map(normalizeFieldError)} />
-                </Field>
-              )}
-            </form.Field>
-
-            <form.Field name={`claims[${index}].values`}>
-              {(values: any) => (
-                <Field>
-                  <Input
-                    value={values.state.value as string}
-                    placeholder="backend, platform"
-                    aria-label={intl.formatMessage({
-                      defaultMessage: 'Values',
-                      description: 'Accessible label for the values input of a custom claim',
-                    })}
-                    aria-invalid={!values.state.meta.isValid}
-                    onChange={(e) => values.handleChange(e.target.value)}
-                    onBlur={() => values.handleBlur()}
-                  />
-                  <FieldError errors={values.state.meta.errors.map(normalizeFieldError)} />
-                </Field>
-              )}
-            </form.Field>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={intl.formatMessage({
-                defaultMessage: 'Remove custom claim',
-                description: 'Accessible label for the button that removes a custom claim row',
-              })}
-              onClick={() => field.removeValue(index)}
-            >
-              <Trash2 size="1rem" />
-            </Button>
-          </div>
-        ))}
-        <FieldError errors={field.state.meta.errors.map(normalizeFieldError)} />
-      </FieldGroup>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-fit"
-        onClick={() => field.pushValue(emptyClaim())}
-      >
-        <Plus size="1rem" />
-        <FormattedMessage
-          defaultMessage="Add claim"
-          description="Button label to add a new custom claim row"
-        />
-      </Button>
-    </FieldSet>
+    <ClaimConditionsField
+      form={form}
+      field={field}
+      conditions={field.state.value as Array<ConditionFormValue>}
+      legend={<FormattedMessage
+        defaultMessage="Conditions"
+        description="Label for the trusted issuer claim conditions field group"
+      />}
+      description={<FormattedMessage
+        defaultMessage="All conditions must be satisfied by the claims of every token. Use Matches all of when a claim must carry every value, and Matches any of when one value is enough."
+        description="Help text for the trusted issuer claim conditions field"
+      />}
+      emptyMessage={<FormattedMessage
+        defaultMessage="No claim conditions defined. Conditions are optional, but a workload application that uses this issuer must define its own."
+        description="Empty state shown in the trusted issuer claim conditions field when no conditions have been added"
+      />}
+    />
   );
 }
 
@@ -646,16 +530,16 @@ export function TrustedIssuerForm({ issuer, handleSubmit }: {
 
         <FormSection
           title={<FormattedMessage
-            defaultMessage="Custom claims"
-            description="Title of the custom claims section of the trusted issuer form"
+            defaultMessage="Claim conditions"
+            description="Title of the claim conditions section of the trusted issuer form"
           />}
           description={<FormattedMessage
             defaultMessage="Optional extra requirements on the claims of every token of this issuer."
-            description="Description of the custom claims section of the trusted issuer form"
+            description="Description of the claim conditions section of the trusted issuer form"
           />}
         >
-          <form.AppField name="claims" mode="array" children={(field) => (
-            <ClaimsField form={form} field={field} />
+          <form.AppField name="conditions" mode="array" children={(field) => (
+            <ConditionsField form={form} field={field} />
           )} />
 
         </FormSection>

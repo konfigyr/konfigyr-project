@@ -28,17 +28,16 @@ import {
   CreateNamespaceApplicationLabel,
   UpdateNamespaceApplicationLabel,
 } from '@konfigyr/components/namespace/applications/messages';
-import { ApplicationScopesField } from './application-scopes-field';
 import {
-  ApplicationConditionsField,
-  SUBJECT_CLAIM,
+  ClaimConditionsField,
   emptyCondition,
   toClaimCondition,
   toConditionFormValue,
   validateConditions,
-} from './application-conditions-field';
+} from '@konfigyr/components/namespace/conditions/claim-conditions-field';
+import { ApplicationScopesField } from './application-scopes-field';
 
-import type { ConditionFormValue } from './application-conditions-field';
+import type { ConditionFormValue } from '@konfigyr/components/namespace/conditions/claim-conditions-field';
 import type {
   AgentApplicationSettings,
   CreateNamespaceApplication,
@@ -132,9 +131,50 @@ export function createApplicationSchema(type: NamespaceApplicationType) {
           ctx.addIssue({ code: 'custom', message: 'Issuer URI must be a valid URL', path: ['issuerUri'] });
         }
       }
-      validateConditions(data.conditions, ctx);
+      validateApplicationConditions(data.conditions, ctx);
     }
   });
+}
+
+/** The claim that every workload application must have a condition for. */
+const SUBJECT_CLAIM = 'sub';
+
+/**
+ * Adds an issue to the validation context for every condition rule that a workload application violates.
+ * On top of the rules of every condition, an application needs a condition for the subject claim and can't
+ * have two conditions for the same claim.
+ */
+function validateApplicationConditions(conditions: Array<ConditionFormValue>, ctx: z.RefinementCtx) {
+  if (conditions.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'At least one claim condition is required', path: ['conditions'] });
+    return;
+  }
+
+  validateConditions(conditions, ctx);
+
+  const claims = new Set<string>();
+
+  conditions.forEach(({ claim }, index) => {
+    const name = claim.trim();
+
+    if (name && claims.has(name)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Claim is already used by another condition',
+        path: ['conditions', index, 'claim'],
+      });
+    }
+
+    claims.add(name);
+  });
+
+  if (!claims.has(SUBJECT_CLAIM)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `A condition for the '${SUBJECT_CLAIM}' claim is required`,
+      path: ['conditions'],
+    });
+  }
 }
 
 // ─── Extended form hook ───────────────────────────────────────────────────────
@@ -290,7 +330,25 @@ function ApplicationConditionsFormField() {
   const field = useFieldContext<Array<ConditionFormValue>>();
   const form = useFormContext();
 
-  return <ApplicationConditionsField form={form} field={field} conditions={field.state.value} />;
+  return (
+    <ClaimConditionsField
+      form={form}
+      field={field}
+      conditions={field.state.value}
+      legend={<FormattedMessage
+        defaultMessage="Claim conditions"
+        description="Label for the claim conditions field group of a workload application"
+      />}
+      description={<FormattedMessage
+        defaultMessage="All conditions must be satisfied by the claims of the incoming token. A condition for the sub claim is required."
+        description="Help text for the claim conditions field of a workload application"
+      />}
+      emptyMessage={<FormattedMessage
+        defaultMessage="No claim conditions defined yet. A workload application requires at least one condition, including one for the sub claim."
+        description="Empty state shown in the claim conditions field when no conditions have been added"
+      />}
+    />
+  );
 }
 
 const { useAppForm: useApplicationForm } = createFormHook({

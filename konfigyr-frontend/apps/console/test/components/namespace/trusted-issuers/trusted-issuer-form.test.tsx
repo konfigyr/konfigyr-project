@@ -25,7 +25,7 @@ const values: TrustedIssuerFormValues = {
   audiences: ['konfigyr'],
   algorithms: ['RS256'],
   maxTokenAgeMinutes: '',
-  claims: [],
+  conditions: [],
 };
 
 function ConnectedForm() {
@@ -38,6 +38,12 @@ function ConnectedForm() {
 
 describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () => {
   afterEach(() => cleanup());
+
+  test('should explain that claim conditions are optional', () => {
+    const { getByText } = renderWithQueryClient(<TrustedIssuerForm handleSubmit={vi.fn()} />);
+
+    expect(getByText(/conditions are optional/i)).toBeInTheDocument();
+  });
 
   test('should submit the required values of a manual setup', async () => {
     const handleSubmit = vi.fn();
@@ -58,12 +64,12 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
         allowedAudiences: ['konfigyr'],
         allowedAlgorithms: ['RS256'],
         maxTokenAge: undefined,
-        customClaims: undefined,
+        claimConditions: undefined,
       });
     });
   });
 
-  test('should submit the optional values, several audiences, algorithms and custom claims', async () => {
+  test('should submit the optional values, several audiences, algorithms and claim conditions', async () => {
     const handleSubmit = vi.fn();
     const user = userEvent.setup();
     const { getByLabelText, getByRole, getAllByLabelText } = renderWithQueryClient(
@@ -79,9 +85,9 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
     await user.type(getAllByLabelText('Audience')[1], 'konfigyr-eu');
     await user.click(getByRole('checkbox', { name: 'ES384' }));
     await user.type(getByLabelText('Maximum token age (minutes)'), '90');
-    await user.click(getByRole('button', { name: /add claim/i }));
+    await user.click(getByRole('button', { name: /add condition/i }));
     await user.type(getByLabelText('Claim'), 'groups');
-    await user.type(getByLabelText('Values'), 'backend, platform');
+    await user.type(getByLabelText('Value or pattern'), 'backend|platform');
     await user.click(getByRole('button', { name: /create trusted issuer/i }));
 
     await waitFor(() => {
@@ -93,12 +99,46 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
         allowedAudiences: ['konfigyr', 'konfigyr-eu'],
         allowedAlgorithms: ['RS256', 'ES384'],
         maxTokenAge: 'PT90M',
-        customClaims: { groups: ['backend', 'platform'] },
+        claimConditions: [{ type: 'pattern', claim: 'groups', pattern: 'backend|platform' }],
       });
     });
   });
 
-  test('should not submit a reserved custom claim and show the error on its row', async () => {
+  test('should submit a condition that requires several values of a claim', async () => {
+    const handleSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { getByLabelText, getByRole, findByRole, findByLabelText, getAllByLabelText } = renderWithQueryClient(
+      <TrustedIssuerForm handleSubmit={handleSubmit} />,
+    );
+
+    await user.type(getByLabelText('Name'), 'GitLab');
+    await user.type(getByLabelText('Issuer URI'), 'https://gitlab.example.com');
+    await user.type(getByLabelText('Audience'), 'konfigyr');
+    await user.click(getByRole('button', { name: /add condition/i }));
+    await user.type(getByLabelText('Claim'), 'groups');
+    await user.click(getByRole('combobox', { name: 'Condition type' }));
+    await user.click(await findByRole('option', { name: 'Matches all of' }));
+    await user.type(await findByLabelText('Entry value or pattern'), 'backend');
+    await user.click(getByRole('button', { name: /add entry/i }));
+    await user.type(getAllByLabelText('Entry value or pattern')[1], 'platform');
+    await user.click(getByRole('button', { name: /create trusted issuer/i }));
+
+    await waitFor(() => {
+      expect(handleSubmit).toHaveBeenCalledWith(expect.objectContaining({
+        claimConditions: [{
+          type: 'composite',
+          operator: 'all',
+          claim: 'groups',
+          conditions: [
+            { type: 'value', claim: 'groups', value: 'backend' },
+            { type: 'value', claim: 'groups', value: 'platform' },
+          ],
+        }],
+      }));
+    });
+  });
+
+  test('should not submit a reserved claim in a condition and show the error on its row', async () => {
     const handleSubmit = vi.fn();
     const user = userEvent.setup();
     const { getByLabelText, getByRole, findByText } = renderWithQueryClient(
@@ -108,22 +148,22 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
     await user.type(getByLabelText('Name'), 'GitHub');
     await user.type(getByLabelText('Issuer URI'), 'https://issuer.example.com');
     await user.type(getByLabelText('Audience'), 'konfigyr');
-    await user.click(getByRole('button', { name: /add claim/i }));
+    await user.click(getByRole('button', { name: /add condition/i }));
     await user.type(getByLabelText('Claim'), 'iss');
-    await user.type(getByLabelText('Values'), 'anything');
+    await user.type(getByLabelText('Value or pattern'), 'anything');
     await user.click(getByRole('button', { name: /create trusted issuer/i }));
 
     expect(await findByText('Claim \'iss\' is reserved')).toBeInTheDocument();
     expect(handleSubmit).not.toHaveBeenCalled();
   });
 
-  test('should show the API error next to the custom claim row that it points to', async () => {
+  test('should show the API error below the claim condition row that it points to', async () => {
     server.use(
       http.post('http://localhost/api/namespaces/:slug/trusted-issuers', () => HttpResponse.json({
         status: 400,
         title: 'Bad request',
         detail: 'Validation failed',
-        errors: [{ pointer: 'customClaims[groups][]', detail: 'must not be blank' }],
+        errors: [{ pointer: 'claimConditions[0]', detail: 'Claim condition has an invalid pattern' }],
       }, { status: 400 })),
     );
 
@@ -133,14 +173,12 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
     await user.type(getByLabelText('Name'), 'GitHub');
     await user.type(getByLabelText('Issuer URI'), 'https://issuer.example.com');
     await user.type(getByLabelText('Audience'), 'konfigyr');
-    await user.click(getByRole('button', { name: /add claim/i }));
+    await user.click(getByRole('button', { name: /add condition/i }));
     await user.type(getByLabelText('Claim'), 'groups');
-    await user.type(getByLabelText('Values'), 'backend');
+    await user.type(getByLabelText('Value or pattern'), 'backend');
     await user.click(getByRole('button', { name: /create trusted issuer/i }));
 
-    expect(await findByText('must not be blank')).toBeInTheDocument();
-    expect(getByLabelText('Values')).toHaveAttribute('aria-invalid', 'true');
-    expect(getByLabelText('Claim')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(await findByText('Claim condition has an invalid pattern')).toBeInTheDocument();
   });
 
   test('should only send one request when the form is submitted twice quickly', async () => {
@@ -186,25 +224,36 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
     expect(paths({ maxTokenAgeMinutes: '0x10' })).toEqual(['maxTokenAgeMinutes']);
     expect(paths({ maxTokenAgeMinutes: '1e1' })).toEqual(['maxTokenAgeMinutes']);
     expect(paths({ maxTokenAgeMinutes: ' 12 ' })).toEqual([]);
-    expect(paths({ claims: [{ name: 'exp', values: 'a' }] })).toEqual(['claims.0.name']);
-    expect(paths({ claims: [{ name: 'groups', values: ' , ' }] })).toEqual(['claims.0.values']);
+    expect(paths({ conditions: [{ type: 'value', claim: 'exp', value: 'a' }] })).toEqual(['conditions.0.claim']);
+    expect(paths({ conditions: [{ type: 'pattern', claim: 'groups', value: ' ' }] })).toEqual(['conditions.0.value']);
     expect(paths({
-      claims: [{ name: 'groups', values: 'a' }, { name: 'groups', values: 'b' }],
-    })).toEqual(['claims.1.name']);
+      conditions: [{ type: 'value', claim: 'groups', value: 'a' }, { type: 'pattern', claim: 'groups', value: 'b.*' }],
+    })).toEqual([]);
+    expect(paths({ conditions: [{ type: 'all', claim: 'groups', value: '', entries: [] }] }))
+      .toEqual(['conditions.0.entries']);
+    expect(paths({
+      conditions: [{ type: 'any', claim: 'groups', value: '', entries: [{ type: 'value', value: ' ' }] }],
+    })).toEqual(['conditions.0.entries.0.value']);
   });
 
-  test('should limit the number of audiences, claims and claim values', () => {
+  test('should limit the number of audiences, claim conditions and entries', () => {
     const paths = (value: Partial<TrustedIssuerFormValues>) => {
       const result = trustedIssuerSchema.safeParse({ ...values, ...value });
       return result.success ? [] : result.error.issues.map(issue => issue.path.join('.'));
     };
 
     expect(paths({ audiences: Array.from({ length: 11 }, (_, i) => `aud-${i}`) })).toEqual(['audiences']);
-    expect(paths({ claims: Array.from({ length: 21 }, (_, i) => ({ name: `claim-${i}`, values: 'a' })) }))
-      .toEqual(['claims']);
     expect(paths({
-      claims: [{ name: 'groups', values: Array.from({ length: 21 }, (_, i) => `v${i}`).join(',') }],
-    })).toEqual(['claims.0.values']);
+      conditions: Array.from({ length: 21 }, (_, i) => ({ type: 'value' as const, claim: `claim-${i}`, value: 'a' })),
+    })).toEqual(['conditions']);
+    expect(paths({
+      conditions: [{
+        type: 'any',
+        claim: 'groups',
+        value: '',
+        entries: Array.from({ length: 21 }, (_, i) => ({ type: 'value' as const, value: `v${i}` })),
+      }],
+    })).toEqual(['conditions.0.entries']);
   });
 
   test('should map the form values to the API payload', () => {
@@ -213,7 +262,10 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
       name: ' GitHub ',
       description: ' Description ',
       maxTokenAgeMinutes: '1440',
-      claims: [{ name: ' groups ', values: 'a, b,, c' }],
+      conditions: [
+        { type: 'value', claim: ' environment ', value: 'production' },
+        { type: 'all', claim: ' groups ', value: '', entries: [{ type: 'value', value: 'a' }, { type: 'pattern', value: 'b.*' }] },
+      ],
     })).toEqual({
       name: 'GitHub',
       description: 'Description',
@@ -222,24 +274,38 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
       allowedAudiences: ['konfigyr'],
       allowedAlgorithms: ['RS256'],
       maxTokenAge: 'PT1440M',
-      customClaims: { groups: ['a', 'b', 'c'] },
+      claimConditions: [
+        { type: 'value', claim: 'environment', value: 'production' },
+        {
+          type: 'composite',
+          operator: 'all',
+          claim: 'groups',
+          conditions: [
+            { type: 'value', claim: 'groups', value: 'a' },
+            { type: 'pattern', claim: 'groups', pattern: 'b.*' },
+          ],
+        },
+      ],
     });
   });
 
   test('should resolve API pointers to trusted issuer form fields', () => {
-    const claims = [{ name: 'team', values: 'a' }, { name: 'groups', values: 'b' }];
+    const conditions: TrustedIssuerFormValues['conditions'] = [
+      { type: 'value', claim: 'team', value: 'a' },
+      { type: 'pattern', claim: 'groups', value: 'b.*' },
+    ];
 
-    expect(resolveTrustedIssuerPointer('name', { claims })).toBe('name');
-    expect(resolveTrustedIssuerPointer('issuerUri', { claims })).toBe('issuerUri');
-    expect(resolveTrustedIssuerPointer('maxTokenAge', { claims })).toBe('maxTokenAgeMinutes');
-    expect(resolveTrustedIssuerPointer('allowedAudiences', { claims })).toBe('audiences');
-    expect(resolveTrustedIssuerPointer('allowedAudiences[2]', { claims })).toBe('audiences[2]');
-    expect(resolveTrustedIssuerPointer('allowedAlgorithms[0]', { claims })).toBe('algorithms');
-    expect(resolveTrustedIssuerPointer('customClaims', { claims })).toBe('claims');
-    expect(resolveTrustedIssuerPointer('customClaims[groups]', { claims })).toBe('claims[1].name');
-    expect(resolveTrustedIssuerPointer('customClaims[groups][]', { claims })).toBe('claims[1].values');
-    expect(resolveTrustedIssuerPointer('customClaims[missing]', { claims })).toBe('claims');
-    expect(resolveTrustedIssuerPointer('unknown', { claims })).toBeUndefined();
+    expect(resolveTrustedIssuerPointer('name', { conditions })).toBe('name');
+    expect(resolveTrustedIssuerPointer('issuerUri', { conditions })).toBe('issuerUri');
+    expect(resolveTrustedIssuerPointer('maxTokenAge', { conditions })).toBe('maxTokenAgeMinutes');
+    expect(resolveTrustedIssuerPointer('allowedAudiences', { conditions })).toBe('audiences');
+    expect(resolveTrustedIssuerPointer('allowedAudiences[2]', { conditions })).toBe('audiences[2]');
+    expect(resolveTrustedIssuerPointer('allowedAlgorithms[0]', { conditions })).toBe('algorithms');
+    expect(resolveTrustedIssuerPointer('claimConditions', { conditions })).toBe('conditions');
+    expect(resolveTrustedIssuerPointer('claimConditions[1]', { conditions })).toBe('conditions[1]');
+    expect(resolveTrustedIssuerPointer('claimConditions[0].conditions[2]', { conditions })).toBe('conditions[0]');
+    expect(resolveTrustedIssuerPointer('claimConditions[5]', { conditions })).toBe('conditions');
+    expect(resolveTrustedIssuerPointer('unknown', { conditions })).toBeUndefined();
   });
 
   test.each([
@@ -264,7 +330,7 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
       audiences: ['konfigyr'],
       algorithms: ['RS256', 'ES384'],
       maxTokenAgeMinutes: '60',
-      claims: [{ name: 'groups', values: 'backend' }],
+      conditions: [{ type: 'value', claim: 'groups', value: 'backend' }],
     });
   });
 
@@ -293,7 +359,7 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerForm/>', () =
         allowedAudiences: ['konfigyr'],
         allowedAlgorithms: ['RS256', 'ES384'],
         maxTokenAge: 'PT60M',
-        customClaims: { groups: ['backend'] },
+        claimConditions: [{ type: 'value', claim: 'groups', value: 'backend' }],
       });
     });
   });

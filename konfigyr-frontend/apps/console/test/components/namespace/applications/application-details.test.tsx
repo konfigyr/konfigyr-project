@@ -72,6 +72,34 @@ describe('components | namespace | applications | <ApplicationDetails/>', () => 
     expect(getByText('production')).toBeInTheDocument();
   });
 
+  test('should render a composite claim condition with its operator and entries', () => {
+    const { getByText } = renderComponentWithRouter(
+      <ApplicationDetails
+        namespace={namespaces.konfigyr}
+        application={{
+          ...applications.workloadApplication,
+          settings: {
+            type: 'workload' as const,
+            issuerUri: 'https://token.actions.githubusercontent.com',
+            conditions: [{
+              type: 'composite' as const,
+              operator: 'any' as const,
+              claim: 'groups',
+              conditions: [
+                { type: 'value' as const, claim: 'groups', value: 'backend' },
+                { type: 'pattern' as const, claim: 'groups', pattern: 'platform-.*' },
+              ],
+            }],
+          },
+        }}
+      />,
+    );
+
+    expect(getByText('groups')).toBeInTheDocument();
+    expect(getByText('matches any of')).toBeInTheDocument();
+    expect(getByText('backend, /platform-.*/')).toBeInTheDocument();
+  });
+
   test('should render workload application details without claim conditions when none are set', () => {
     const { getByRole, queryByText, getByText } = renderComponentWithRouter(
       <ApplicationDetails

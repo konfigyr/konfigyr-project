@@ -28,6 +28,11 @@ describe('components | namespace | trusted-issuers | preset input', () => {
     expect(validatePresetInput('GUID', 'Tenant ID', '5F1A1D3E-7C1B-4A39-9A3E-0D2C8B5F6E41')).toBeUndefined();
   });
 
+  test('should only require a value for a pattern, whatever the input type', () => {
+    expect(validatePresetInput('GUID', 'Tenant ID', '5f1a.*', 'pattern')).toBeUndefined();
+    expect(validatePresetInput('GUID', 'Tenant ID', ' ', 'pattern')).toBe('Tenant ID is required');
+  });
+
   test('should only require a value for an unknown input type', () => {
     expect(validatePresetInput('SOMETHING_NEW', 'Value', 'anything')).toBeUndefined();
   });

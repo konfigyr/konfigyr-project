@@ -140,7 +140,7 @@ export function TrustedIssuerSourceForm({ namespace, onSubmit }: {
                         defaultMessage="Only needs your {inputs}."
                         description="Description of a trusted issuer preset that lists the values the admin has to enter"
                         values={{
-                          inputs: Object.keys(preset.inputs).map(humanizeInputName).join(', '),
+                          inputs: preset.inputs.map(input => humanizeInputName(input.name)).join(', '),
                         }}
                       />
                     }
