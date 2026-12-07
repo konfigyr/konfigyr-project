@@ -1,7 +1,6 @@
 package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.security.ClaimCondition;
-import com.konfigyr.security.TrustedIssuerClaims;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -17,7 +16,6 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,13 +32,10 @@ import java.util.Set;
  * @param jwksUri explicit JWKS endpoint URI; when {@code null} the authorization server
  *                resolves the endpoint via OIDC discovery ({@code /.well-known/openid-configuration})
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty set
- *                          disables audience validation for this issuer, which is only
- *                          allowed for the built-in issuers
- * @param customClaims claim assertions that subject tokens must satisfy; empty claims disable
- *                     the custom claim validation for this issuer
+ *                          disables audience validation for this issuer
  * @param conditions conditions that the claims of subject tokens must satisfy in addition to the
- *                   conditions of the OAuth2 client; the built-in issuers define a condition that is
- *                   always satisfied so that clients of those issuers may have no conditions of their own
+ *                   conditions of the OAuth2 client; they don't replace the conditions of the client,
+ *                   which every client of this issuer must still define
  * @param maxTokenAge maximum age of a subject token, measured from its {@code iat} claim; when {@code null}
  *                    the age of subject tokens is not limited
  * @param allowedAlgorithms JWS algorithms that subject tokens may be signed with; never empty, the
@@ -55,7 +50,6 @@ public record TrustedIssuerRegistration(
 		String name,
 		@Nullable String jwksUri,
 		Set<String> allowedAudiences,
-		TrustedIssuerClaims customClaims,
 		List<ClaimCondition> conditions,
 		@Nullable Duration maxTokenAge,
 		Set<SignatureAlgorithm> allowedAlgorithms
@@ -68,7 +62,6 @@ public record TrustedIssuerRegistration(
 		Assert.hasText(id, "Trusted issuer registration identifier must not be blank");
 		Assert.hasText(issuerUri, "Trusted issuer URI must not be blank");
 		Assert.hasText(name, "Trusted issuer name must not be blank");
-		Assert.notNull(customClaims, "Trusted issuer custom claims must not be null");
 		allowedAudiences = Set.copyOf(allowedAudiences);
 		conditions = List.copyOf(conditions);
 		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
@@ -101,7 +94,6 @@ public record TrustedIssuerRegistration(
 				.name(registration.name())
 				.jwksUri(registration.jwksUri())
 				.allowedAudiences(registration.allowedAudiences())
-				.customClaims(registration.customClaims())
 				.conditions(registration.conditions())
 				.maxTokenAge(registration.maxTokenAge())
 				.allowedAlgorithms(registration.allowedAlgorithms());
@@ -120,7 +112,6 @@ public record TrustedIssuerRegistration(
 		@Nullable private String issuerUri;
 		@Nullable private String name;
 		@Nullable private String jwksUri;
-		@Nullable private TrustedIssuerClaims customClaims;
 		private final Set<String> allowedAudiences = new HashSet<>();
 		private final List<ClaimCondition> conditions = new ArrayList<>();
 		@Nullable private Duration maxTokenAge;
@@ -204,33 +195,6 @@ public record TrustedIssuerRegistration(
 		}
 
 		/**
-		 * Sets the custom claim assertions that subject tokens must satisfy.
-		 * <p>
-		 * When not set or set to {@code null}, no custom claim assertion is applied.
-		 *
-		 * @param customClaims the custom claim assertions, or {@code null} to clear
-		 * @return this builder
-		 */
-		public Builder customClaims(@Nullable TrustedIssuerClaims customClaims) {
-			this.customClaims = customClaims;
-			return this;
-		}
-
-		/**
-		 * Sets the custom claim assertions from the given claim name to expected values map.
-		 * <p>
-		 * When {@code null}, no custom claim assertion is applied.
-		 *
-		 * @param customClaims the claim name to expected values map, or {@code null} to clear
-		 * @return this builder
-		 * @throws IllegalArgumentException if any of the claim assertions is not valid
-		 * @see TrustedIssuerClaims#of(Map)
-		 */
-		public Builder customClaims(@Nullable Map<String, ? extends Collection<String>> customClaims) {
-			return customClaims(customClaims == null ? null : TrustedIssuerClaims.of(customClaims));
-		}
-
-		/**
 		 * Adds a single condition that the claims of subject tokens must satisfy. May be called
 		 * multiple times to accumulate more than one condition.
 		 *
@@ -294,7 +258,7 @@ public record TrustedIssuerRegistration(
 		 */
 		public TrustedIssuerRegistration build() {
 			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences,
-					customClaims == null ? TrustedIssuerClaims.empty() : customClaims, conditions, maxTokenAge,
+					conditions, maxTokenAge,
 					allowedAlgorithms.isEmpty() ? EnumSet.of(SignatureAlgorithm.RS256) : allowedAlgorithms);
 		}
 

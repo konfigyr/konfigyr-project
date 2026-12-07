@@ -1,7 +1,6 @@
 package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.security.PatternClaimCondition;
-import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.security.ValueClaimCondition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,7 +104,7 @@ class TrustedIssuerRegistrationTest {
 	void shouldRejectEmptyAllowedAlgorithms() {
 		assertThatIllegalArgumentException().isThrownBy(() -> new TrustedIssuerRegistration(
 				"test", "https://issuer.example.com", "Test", null, Set.of("konfigyr-api"),
-				TrustedIssuerClaims.empty(), List.of(), null, Set.of()
+				List.of(), null, Set.of()
 		));
 	}
 

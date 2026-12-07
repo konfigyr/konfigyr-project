@@ -32,8 +32,8 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerSourceForm/>'
     server.use(
       http.get('http://localhost/api/namespaces/:slug/trusted-issuers/presets', () => HttpResponse.json({
         data: [
-          { id: 'azure', label: 'Microsoft Azure', inputs: { tenantId: 'GUID' } },
-          { id: 'aws', label: 'Amazon Web Services', inputs: { accountUrl: 'URL' } },
+          { id: 'azure', label: 'Microsoft Azure', inputs: [{ name: 'tenantId', type: 'GUID', conditionTypes: [] }] },
+          { id: 'aws', label: 'Amazon Web Services', inputs: [{ name: 'accountUrl', type: 'URL', conditionTypes: [] }] },
         ],
       })),
     );
@@ -77,7 +77,7 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerSourceForm/>'
   test('should not mistake a preset with the identifier manual for the manual setup', async () => {
     server.use(
       http.get('http://localhost/api/namespaces/:slug/trusted-issuers/presets', () => HttpResponse.json({
-        data: [{ id: 'manual', label: 'Custom provider', inputs: { tenantId: 'GUID' } }],
+        data: [{ id: 'manual', label: 'Custom provider', inputs: [{ name: 'tenantId', type: 'GUID', conditionTypes: [] }] }],
       })),
     );
 
@@ -122,7 +122,7 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerSourceForm/>'
           }, { status: 500 });
         }
 
-        return HttpResponse.json({ data: [{ id: 'azure', label: 'Microsoft Azure', inputs: { tenantId: 'GUID' } }] });
+        return HttpResponse.json({ data: [{ id: 'azure', label: 'Microsoft Azure', inputs: [{ name: 'tenantId', type: 'GUID', conditionTypes: [] }] }] });
       }),
     );
 

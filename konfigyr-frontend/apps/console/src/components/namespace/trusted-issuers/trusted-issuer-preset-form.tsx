@@ -1,15 +1,29 @@
 import { z } from 'zod';
 import { useMemo, useRef } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { useErrorNotification } from '@konfigyr/components/error';
 import { FormControl, FormInput, useForm, useFormSubmit } from '@konfigyr/ui/components/form';
+import { ConditionTypeSelect } from '@konfigyr/components/namespace/conditions/claim-conditions-field';
 import { CreateTrustedIssuerLabel } from './messages';
 import { getBadRequestDetail, toServerFormErrors } from './errors';
 import { humanizeInputName, validatePresetInput } from './preset-input';
 
-import type { ApplyTrustedIssuerPreset, TrustedIssuerPreset } from '@konfigyr/hooks/types';
 
-const INPUT_POINTER = /^inputs\[(.+)]$/;
+import type {
+  ApplyTrustedIssuerPreset,
+  TrustedIssuerPreset,
+  TrustedIssuerPresetConditionType,
+  TrustedIssuerPresetInput,
+} from '@konfigyr/hooks/types';
+
+const INPUT_POINTER = /^inputs\[(.+?)](?:\.value)?$/;
+
+/**
+ * The condition type that a claim input starts with: an exact value, unless the input only allows a pattern.
+ */
+const initialConditionType = (input: TrustedIssuerPresetInput): TrustedIssuerPresetConditionType => (
+  input.conditionTypes.length === 0 || input.conditionTypes.includes('value') ? 'value' : input.conditionTypes[0]
+);
 
 /**
  * Creates the validation schema for the given preset, it checks every input that the preset needs.
@@ -19,12 +33,18 @@ export const createPresetSchema = (preset: TrustedIssuerPreset) => z.object({
     .min(3, 'Name must have at least 3 characters')
     .max(30, 'Name cannot have more than 30 characters'),
   inputs: z.record(z.string(), z.string()),
+  types: z.record(z.string(), z.enum(['value', 'pattern'])),
 }).superRefine((value, ctx) => {
-  for (const [input, type] of Object.entries(preset.inputs)) {
-    const message = validatePresetInput(type, humanizeInputName(input), value.inputs[input] ?? '');
+  for (const input of preset.inputs) {
+    const message = validatePresetInput(
+      input.type,
+      humanizeInputName(input.name),
+      value.inputs[input.name] ?? '',
+      value.types[input.name] ?? 'value',
+    );
 
     if (message) {
-      ctx.addIssue({ code: 'custom', message, path: ['inputs', input] });
+      ctx.addIssue({ code: 'custom', message, path: ['inputs', input.name] });
     }
   }
 });
@@ -49,12 +69,18 @@ export function TrustedIssuerPresetForm({ preset, handleSubmit }: {
   const pending = useRef(false);
 
   const schema = useMemo(() => createPresetSchema(preset), [preset]);
-  const inputNames = useMemo(() => Object.keys(preset.inputs), [preset]);
+  const intl = useIntl();
+  const inputNames = useMemo(() => preset.inputs.map(input => input.name), [preset]);
 
   const defaultValues = useMemo(() => ({
     name: '',
-    inputs: Object.fromEntries(inputNames.map(input => [input, ''])),
-  }), [inputNames]);
+    inputs: Object.fromEntries(preset.inputs.map(input => [input.name, ''])),
+    types: Object.fromEntries(
+      preset.inputs
+        .filter(input => input.conditionTypes.length > 0)
+        .map(input => [input.name, initialConditionType(input)]),
+    ),
+  }), [preset]);
 
   const form = useForm({
     defaultValues,
@@ -70,7 +96,10 @@ export function TrustedIssuerPresetForm({ preset, handleSubmit }: {
         try {
           await handleSubmit({
             name: value.name.trim(),
-            inputs: Object.fromEntries(inputNames.map(input => [input, (value.inputs[input] ?? '').trim()])),
+            inputs: Object.fromEntries(preset.inputs.map(input => [input.name, {
+              value: (value.inputs[input.name] ?? '').trim(),
+              type: input.conditionTypes.length > 0 ? value.types[input.name] : undefined,
+            }])),
           });
         } catch (error) {
           const mapped = toServerFormErrors(error, resolvePresetPointer);
@@ -111,13 +140,34 @@ export function TrustedIssuerPresetForm({ preset, handleSubmit }: {
           />
         )} />
 
-        {inputNames.map(input => (
-          <form.AppField key={input} name={`inputs.${input}`} children={() => (
-            <FormControl
-              label={humanizeInputName(input)}
-              render={<FormInput autoComplete="off" />}
-            />
-          )} />
+        {preset.inputs.map(input => (
+          <div
+            key={input.name}
+            className={input.conditionTypes.length > 1 ? 'grid gap-2 md:grid-cols-[10rem_1fr] md:items-end' : 'grid'}
+          >
+            {input.conditionTypes.length > 1 && (
+              <form.Field name={`types.${input.name}`}>
+                {(type: any) => (
+                  <ConditionTypeSelect
+                    value={type.state.value}
+                    options={input.conditionTypes}
+                    label={intl.formatMessage({
+                      defaultMessage: 'Condition type',
+                      description: 'Accessible label for the select of the condition type of a preset input',
+                    })}
+                    onChange={(next) => type.handleChange(next)}
+                  />
+                )}
+              </form.Field>
+            )}
+
+            <form.AppField name={`inputs.${input.name}`} children={() => (
+              <FormControl
+                label={humanizeInputName(input.name)}
+                render={<FormInput autoComplete="off" />}
+              />
+            )} />
+          </div>
         ))}
 
         <form.Submit>

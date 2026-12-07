@@ -5,7 +5,6 @@ import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.namespace.NamespaceTrustedIssuer;
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
-import com.konfigyr.security.TrustedIssuerClaims;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,7 +60,7 @@ class TrustedIssuerPresetsTest {
 	void shouldApplyPreset() {
 		final var created = new NamespaceTrustedIssuer(
 				EntityId.from(1), EntityId.from(2), "Azure", null, "https://issuer.example.com", null, true,
-				List.of("konfigyr-azure-app"), TrustedIssuerClaims.builder().build(), null,
+				List.of("konfigyr-azure-app"), List.of(), null,
 				Set.of(SignatureAlgorithm.RS256), null, null
 		);
 
@@ -105,9 +104,35 @@ class TrustedIssuerPresetsTest {
 				.hasMessageContaining("required");
 
 		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure",
-				Map.of("tenantId", AzureTrustedIssuerPresetTest.TENANT, "region", "eu")))
+				Map.of("tenantId", TrustedIssuerPreset.InputValue.of(AzureTrustedIssuerPresetTest.TENANT),
+						"region", TrustedIssuerPreset.InputValue.of("eu"))))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
 				.hasMessageContaining("region");
+
+		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should not create trusted issuer when an input does not accept the condition type")
+	void shouldRejectUnsupportedConditionType() {
+		final var presets = presets("konfigyr-azure-app");
+		final var pattern = TrustedIssuerPreset.ConditionType.PATTERN;
+
+		assertThatThrownBy(() -> presets.apply(namespace, "azure", "Azure", Map.of(
+				"tenantId", new TrustedIssuerPreset.InputValue(AzureTrustedIssuerPresetTest.TENANT, pattern)
+		)))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("tenantId")
+				.hasMessageContaining("does not accept a pattern condition");
+
+		assertThatThrownBy(() -> presets(null).apply(namespace, "gitlab", "GitLab", Map.of(
+				"instance_url", new TrustedIssuerPreset.InputValue("https://gitlab.com", pattern),
+				"namespace_path", TrustedIssuerPreset.InputValue.of("acme"),
+				"audience", TrustedIssuerPreset.InputValue.of("konfigyr")
+		)))
+				.isInstanceOf(TrustedIssuerPresetInputException.class)
+				.hasMessageContaining("instance_url")
+				.hasMessageContaining("does not accept a pattern condition");
 
 		verifyNoInteractions(manager);
 	}
@@ -138,13 +163,13 @@ class TrustedIssuerPresetsTest {
 	void shouldApplyGitHubPreset() {
 		final var created = new NamespaceTrustedIssuer(
 				EntityId.from(1), EntityId.from(2), "GitHub", null, "https://token.actions.githubusercontent.com", null,
-				true, List.of("https://github.com/octo-org"), TrustedIssuerClaims.builder().build(), null,
+				true, List.of("https://github.com/octo-org"), List.of(), null,
 				Set.of(SignatureAlgorithm.RS256), null, null
 		);
 
 		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
 
-		assertThat(presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo-org")))
+		assertThat(presets(null).apply(namespace, "github", "GitHub", Map.of("owner", TrustedIssuerPreset.InputValue.of("octo-org"))))
 				.isSameAs(created);
 
 		final var definition = ArgumentCaptor.forClass(NamespaceTrustedIssuerDefinition.class);
@@ -156,7 +181,7 @@ class TrustedIssuerPresetsTest {
 	@Test
 	@DisplayName("should not create trusted issuer when the GitHub owner is not valid")
 	void shouldRejectInvalidGitHubOwner() {
-		assertThatThrownBy(() -> presets(null).apply(namespace, "github", "GitHub", Map.of("owner", "octo/repo")))
+		assertThatThrownBy(() -> presets(null).apply(namespace, "github", "GitHub", Map.of("owner", TrustedIssuerPreset.InputValue.of("octo/repo"))))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
 				.hasMessageContaining("owner");
 
@@ -168,13 +193,17 @@ class TrustedIssuerPresetsTest {
 	void shouldApplyGitLabPreset() {
 		final var created = new NamespaceTrustedIssuer(
 				EntityId.from(1), EntityId.from(2), "GitLab", null, "https://gitlab.com", null,
-				true, List.of("konfigyr"), TrustedIssuerClaims.builder().build(), null,
+				true, List.of("konfigyr"), List.of(), null,
 				Set.of(SignatureAlgorithm.RS256), null, null
 		);
 
 		when(manager.createTrustedIssuer(any(), any())).thenReturn(created);
 
-		final var inputs = Map.of("instance_url", "https://gitlab.com", "namespace_path", "acme", "audience", "konfigyr");
+		final var inputs = Map.of(
+				"instance_url", TrustedIssuerPreset.InputValue.of("https://gitlab.com"),
+				"namespace_path", TrustedIssuerPreset.InputValue.of("acme"),
+				"audience", TrustedIssuerPreset.InputValue.of("konfigyr")
+		);
 
 		assertThat(presets(null).apply(namespace, "gitlab", "GitLab", inputs)).isSameAs(created);
 
@@ -187,7 +216,10 @@ class TrustedIssuerPresetsTest {
 	@Test
 	@DisplayName("should not create trusted issuer from the GitLab preset when an input is missing")
 	void shouldRejectMissingGitLabInput() {
-		final var inputs = Map.of("instance_url", "https://gitlab.com", "namespace_path", "acme");
+		final var inputs = Map.of(
+				"instance_url", TrustedIssuerPreset.InputValue.of("https://gitlab.com"),
+				"namespace_path", TrustedIssuerPreset.InputValue.of("acme")
+		);
 
 		assertThatThrownBy(() -> presets(null).apply(namespace, "gitlab", "GitLab", inputs))
 				.isInstanceOf(TrustedIssuerPresetInputException.class)
@@ -202,8 +234,8 @@ class TrustedIssuerPresetsTest {
 		return new TrustedIssuerPresets(manager, properties);
 	}
 
-	private static Map<String, String> tenant(String value) {
-		return Map.of("tenantId", value);
+	private static Map<String, TrustedIssuerPreset.InputValue> tenant(String value) {
+		return Map.of("tenantId", TrustedIssuerPreset.InputValue.of(value));
 	}
 
 }

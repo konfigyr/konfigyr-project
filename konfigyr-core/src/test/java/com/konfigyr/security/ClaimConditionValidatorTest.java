@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -91,6 +92,48 @@ class ClaimConditionValidatorTest {
 		assertThat(matches(claims, new PatternClaimCondition("groups", "payments-.*"))).isTrue();
 		assertThat(matches(claims, new ValueClaimCondition("groups", "finance"))).isFalse();
 		assertThat(matches(claims, new ValueClaimCondition("groups", "payments"))).isFalse();
+	}
+
+	@Test
+	@DisplayName("should let a composite condition decide on the whole array claim")
+	void shouldMatchCompositeOnWholeClaim() {
+		final var all = new CompositeClaimCondition(CompositeClaimCondition.Operator.ALL, "groups", List.of(
+				new ValueClaimCondition("groups", "developers"),
+				new ValueClaimCondition("groups", "payments-admins")
+		));
+		final var any = new CompositeClaimCondition(CompositeClaimCondition.Operator.ANY, "groups", List.of(
+				new ValueClaimCondition("groups", "finance"),
+				new PatternClaimCondition("groups", "payments-.*")
+		));
+
+		assertThat(matches(claims(Map.of("groups", List.of("developers", "payments-admins"))), all)).isTrue();
+		assertThat(matches(claims(Map.of("groups", List.of("developers"))), all)).isFalse();
+		assertThat(matches(claims(Map.of("groups", List.of("developers", "payments-admins"))), any)).isTrue();
+		assertThat(matches(claims(Map.of("groups", List.of("developers"))), any)).isFalse();
+		assertThat(matches(claims(Map.of("other", "value")), any)).isFalse();
+	}
+
+	@Test
+	@DisplayName("should compare numbers, booleans, URIs and URLs by their text")
+	void shouldMatchScalarValuesByText() throws Exception {
+		final var uri = URI.create("https://issuer.example.com/");
+		final var claims = claims(Map.of("count", 5, "verified", true, "issuer", uri, "issuer_url", uri.toURL()));
+
+		assertThat(matches(claims, new ValueClaimCondition("count", "5"))).isTrue();
+		assertThat(matches(claims, new ValueClaimCondition("verified", "true"))).isTrue();
+		assertThat(matches(claims, new ValueClaimCondition("issuer", "https://issuer.example.com/"))).isTrue();
+		assertThat(matches(claims, new PatternClaimCondition("issuer_url", "https://issuer\\.example\\.com/"))).isTrue();
+	}
+
+	@Test
+	@DisplayName("should ignore array elements that are not scalars")
+	void shouldIgnoreNonScalarArrayElements() {
+		final var claims = claims(Map.of("groups", List.of(Map.of("name", "a"), List.of("a"), "b")));
+
+		assertThat(matches(claims, new ValueClaimCondition("groups", "b"))).isTrue();
+		assertThat(matches(claims, new ValueClaimCondition("groups", "a"))).isFalse();
+		assertThat(matches(claims(Map.of("groups", List.of(Map.of("name", "a")))),
+				new PatternClaimCondition("groups", ".*"))).isFalse();
 	}
 
 	@Test

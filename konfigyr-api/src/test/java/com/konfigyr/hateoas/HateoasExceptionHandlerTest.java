@@ -1,5 +1,6 @@
 package com.konfigyr.hateoas;
 
+import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.access.AccessControlDecision;
 import com.konfigyr.test.assertions.ProblemDetailAssert;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -17,6 +18,8 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.expression.Expression;
 import org.springframework.http.*;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.jspecify.annotations.NonNull;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -47,6 +50,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.util.WebUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.ValueInstantiationException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -110,6 +116,46 @@ class HateoasExceptionHandlerTest {
 
 		assertThat(request.getAttribute(WebUtils.ERROR_EXCEPTION_ATTRIBUTE))
 				.isNull();
+	}
+
+	@Test
+	@DisplayName("should point to the property of a request body that failed validation in a constructor")
+	void unreadableBodyWithInvalidProperty() {
+		final var ex = unreadable("{\"conditions\":[{\"type\":\"value\",\"claim\":\"iat\",\"value\":\"a\"}]}", Conditions.class);
+
+		expectProblemDetail(ex, HttpStatus.BAD_REQUEST)
+				.hasTitle("Bad Request")
+				.hasDetail("Failed to read request")
+				.hasPropertySatisfying("errors", it -> assertThat(it)
+						.asInstanceOf(InstanceOfAssertFactories.list(ValidationError.class))
+						.singleElement()
+						.returns("conditions[0]", ValidationError::pointer)
+						.satisfies(error -> assertThat(error.detail()).contains("iat", "reserved"))
+				);
+	}
+
+	@Test
+	@DisplayName("should not point to a property when the request body itself failed validation in a constructor")
+	void unreadableBodyWithInvalidRoot() {
+		final var ex = unreadable("{\"type\":\"value\",\"claim\":\"iat\",\"value\":\"a\"}", ClaimCondition.class);
+
+		assertThat(ex.getCause()).isInstanceOf(ValueInstantiationException.class);
+		assertThat(handler.handle(request, response, ex).getBody())
+				.isInstanceOfSatisfying(ProblemDetail.class, problem -> assertThat(problem.getProperties())
+						.isNull());
+	}
+
+	@Test
+	@DisplayName("should not point to a property when the request body can't be parsed")
+	void unreadableMalformedBody() {
+		final var ex = unreadable("{", Conditions.class);
+
+		assertThat(ex.getCause()).isNotInstanceOf(ValueInstantiationException.class);
+		assertThat(handler.handle(request, response, ex))
+				.returns(HttpStatus.BAD_REQUEST, ResponseEntity::getStatusCode)
+				.extracting(HttpEntity::getBody)
+				.isInstanceOfSatisfying(ProblemDetail.class, problem -> assertThat(problem.getProperties())
+						.isNull());
 	}
 
 	@Test
@@ -300,6 +346,16 @@ class HateoasExceptionHandlerTest {
 		expectProblemDetail(new OAuth2AuthenticationException(error), HttpStatus.UNAUTHORIZED, headers);
 	}
 
+	static <T> HttpMessageNotReadableException unreadable(String json, Class<T> type) {
+		try {
+			JsonMapper.shared().readValue(json, type);
+		} catch (JacksonException ex) {
+			return new HttpMessageNotReadableException("Unreadable", ex, new MockHttpInputMessage(new byte[0]));
+		}
+
+		throw new AssertionError("The JSON should not be readable");
+	}
+
 	ProblemDetailAssert expectProblemDetail(Exception ex, HttpStatusCode status) {
 		return expectProblemDetail(ex, status, HttpHeaders.EMPTY);
 	}
@@ -375,6 +431,9 @@ class HateoasExceptionHandlerTest {
 		public ProblemDetail getBody() {
 			return body;
 		}
+	}
+
+	record Conditions(List<ClaimCondition> conditions) {
 	}
 
 }

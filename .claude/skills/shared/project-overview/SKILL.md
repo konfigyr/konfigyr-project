@@ -311,7 +311,7 @@ CLAUDE.md's top-level domain table.
 | `Namespace` | Aggregate root — `id`, `slug`, `name`, `description`, `avatar`, `createdAt`, `updatedAt`. No status/lifecycle field. |
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
-| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `customClaims` (`TrustedIssuerClaims`: claim name → set of expected values, enforced by the IdP during token exchange), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*), `allowedAlgorithms` (non-empty set of Spring `SignatureAlgorithm`, default `RS256`, see *Trusted Issuer Signature Algorithms*). Created via `NamespaceTrustedIssuerDefinition`. |
+| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `claimConditions` (list of `ClaimCondition`, enforced by the IdP during token exchange, see *Trusted Issuer Claim Conditions*), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*), `allowedAlgorithms` (non-empty set of Spring `SignatureAlgorithm`, default `RS256`, see *Trusted Issuer Signature Algorithms*). Created via `NamespaceTrustedIssuerDefinition`. |
 | `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
 
 ### Trusted Issuer Audiences
@@ -352,34 +352,28 @@ them can verify a token. A token signed with any other algorithm, including `non
 `invalid_request`. The registration is read on each lookup, so a change applies without a restart. AWS, for example, can sign
 with `ES384`, so such an issuer needs it added explicitly.
 
-### Trusted Issuer Custom Claims
+### Trusted Issuer Claim Conditions
 
-`TrustedIssuerClaims` (`konfigyr-core`, `com.konfigyr.security`) is an immutable value object that maps a
-claim name to the set of values a subject token must carry. It is built through `TrustedIssuerClaims.of(Map)` or
-its `Builder`, whose `claim(...)` method is the single place where claims are validated (non-blank name, at
-least one value, no blank values, and not a reserved claim). It is stored as a jsonb object in `namespace_trusted_issuers.custom_claims`,
-serialized as a plain JSON object and exposed as a Spring Security `ClaimAccessor`.
-
-The REST API accepts and returns arrays only, for example `{"customClaims":{"groups":["backend","platform"]}}`
-(max 20 claims, max 20 values per claim).
-
-`konfigyr-identity` enforces the claims in `NimbusTrustedIssuerRegistry.buildDecoder` through
-`TrustedIssuerClaims.toValidator()`, which builds a `ClaimConditionValidator` with one `ValueClaimCondition` per expected
-value (see *Workload Client Claim Conditions*). A token claim passes when it carries **all** expected values:
-
-- A string, number, boolean or URI claim carries only itself, compared by its text form, so it passes only when exactly one value is expected.
-- An array claim carries its scalar items, compared by their text form.
-- A missing, null, empty or object claim never passes.
-
-The registered claims `iss`, `exp`, `nbf` and `iat` (`TrustedIssuerClaims.RESERVED_CLAIMS`) can't be used as custom
-claims: the JWT decoder converts them to non-text types and the default validators already verify them. The builder
-throws `IllegalArgumentException` and `TrustedIssuersController` responds with a 400. `aud` stays allowed, but
+A trusted issuer restricts the subject tokens it accepts with a list of `ClaimCondition`s, the same type that workload
+applications use (see *Workload Client Claim Conditions*). They are stored as a jsonb array in
+`namespace_trusted_issuers.claim_conditions` and all of them must be satisfied. The REST API accepts and returns them as
+`claimConditions`, for example `{"claimConditions":[{"type":"value","claim":"environment","value":"production"}]}`, with at
+most 20 conditions. The registered claims `iss`, `exp`, `nbf` and `iat` (`ClaimCondition.RESERVED_CLAIMS`) can't be used:
+the JWT decoder converts them to non-text types and the default validators already verify them. `aud` stays allowed, but
 `allowedAudiences` is the intended way to constrain audiences.
 
-A failure is reported as `invalid_request` with the description
+Unlike an application, an issuer may have several conditions on the same claim. To require several values of one claim use
+a `CompositeClaimCondition` with the `all` operator, and to accept one of several values use the `any` operator.
+
+An invalid condition is rejected while the request body is read, because the condition constructors validate themselves.
+`HateoasExceptionHandler` turns that into a 400 whose error points to the condition, for example `claimConditions[1]`.
+
+`konfigyr-identity` reads the conditions into the `conditions` of the `TrustedIssuerRegistration` and
+`NimbusTrustedIssuerRegistry.buildDecoder` validates them with the conditions of the client in one
+`ClaimConditionValidator`. A failure is reported as `invalid_request` with the description
 `Invalid subject_token: Subject token claim '{claim}' does not satisfy the required condition`.
-It names the claim and never includes the expected value. An issuer without custom claims is not affected.
-Custom claims are validated but do **not** count as a claim condition for the rule described below.
+It names the claim and never includes the expected value. An issuer without conditions is not affected.
+The conditions of the issuer do **not** count for the rule that every workload client needs a condition of its own.
 
 ### Trusted Issuer Presets
 
@@ -387,6 +381,12 @@ Registering a trusted issuer for a cloud provider means knowing its issuer, key 
 (`com.konfigyr.namespace.preset`) lets an admin enter only the provider-specific values, for example the Azure tenant,
 and creates a regular trusted issuer from them. It is a shortcut for the normal create, so the usual rules still
 apply, such as the required audience. Presets live in the API so that on-premise installs get them too.
+
+A preset declares its inputs as `TrustedIssuerPreset.Input`s. An input that is a condition on a claim names that `claim`
+and the `conditionTypes` (`value`, `pattern`) that its value can become, so the console can offer the right controls. An
+input without a claim, such as the audience, is used by the preset for something else. The apply request sends a
+`{value, type}` per input and `TrustedIssuerPresets` rejects a type that the input does not allow with a 400.
+`InputValue.toClaimCondition(claim)` creates the `ValueClaimCondition` or `PatternClaimCondition` for the supplied value.
 
 A preset is only available when the properties it needs are set (`TrustedIssuerPresetProperties`). Otherwise it is
 not listed and applying it responds with a 404. The endpoints are in `TrustedIssuersController`. The behavior of a
@@ -398,16 +398,26 @@ For Azure, the Konfigyr app registration must issue v2.0 tokens. That is configu
 The GitHub Actions preset (`GitHubTrustedIssuerPreset`) needs no configuration. It limits the issuer to workflows of the
 entered owner through the `repository_owner` claim, and a restriction to one repository is a condition of the workload client.
 The GitLab preset (`GitLabTrustedIssuerPreset`) needs no configuration either. Its inputs are the instance URL, the namespace
-path and the audience, and it limits the issuer to pipelines of that group through the `namespace_path` claim.
+path and the audience, and it limits the issuer to pipelines of that group through the `namespace_path` claim. It is the only
+preset whose claim input also allows a `pattern`, which lets one issuer cover several groups or subgroups. A pattern is
+only checked for being a valid regular expression. The GitHub and Azure inputs stay exact values: the GitHub audience is
+derived from the owner, so it can't be a pattern.
 
 The console creates trusted issuers at `/namespace/$namespace/trusted-issuers/create`, where the search params are the
 chosen step: none for the selection, `manual=true` for the full form, or `preset=<id>` for a preset. The preset cards and the
 preset form come only from `GET .../presets`, so a new provider needs no frontend change. The only input type the console
-validates is `GUID`; any other type is a plain text input checked by the API. The API reports an invalid preset input as a
+validates is `GUID`, and only for an exact value; any other type is a plain text input checked by the API. An input that
+allows both condition types gets a type selector. The API reports an invalid preset input as a
 400 without a pointer, which the console shows next to the preset's only input. The trusted issuer and application lists
 are paged through the `page` and `size` search params. Editing at `.../trusted-issuers/$id` uses the manual form for every
 issuer, including one that was created from a preset, and the maximum token age is entered in minutes (the API stores an
 ISO-8601 duration). Deleting a trusted issuer is not in the console yet.
+
+The trusted issuer form and the workload application form share one conditions editor
+(`components/namespace/conditions/claim-conditions-field.tsx`). A row is an exact value, a pattern, or an `all` or `any`
+row with a list of entries. The editor enforces no rule about which claims must be present: the application form adds the
+required `sub` condition, the duplicate claim rule and the at least one condition rule, while the issuer form allows any
+number of conditions, even none.
 
 ### Workload Client Claim Conditions
 
@@ -418,11 +428,16 @@ The former `subjectPattern` setting was removed: a restriction on the subject is
 The applications API (`ApplicationsController`) accepts and returns the `conditions` as part of `settings`. The rules
 for them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
 
-`ClaimCondition` (`com.konfigyr.security`) is a small interface: `claim()` is the claim path and `matches(Object)` tests
-one resolved value. Only `ValueClaimCondition` (exact, case-sensitive) and `PatternClaimCondition` (regular expression
-that must match the whole value, case-sensitive unless `(?i)` is used) are registered for JSON (`type`: `value` or
-`pattern`), so only they can be stored or submitted by clients. Strings, numbers, booleans, URIs and URLs are compared by
-their text, other values never match. The reserved claims (`iss`, `exp`, `nbf`, `iat`) can't be used.
+`ClaimCondition` (`com.konfigyr.security`) is a small interface: `claim()` is the claim path and `matches(Collection<String>)`
+tests the text values that the claim carries. `ValueClaimCondition` (exact, case-sensitive), `PatternClaimCondition`
+(regular expression that must match the whole value, case-sensitive unless `(?i)` is used) and `CompositeClaimCondition`
+are registered for JSON (`type`: `value`, `pattern` or `composite`), so only they can be stored or submitted by clients.
+The reserved claims (`iss`, `exp`, `nbf`, `iat`) can't be used.
+
+`CompositeClaimCondition` combines value and pattern conditions on one claim with the `all` or `any` operator. It is flat:
+it holds 1 to 20 conditions, each of them must apply to the claim of the composite, and it can't contain another composite.
+With `all` an array claim must satisfy every condition through one of its elements, which is how a token must carry
+all of several values. With `any` one satisfied condition is enough.
 
 `ClaimConditionValidator<T extends ClaimAccessor & OAuth2Token>` is an `OAuth2TokenValidator` that resolves each path and
 tests the value:
@@ -431,13 +446,16 @@ tests the value:
   resolved through nested claims, where each claim name along the path may contain dots,
   for example `https://sts.amazonaws.com/.principal_tags.team`.
 - A claim that the token doesn't carry never satisfies its condition.
-- For an array claim, one matching element is enough.
+- The resolved claim is converted to the text values that it carries, once, by the validator: a string, number,
+  boolean, URI or URL claim carries its text, an array claim carries the text of its scalar elements and any other value
+  is ignored. A claim without such a value never satisfies a condition.
+- A value or pattern condition on an array claim is satisfied when one of its values matches.
 - A failure is an `invalid_request` error that names the claim and never includes the expected value.
 
 `RegisteredNamespaceClientRepository` stores `conditions()` in the client settings under
 `NamespaceClientSettingNames.WORKLOAD_CONDITIONS`. `TrustedIssuerRegistry.get(RegisteredClient)` reads the namespace,
-issuer URI and conditions from the client, and `NimbusTrustedIssuerRegistry` adds the client conditions and the registration
-conditions to the decoder. It fails with `invalid_client` when neither the registration nor the client has a condition.
+issuer URI and conditions from the client, and `NimbusTrustedIssuerRegistry` adds the client conditions and the issuer
+conditions to the decoder. It fails with `invalid_client` when the client has no condition, whatever the issuer defines.
 
 There are no built-in issuers. A workload client is trusted only through an active issuer that its namespace registered,
 so an issuer URI without one, including GitHub Actions and GitLab, fails with `invalid_client`.

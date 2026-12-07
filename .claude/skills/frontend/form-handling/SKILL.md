@@ -250,6 +250,15 @@ function FormError({ error }: { error?: string }) {
 )}
 ```
 
+## Rows of an Array Field
+
+The state of an array field does not update when a field inside one of its rows changes, for example the type of a row.
+Read what a row renders from the form instead, with `form.Subscribe` and a selector for that row, otherwise the row keeps
+showing the old controls. The shared claim conditions editor does this for every row.
+
+A server error that points to a whole row is shown below it by registering a `form.Field` with the name of the row, for
+example `conditions[2]`, and mapping the API pointer to that name.
+
 ## Verification Checklist
 
 - [ ] Schema validation defined (Zod/Yup)

@@ -17,18 +17,24 @@ export const humanizeInputName = (name: string): string => {
 
 /**
  * Validates the value of a preset input in the browser. The API stays the source of truth, so values
- * of an input type that is not known here are only checked for being present.
+ * of an input type that is not known here are only checked for being present. A pattern is only checked
+ * for being present as well, as the API decides which regular expressions it accepts.
  *
  * @return the error message, or `undefined` when the value is valid
  */
-export const validatePresetInput = (type: string, label: string, value: string): string | undefined => {
+export const validatePresetInput = (
+  type: string,
+  label: string,
+  value: string,
+  conditionType: 'value' | 'pattern' = 'value',
+): string | undefined => {
   const trimmed = value.trim();
 
   if (!trimmed) {
     return `${label} is required`;
   }
 
-  if (type === 'GUID' && !GUID_PATTERN.test(trimmed)) {
+  if (type === 'GUID' && conditionType === 'value' && !GUID_PATTERN.test(trimmed)) {
     return `${label} must be a valid GUID`;
   }
 

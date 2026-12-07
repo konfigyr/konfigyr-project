@@ -2,7 +2,7 @@ package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.entity.EntityId;
-import com.konfigyr.security.TrustedIssuerClaims;
+import com.konfigyr.security.ClaimCondition;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.Converter;
 import org.jooq.DSLContext;
@@ -41,14 +41,15 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 
 	private final DSLContext context;
 	private final Converter<JSONB, List<String>> audiencesConverter;
-	private final Converter<JSONB, @Nullable TrustedIssuerClaims> claimsConverter;
+	private final Converter<JSONB, @Nullable List<ClaimCondition>> conditionsConverter;
 	private final Converter<JSONB, Set<SignatureAlgorithm>> algorithmsConverter;
 
 	NamespaceTrustedIssuerRepository(DSLContext context, JsonMapper jsonMapper) {
 		this.context = context;
 		this.audiencesConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
 				.constructCollectionType(List.class, String.class));
-		this.claimsConverter = JsonbConverter.create(jsonMapper, TrustedIssuerClaims.class);
+		this.conditionsConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
+				.constructCollectionType(List.class, ClaimCondition.class));
 		this.algorithmsConverter = JsonbConverter.create(jsonMapper, jsonMapper.getTypeFactory()
 				.constructCollectionType(Set.class, SignatureAlgorithm.class));
 	}
@@ -63,7 +64,7 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 						NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI,
 						NAMESPACE_TRUSTED_ISSUERS.JWKS_URI,
 						NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES,
-						NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS,
+						NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS,
 						NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE,
 						NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS
 				)
@@ -95,7 +96,7 @@ class NamespaceTrustedIssuerRepository implements TrustedIssuerRepository {
 				.name(record.get(NAMESPACE_TRUSTED_ISSUERS.NAME))
 				.issuerUri(record.get(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI))
 				.jwksUri(record.get(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI))
-				.customClaims(record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, claimsConverter))
+				.conditions(record.get(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, conditionsConverter))
 				.allowedAudiences(audiences)
 				.maxTokenAge(maxTokenAge == null ? null : Duration.ofSeconds(maxTokenAge))
 				.allowedAlgorithms(record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, algorithmsConverter))

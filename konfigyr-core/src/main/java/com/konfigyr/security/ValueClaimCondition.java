@@ -4,6 +4,8 @@ import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.util.Assert;
 
+import java.util.Collection;
+
 /**
  * A {@link ClaimCondition} that requires the claim to be equal to an expected value.
  * <p>
@@ -29,8 +31,8 @@ public record ValueClaimCondition(String claim, String value) implements ClaimCo
 	}
 
 	@Override
-	public boolean matches(Object candidate) {
-		return value.equals(ClaimCondition.scalarToText(candidate));
+	public boolean matches(Collection<String> values) {
+		return values.contains(value);
 	}
 
 }

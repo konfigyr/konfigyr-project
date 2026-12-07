@@ -7,10 +7,11 @@ import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.*;
 import com.konfigyr.namespace.preset.TrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPresets;
+import com.konfigyr.security.ClaimCondition;
 import com.konfigyr.security.OAuthScope;
-import com.konfigyr.security.TrustedIssuerClaims;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.support.SearchQuery;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.validator.constraints.Length;
@@ -27,6 +28,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -114,7 +116,7 @@ class TrustedIssuersController {
 		final Namespace namespace = lookupNamespace(slug);
 
 		return Assemblers.trustedIssuer(namespace).assemble(
-				presets.apply(namespace, preset, attributes.name(), attributes.inputs())
+				presets.apply(namespace, preset, attributes.name(), attributes.toInputValues())
 		);
 	}
 
@@ -147,19 +149,33 @@ class TrustedIssuersController {
 		return namespaces.findBySlug(slug).orElseThrow(() -> new NamespaceNotFoundException(slug));
 	}
 
-	/**
-	 * Matches any claim name that is not one of the {@link TrustedIssuerClaims#RESERVED_CLAIMS reserved claims}.
-	 */
-	static final String RESERVED_CLAIMS_PATTERN = "^(?!(iss|exp|nbf|iat)$).*$";
-	static final String RESERVED_CLAIMS_MESSAGE = "must not be a reserved claim (iss, exp, nbf or iat)";
-
 	record PresetAttributes(
 			@NotBlank @Length(min = 3, max = 30) String name,
-			@NotEmpty @Size(max = 10) Map<@NotBlank String, @NotBlank @Length(max = 255) String> inputs
+			@NotEmpty @Size(max = 10) Map<@NotBlank String, @NotNull @Valid PresetInputAttributes> inputs
 	) {
+
+		Map<String, TrustedIssuerPreset.InputValue> toInputValues() {
+			final Map<String, TrustedIssuerPreset.InputValue> values = new LinkedHashMap<>();
+			inputs.forEach((name, input) -> values.put(name, input.toInputValue()));
+			return values;
+		}
+
 	}
 
-	record PresetDescriptor(String id, String label, Map<String, TrustedIssuerPreset.InputType> inputs) {
+	record PresetInputAttributes(
+			@NotBlank @Length(max = 255) String value,
+			TrustedIssuerPreset.@Nullable ConditionType type
+	) {
+
+		TrustedIssuerPreset.InputValue toInputValue() {
+			return new TrustedIssuerPreset.InputValue(
+					value, type == null ? TrustedIssuerPreset.ConditionType.VALUE : type
+			);
+		}
+
+	}
+
+	record PresetDescriptor(String id, String label, List<TrustedIssuerPreset.Input> inputs) {
 
 		PresetDescriptor(TrustedIssuerPreset preset) {
 			this(preset.id(), preset.label(), preset.inputs());
@@ -173,7 +189,7 @@ class TrustedIssuersController {
 			@NotBlank @URL String issuerUri,
 			@Nullable @URL String jwksUri,
 			@NotEmpty @Size(max = 10) List<@NotBlank String> allowedAudiences,
-			@Nullable @Size(max = 20) Map<@NotBlank @Pattern(regexp = RESERVED_CLAIMS_PATTERN, message = RESERVED_CLAIMS_MESSAGE) String, @NotEmpty @Size(max = 20) Set<@NotBlank String>> customClaims,
+			@Nullable @Size(max = 20) List<@NotNull ClaimCondition> claimConditions,
 			@Nullable @DurationMin(seconds = 1) @DurationMax(hours = 24) Duration maxTokenAge,
 			@NotEmpty @Size(max = 9) Set<@NotNull SignatureAlgorithm> allowedAlgorithms
 	) {
@@ -185,7 +201,7 @@ class TrustedIssuersController {
 					.issuerUri(issuerUri())
 					.jwksUri(jwksUri())
 					.allowedAudiences(allowedAudiences())
-					.customClaims(customClaims())
+					.claimConditions(claimConditions())
 					.maxTokenAge(maxTokenAge())
 					.allowedAlgorithms(allowedAlgorithms())
 					.build();

@@ -73,20 +73,19 @@ exchange grants, and reads account claims from an `AccountIdentity` principal.
 
 For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `subject_token` through the
 `TrustedIssuer` that `TrustedIssuerRegistry.get(RegisteredClient)` resolves for the client. The signature, `iss`,
-timestamps, optional `aud`, the issuer's `customClaims` (`TrustedIssuerClaims.toValidator()`) and the claim conditions
-are all checked. The signature must use one of the issuer's `allowedAlgorithms` (default `RS256`), anything else,
-including `none` and HMAC, is rejected as `invalid_request`. A token must carry all expected values of every custom claim.
+timestamps, optional `aud` and the claim conditions of the issuer and of the client are all checked. The signature must use one of the issuer's `allowedAlgorithms` (default `RS256`), anything else,
+including `none` and HMAC, is rejected as `invalid_request`. A token must carry every value of a composite `all` condition.
 When the issuer has a `maxTokenAge`, `TokenAgeValidator` also rejects a token without `iat`, with an `iat` more than
 60 seconds in the future or older than that age, as `invalid_request`.
 
-The claim conditions are the `conditions` of the client's `WorkloadSettings` plus the conditions of the issuer
-registration. They are enforced by `ClaimConditionValidator` inside the
-decoder. A client with no condition at all, on an issuer without one, fails with `invalid_client`.
+The claim conditions are the `conditions` of the client's `WorkloadSettings` plus the `claimConditions` of the issuer,
+which the registration exposes as `conditions`. They are enforced by `ClaimConditionValidator` inside the decoder. A
+client with no condition of its own fails with `invalid_client`, even when the issuer has conditions.
 
 Namespace admins manage the client conditions through `POST`/`PUT /namespaces/{slug}/applications`. The rules for
 them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
 
-Any subject token validation failure, custom claim and claim condition failures included, is returned as
+Any subject token validation failure, claim condition failures included, is returned as
 `invalid_request` (RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and
 never includes its expected value.
 

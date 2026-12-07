@@ -174,8 +174,10 @@ public record UserId(Long value) implements Serializable {
 ### Value Objects With Several Implementations
 
 A value object can be an interface with immutable implementations when callers only need its behavior.
-`ClaimCondition` (`konfigyr-core`, `com.konfigyr.security`) exposes `claim()` and `matches(Object)`, and is implemented
-by `ValueClaimCondition` (a record) and `PatternClaimCondition` (a class that compiles its regular expression once).
+`ClaimCondition` (`konfigyr-core`, `com.konfigyr.security`) exposes `claim()` and `matches(Collection<String>)`, which
+tests the text values of a claim, and is implemented by `ValueClaimCondition` and `CompositeClaimCondition` (records) and
+`PatternClaimCondition` (a class that compiles its regular expression once). The composite combines the others, so a
+condition can be built from conditions without the evaluating code knowing which kind it holds.
 
 - Each implementation validates itself in its constructor, so an invalid state can't be created.
 - Only the implementations that may be stored or submitted by clients are listed in `@JsonSubTypes`. Conditions that

@@ -73,7 +73,14 @@ export interface PatternClaimCondition {
   pattern: string;
 }
 
-export type ClaimCondition = ValueClaimCondition | PatternClaimCondition;
+export interface CompositeClaimCondition {
+  type: 'composite';
+  operator: 'all' | 'any';
+  claim: string;
+  conditions: Array<ValueClaimCondition | PatternClaimCondition>;
+}
+
+export type ClaimCondition = ValueClaimCondition | PatternClaimCondition | CompositeClaimCondition;
 
 export interface WorkloadApplicationSettings {
   type: 'workload';
@@ -112,7 +119,7 @@ export interface TrustedIssuer {
   jwksUri?: string | null;
   active: boolean;
   allowedAudiences: Array<string>;
-  customClaims: Record<string, Array<string>>;
+  claimConditions: Array<ClaimCondition>;
   maxTokenAge?: string | null;
   allowedAlgorithms: Array<SignatureAlgorithm>;
   createdAt?: string;
@@ -125,7 +132,7 @@ export interface CreateTrustedIssuer {
   issuerUri: string;
   jwksUri?: string;
   allowedAudiences: Array<string>;
-  customClaims?: Record<string, Array<string>>;
+  claimConditions?: Array<ClaimCondition>;
   maxTokenAge?: string;
   allowedAlgorithms: Array<SignatureAlgorithm>;
 }
@@ -135,13 +142,34 @@ export interface CreateTrustedIssuer {
  */
 export type TrustedIssuerPresetInputType = 'GUID' | (string & {});
 
+/**
+ * The type of claim condition that the value of a preset input can become.
+ */
+export type TrustedIssuerPresetConditionType = 'value' | 'pattern';
+
+/**
+ * A value that a trusted issuer preset needs from the admin. An input that is a condition on a claim
+ * names that claim and the condition types that it allows, any other input has neither.
+ */
+export interface TrustedIssuerPresetInput {
+  name: string;
+  type: TrustedIssuerPresetInputType;
+  claim?: string | null;
+  conditionTypes: Array<TrustedIssuerPresetConditionType>;
+}
+
 export interface TrustedIssuerPreset {
   id: string;
   label: string;
-  inputs: Record<string, TrustedIssuerPresetInputType>;
+  inputs: Array<TrustedIssuerPresetInput>;
+}
+
+export interface ApplyTrustedIssuerPresetInput {
+  value: string;
+  type?: TrustedIssuerPresetConditionType;
 }
 
 export interface ApplyTrustedIssuerPreset {
   name: string;
-  inputs: Record<string, string>;
+  inputs: Record<string, ApplyTrustedIssuerPresetInput>;
 }

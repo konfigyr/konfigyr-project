@@ -1,14 +1,16 @@
 package com.konfigyr.namespace.preset;
 
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
+import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.PatternClaimCondition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -23,6 +25,9 @@ import java.util.regex.Pattern;
  * The {@code namespace_path} is the path of the group or user that owns the projects. The issuer accepts only
  * tokens whose {@code namespace_path} claim is the entered path. The claim is compared case-sensitively and
  * exactly, so the projects of a subgroup are not matched by the path of its parent group.
+ * <p>
+ * The path can also be supplied as a pattern that must match the whole claim. A pattern lets one issuer
+ * cover several groups or subgroups, but it is only checked for being a valid regular expression.
  * <p>
  * GitLab does not set a default audience, so the {@code audience} is the value that the jobs request
  * in the {@code aud} of their {@code id_tokens}.
@@ -43,15 +48,11 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	private static final Pattern PATH = Pattern.compile("^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$");
 
-	private static final Map<String, InputType> INPUTS = declareInputs();
-
-	private static Map<String, InputType> declareInputs() {
-		final Map<String, InputType> inputs = new LinkedHashMap<>();
-		inputs.put(INSTANCE_URL, InputType.TEXT);
-		inputs.put(NAMESPACE_PATH, InputType.TEXT);
-		inputs.put(AUDIENCE, InputType.TEXT);
-		return Collections.unmodifiableMap(inputs);
-	}
+	private static final List<Input> INPUTS = List.of(
+			Input.of(INSTANCE_URL, InputType.TEXT),
+			Input.of(NAMESPACE_PATH, InputType.TEXT, NAMESPACE_PATH, ConditionType.VALUE, ConditionType.PATTERN),
+			Input.of(AUDIENCE, InputType.TEXT)
+	);
 
 	@Override
 	public String id() {
@@ -64,20 +65,15 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 	}
 
 	@Override
-	public Map<String, InputType> inputs() {
+	public List<Input> inputs() {
 		return INPUTS;
 	}
 
 	@Override
-	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, String> values) {
-		final String instance = instance(values.getOrDefault(INSTANCE_URL, StringUtils.EMPTY));
-		final String audience = StringUtils.strip(values.get(AUDIENCE));
-		final String path = StringUtils.strip(values.get(NAMESPACE_PATH));
-
-		if (StringUtils.isBlank(path) || !PATH.matcher(path).matches()) {
-			throw new TrustedIssuerPresetInputException(this, NAMESPACE_PATH,
-					"must be the path of a GitLab group or user, such as group or group/subgroup");
-		}
+	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, InputValue> values) {
+		final String instance = instance(values.get(INSTANCE_URL).value());
+		final String audience = StringUtils.strip(values.get(AUDIENCE).value());
+		final ClaimCondition condition = condition(values.get(NAMESPACE_PATH));
 
 		if (StringUtils.isBlank(audience)) {
 			throw new TrustedIssuerPresetInputException(this, AUDIENCE, "must not be blank");
@@ -85,13 +81,37 @@ final class GitLabTrustedIssuerPreset implements TrustedIssuerPreset {
 
 		return NamespaceTrustedIssuerDefinition.builder()
 				.name(name)
-				.description("GitLab CI/CD pipelines of " + path + " on " + instance)
+				.description(describe(condition, instance))
 				.issuerUri(instance)
 				.jwksUri(instance + "/oauth/discovery/keys")
 				.allowedAudience(audience)
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.customClaim("namespace_path", path)
+				.claimCondition(condition)
 				.build();
+	}
+
+	private ClaimCondition condition(InputValue input) {
+		final InputValue path = input.map(StringUtils::strip);
+
+		if (path.type() == ConditionType.VALUE && !PATH.matcher(path.value()).matches()) {
+			throw new TrustedIssuerPresetInputException(this, NAMESPACE_PATH,
+					"must be the path of a GitLab group or user, such as group or group/subgroup");
+		}
+
+		try {
+			return path.toClaimCondition(NAMESPACE_PATH);
+		} catch (IllegalArgumentException ex) {
+			throw new TrustedIssuerPresetInputException(this, NAMESPACE_PATH,
+					"must be a valid regular expression for the path of a GitLab group or user");
+		}
+	}
+
+	private static String describe(ClaimCondition condition, String instance) {
+		if (condition instanceof PatternClaimCondition pattern) {
+			return "GitLab CI/CD pipelines of paths matching " + pattern.pattern() + " on " + instance;
+		}
+
+		return "GitLab CI/CD pipelines of " + ((ValueClaimCondition) condition).value() + " on " + instance;
 	}
 
 	private String instance(String value) {

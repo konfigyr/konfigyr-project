@@ -11,7 +11,8 @@ import com.konfigyr.security.OAuthScopes;
 import com.konfigyr.security.PatternClaimCondition;
 import com.konfigyr.support.Avatar;
 import com.konfigyr.support.SearchQuery;
-import com.konfigyr.security.TrustedIssuerClaims;
+import com.konfigyr.security.CompositeClaimCondition;
+import com.konfigyr.security.ValueClaimCondition;
 import com.konfigyr.support.Slug;
 import com.konfigyr.test.AbstractIntegrationTest;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -1041,7 +1042,8 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.returns(true, NamespaceTrustedIssuer::active)
 				.returns(Duration.ofHours(24), NamespaceTrustedIssuer::maxTokenAge)
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
-				.satisfies(it -> assertThat(it.customClaims().asMap()).containsEntry("environment", Set.of("production")));
+				.satisfies(it -> assertThat(it.claimConditions())
+						.containsExactly(new ValueClaimCondition("environment", "production")));
 	}
 
 	@Test
@@ -1072,8 +1074,12 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.description("Self-hosted Jenkins instance")
 				.issuerUri("https://jenkins.konfigyr.com")
 				.allowedAudience("konfigyr-api")
-				.customClaim("environment", "production")
-				.customClaim("groups", "backend", "platform")
+				.claimCondition(new ValueClaimCondition("environment", "production"))
+				.claimCondition(new CompositeClaimCondition(CompositeClaimCondition.Operator.ALL, "groups", List.of(
+						new ValueClaimCondition("groups", "backend"),
+						new ValueClaimCondition("groups", "platform")
+				)))
+				.claimCondition(new PatternClaimCondition("sub", "repo:acme/.*"))
 				.maxTokenAge(Duration.ofMinutes(30))
 				.allowedAlgorithms(List.of(SignatureAlgorithm.ES384, SignatureAlgorithm.RS256))
 				.build();
@@ -1092,9 +1098,14 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.satisfies(it -> assertThat(it.allowedAudiences()).containsExactly("konfigyr-api"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms())
 						.containsExactlyInAnyOrder(SignatureAlgorithm.RS256, SignatureAlgorithm.ES384))
-				.satisfies(it -> assertThat(it.customClaims().asMap())
-						.containsEntry("environment", Set.of("production"))
-						.containsEntry("groups", Set.of("backend", "platform")));
+				.satisfies(it -> assertThat(it.claimConditions()).containsExactly(
+						new ValueClaimCondition("environment", "production"),
+						new CompositeClaimCondition(CompositeClaimCondition.Operator.ALL, "groups", List.of(
+								new ValueClaimCondition("groups", "backend"),
+								new ValueClaimCondition("groups", "platform")
+						)),
+						new PatternClaimCondition("sub", "repo:acme/.*")
+				));
 
 		assertThat(issuer.createdAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
 		assertThat(issuer.updatedAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
@@ -1171,7 +1182,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.satisfies(it -> assertThat(it.allowedAudiences())
 						.containsExactlyInAnyOrder("konfigyr-api", "konfigyr-cli"))
 				.satisfies(it -> assertThat(it.allowedAlgorithms()).containsExactly(SignatureAlgorithm.ES384))
-				.satisfies(it -> assertThat(it.customClaims().asMap()).isEmpty());
+				.satisfies(it -> assertThat(it.claimConditions()).isEmpty());
 
 		assertThat(issuer.updatedAt()).isCloseTo(OffsetDateTime.now(), within(1, ChronoUnit.MINUTES));
 
@@ -1261,7 +1272,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		assertThatIllegalArgumentException()
 				.isThrownBy(() -> new NamespaceTrustedIssuerDefinition(
 						"Attempt", null, "https://ci.konfigyr.com", null, List.of("konfigyr-api"),
-						TrustedIssuerClaims.empty(), null, Set.of()
+						List.of(), null, Set.of()
 				))
 				.withMessageContaining("allowed algorithms must not be empty");
 	}
@@ -1289,7 +1300,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 		assertThatIllegalArgumentException()
 				.isThrownBy(() -> new NamespaceTrustedIssuer(
 						EntityId.from(1), EntityId.from(2), "Attempt", null, "https://ci.konfigyr.com", null, true,
-						List.of("konfigyr-api"), TrustedIssuerClaims.empty(), null, Set.of(), null, null
+						List.of("konfigyr-api"), List.of(), null, Set.of(), null, null
 				))
 				.withMessageContaining("allowed algorithms must not be empty");
 	}

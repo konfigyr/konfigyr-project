@@ -581,7 +581,7 @@
 				<constraints nullable="true" />
 			</column>
 
-			<column name="custom_claims" type="jsonb">
+			<column name="claim_conditions" type="jsonb" remarks="Claim conditions that subject tokens must satisfy, as a JSON array of conditions.">
 				<constraints nullable="true" />
 			</column>
 

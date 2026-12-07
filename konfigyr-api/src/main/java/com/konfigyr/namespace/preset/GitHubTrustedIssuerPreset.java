@@ -5,6 +5,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -27,11 +28,13 @@ final class GitHubTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	static final String OWNER = "owner";
 
+	static final String OWNER_CLAIM = "repository_owner";
+
 	private static final String ISSUER = "https://token.actions.githubusercontent.com";
 
 	private static final Pattern OWNER_NAME = Pattern.compile("^(?=.{1,39}$)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$");
 
-	private static final Map<String, InputType> INPUTS = Map.of(OWNER, InputType.TEXT);
+	private static final List<Input> INPUTS = List.of(Input.of(OWNER, InputType.TEXT, OWNER_CLAIM, ConditionType.VALUE));
 
 	@Override
 	public String id() {
@@ -44,26 +47,26 @@ final class GitHubTrustedIssuerPreset implements TrustedIssuerPreset {
 	}
 
 	@Override
-	public Map<String, InputType> inputs() {
+	public List<Input> inputs() {
 		return INPUTS;
 	}
 
 	@Override
-	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, String> values) {
-		final String owner = StringUtils.strip(values.get(OWNER));
+	public NamespaceTrustedIssuerDefinition apply(String name, Map<String, InputValue> values) {
+		final InputValue input = values.get(OWNER).map(StringUtils::strip);
 
-		if (owner == null || !OWNER_NAME.matcher(owner).matches()) {
+		if (!OWNER_NAME.matcher(input.value()).matches()) {
 			throw new TrustedIssuerPresetInputException(this, OWNER, "must be the name of a GitHub organization or user");
 		}
 
 		return NamespaceTrustedIssuerDefinition.builder()
 				.name(name)
-				.description("GitHub Actions workflows of " + owner)
+				.description("GitHub Actions workflows of " + input.value())
 				.issuerUri(ISSUER)
 				.jwksUri(ISSUER + "/.well-known/jwks")
-				.allowedAudience("https://github.com/" + owner)
+				.allowedAudience("https://github.com/" + input.value())
 				.allowedAlgorithm(SignatureAlgorithm.RS256)
-				.customClaim("repository_owner", owner)
+				.claimCondition(input.toClaimCondition(OWNER_CLAIM))
 				.build();
 	}
 
