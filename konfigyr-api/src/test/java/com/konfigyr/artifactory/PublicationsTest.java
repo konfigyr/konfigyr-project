@@ -187,8 +187,8 @@ class PublicationsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.Deregistered.class)
-				.matching(ArtifactoryEvent.Deregistered::key, key)
-				.matching(ArtifactoryEvent.Deregistered::owner, Owners.konfigyr());
+				.matchingValue(ArtifactoryEvent.Deregistered::key, key)
+				.matchingValue(ArtifactoryEvent.Deregistered::owner, Owners.konfigyr());
 	}
 
 	@Test
@@ -352,8 +352,8 @@ class PublicationsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.PublicationCreated.class)
-				.matching(ArtifactoryEvent.PublicationCreated::coordinates, ArtifactCoordinates.of(artifact))
-				.matching(ArtifactoryEvent.PublicationCreated::owner, Owners.konfigyr());
+				.matchingValue(ArtifactoryEvent.PublicationCreated::coordinates, ArtifactCoordinates.of(artifact))
+				.matchingValue(ArtifactoryEvent.PublicationCreated::owner, Owners.konfigyr());
 	}
 
 	@Test
@@ -420,8 +420,8 @@ class PublicationsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.PublicationRetracted.class)
-				.matching(ArtifactoryEvent.PublicationRetracted::coordinates, coordinates)
-				.matching(ArtifactoryEvent.PublicationRetracted::owner, Owners.konfigyr());
+				.matchingValue(ArtifactoryEvent.PublicationRetracted::coordinates, coordinates)
+				.matchingValue(ArtifactoryEvent.PublicationRetracted::owner, Owners.konfigyr());
 	}
 
 	@Test
@@ -464,9 +464,9 @@ class PublicationsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.VisibilityChanged.class)
-				.matching(ArtifactoryEvent.VisibilityChanged::key, key)
-				.matching(ArtifactoryEvent.VisibilityChanged::owner, Owners.konfigyr())
-				.matching(ArtifactoryEvent.VisibilityChanged::visibility, ArtifactVisibility.PUBLIC);
+				.matchingValue(ArtifactoryEvent.VisibilityChanged::key, key)
+				.matchingValue(ArtifactoryEvent.VisibilityChanged::owner, Owners.konfigyr())
+				.matchingValue(ArtifactoryEvent.VisibilityChanged::visibility, ArtifactVisibility.PUBLIC);
 	}
 
 	@Test

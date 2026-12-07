@@ -65,15 +65,15 @@ class ArtifactOwnershipTransfersTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.OwnershipTransferRequested.class)
-				.matching(ArtifactoryEvent.OwnershipTransferRequested::groupId, groupId)
-				.matching(ArtifactoryEvent.OwnershipTransferRequested::from, from)
-				.matching(ArtifactoryEvent.OwnershipTransferRequested::to, to);
+				.matchingValue(ArtifactoryEvent.OwnershipTransferRequested::groupId, groupId)
+				.matchingValue(ArtifactoryEvent.OwnershipTransferRequested::from, from)
+				.matchingValue(ArtifactoryEvent.OwnershipTransferRequested::to, to);
 
 		events.assertThat()
 				.contains(com.konfigyr.artifactory.ArtifactoryEvent.OwnershipTransferAccepted.class)
-				.matching(ArtifactoryEvent.OwnershipTransferAccepted::groupId, groupId)
-				.matching(ArtifactoryEvent.OwnershipTransferAccepted::from, from)
-				.matching(ArtifactoryEvent.OwnershipTransferAccepted::to, to);
+				.matchingValue(ArtifactoryEvent.OwnershipTransferAccepted::groupId, groupId)
+				.matchingValue(ArtifactoryEvent.OwnershipTransferAccepted::from, from)
+				.matchingValue(ArtifactoryEvent.OwnershipTransferAccepted::to, to);
 	}
 
 	@Test
@@ -139,9 +139,9 @@ class ArtifactOwnershipTransfersTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.OwnershipTransferRejected.class)
-				.matching(ArtifactoryEvent.OwnershipTransferRejected::groupId, pending.groupId())
-				.matching(ArtifactoryEvent.OwnershipTransferRejected::from, pending.from())
-				.matching(ArtifactoryEvent.OwnershipTransferRejected::to, pending.to());
+				.matchingValue(ArtifactoryEvent.OwnershipTransferRejected::groupId, pending.groupId())
+				.matchingValue(ArtifactoryEvent.OwnershipTransferRejected::from, pending.from())
+				.matchingValue(ArtifactoryEvent.OwnershipTransferRejected::to, pending.to());
 	}
 
 	@Test
@@ -157,9 +157,9 @@ class ArtifactOwnershipTransfersTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.OwnershipTransferCancelled.class)
-				.matching(ArtifactoryEvent.OwnershipTransferCancelled::groupId, pending.groupId())
-				.matching(ArtifactoryEvent.OwnershipTransferCancelled::from, pending.from())
-				.matching(ArtifactoryEvent.OwnershipTransferCancelled::to, pending.to());
+				.matchingValue(ArtifactoryEvent.OwnershipTransferCancelled::groupId, pending.groupId())
+				.matchingValue(ArtifactoryEvent.OwnershipTransferCancelled::from, pending.from())
+				.matchingValue(ArtifactoryEvent.OwnershipTransferCancelled::to, pending.to());
 	}
 
 	@Test

@@ -155,7 +155,7 @@ class ServicesTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ServiceEvent.Created.class)
-				.matching(EntityEvent::id, service.id());
+				.matchingValue(EntityEvent::id, service.id());
 	}
 
 	@Test
@@ -250,9 +250,9 @@ class ServicesTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ServiceEvent.Renamed.class)
-				.matching(EntityEvent::id, EntityId.from(3))
-				.matching(ServiceEvent.Renamed::from, Slug.slugify("konfigyr-api"))
-				.matching(ServiceEvent.Renamed::to, definition.slug());
+				.matchingValue(EntityEvent::id, EntityId.from(3))
+				.matchingValue(ServiceEvent.Renamed::from, Slug.slugify("konfigyr-api"))
+				.matchingValue(ServiceEvent.Renamed::to, definition.slug());
 	}
 
 	@Test
@@ -360,7 +360,7 @@ class ServicesTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ServiceEvent.Deleted.class)
-				.matching(EntityEvent::id, id);
+				.matchingValue(EntityEvent::id, id);
 	}
 
 	@Test
@@ -387,7 +387,7 @@ class ServicesTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ServiceEvent.Deleted.class)
-				.matching(EntityEvent::id, EntityId.from(3));
+				.matchingValue(EntityEvent::id, EntityId.from(3));
 	}
 
 	@Test

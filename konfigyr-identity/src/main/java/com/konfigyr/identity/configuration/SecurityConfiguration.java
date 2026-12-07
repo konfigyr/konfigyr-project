@@ -27,7 +27,6 @@ import org.springframework.security.config.annotation.web.configurers.oauth2.ser
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.JwsAlgorithms;
-import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
 import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationEndpointFilter;
 import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationServerMetadataEndpointFilter;
@@ -93,13 +92,9 @@ public class SecurityConfiguration {
 								.authorizationEndpoint(endpoint -> endpoint
 										.consentPage(KonfigyrIdentityRequestMatchers.CONSENTS_PAGE)
 										.errorResponseHandler(new AuthorizationFailureHandler())
-										.authenticationProviders(providers -> providers.stream()
-												.filter(OAuth2AuthorizationCodeRequestAuthenticationProvider.class::isInstance)
-												.map(OAuth2AuthorizationCodeRequestAuthenticationProvider.class::cast)
-												.forEach(provider -> provider.setAuthenticationValidator(
-														new OAuth2AuthorizationCodeRequestAuthenticationValidator()
-																.andThen(namespaceMembershipValidator)
-												))
+										.authorizationCodeRequestAuthenticationValidator(
+												new OAuth2AuthorizationCodeRequestAuthenticationValidator()
+														.andThen(namespaceMembershipValidator)
 										)
 								)
 								.authorizationServerMetadataEndpoint(metadata -> metadata

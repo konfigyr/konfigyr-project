@@ -81,7 +81,7 @@ class AccountEmailVerificationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AccountEvent.Updated.class)
-				.matching(EntityEvent::id, account.id());
+				.matchingValue(EntityEvent::id, account.id());
 	}
 
 	@Test

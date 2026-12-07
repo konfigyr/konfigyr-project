@@ -107,7 +107,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Stored.class)
-				.matching(AuthorizationEvent::id, authorization.getId());
+				.matchingValue(AuthorizationEvent::id, authorization.getId());
 	}
 
 	@Test
@@ -143,7 +143,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Stored.class)
-				.matching(AuthorizationEvent::id, initial.getId());
+				.matchingValue(AuthorizationEvent::id, initial.getId());
 	}
 
 	@Test
@@ -194,7 +194,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Stored.class)
-				.matching(AuthorizationEvent::id, authorization.getId());
+				.matchingValue(AuthorizationEvent::id, authorization.getId());
 	}
 
 	@Test
@@ -217,7 +217,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, authorization.getId());
+				.matchingValue(AuthorizationEvent::id, authorization.getId());
 	}
 
 	@Test
@@ -251,7 +251,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, "expired-authorization");
+				.matchingValue(AuthorizationEvent::id, "expired-authorization");
 	}
 
 	@Test
@@ -314,11 +314,11 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, "first");
+				.matchingValue(AuthorizationEvent::id, "first");
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, "second");
+				.matchingValue(AuthorizationEvent::id, "second");
 	}
 
 	@Test
@@ -474,7 +474,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationConsentEvent.Revoked.class)
-				.matching(AuthorizationConsentEvent::consent, consent);
+				.matchingValue(AuthorizationConsentEvent::consent, consent);
 	}
 
 	@Test

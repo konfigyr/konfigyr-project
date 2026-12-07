@@ -175,9 +175,9 @@ class McpEndpointTest extends AbstractMcpTest {
 				.exchange()
 				.assertThat()
 				.apply(log())
-				.satisfies(mcpErrorFor(HttpStatus.INTERNAL_SERVER_ERROR, error -> error
-						.hasErrorCode(McpSchema.ErrorCodes.INTERNAL_ERROR)
-						.hasMessage("Unexpected error occurred while handling JSON RPC request")
+				.satisfies(mcpErrorFor(HttpStatus.OK, error -> error
+						.hasErrorCode(McpSchema.ErrorCodes.METHOD_NOT_FOUND)
+						.hasMessage("Method not found: unknown_method")
 				));
 	}
 
