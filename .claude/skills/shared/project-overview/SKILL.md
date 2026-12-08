@@ -455,6 +455,15 @@ Entra ID returns the `tenant` or an `error`. Only standard OAuth 2.0 error codes
 any other value is reported as an unknown error. Without the redirect URI, the customer runs
 `az ad sp create --id <clientId>` and uses the plain preset.
 
+The console offers the flow on the preset step of `/namespace/$namespace/trusted-issuers/create` when the preset
+has a `consent` link: a name field and a "Continue to {provider}" button, with the preset form in a collapsed
+section as a fallback. Before the redirect it stores the namespace slug in `sessionStorage`
+(`rememberConsentNamespace`), because the provider does not send it back. The redirect URI is the console page
+`/trusted-issuers/presets/$preset/consent`. It reads the raw query string, shows a provider `error` without calling
+the API, and otherwise posts `state` and the other parameters once (`useCompleteTrustedIssuerConsent`). On success it
+replaces the history entry with the namespace's trusted issuer list. A 400, 403, 404 or 409 gets its own message,
+with links back to the stored namespace when it is known.
+
 ### Workload Client Claim Conditions
 
 `NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
