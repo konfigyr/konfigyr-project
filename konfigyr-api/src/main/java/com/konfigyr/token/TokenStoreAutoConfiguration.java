@@ -48,6 +48,9 @@ public class TokenStoreAutoConfiguration {
 	 * Type identifiers are read back from the database, so the mapper only instantiates types that are
 	 * explicitly allowed by the {@link PolymorphicTypeValidator}. Anything else is rejected, which prevents
 	 * deserialization gadget attacks if the table contents were ever tampered with.
+	 *
+	 * @param jsonMapper mapper instance to be customized
+	 * @return the customized Token store mapper used to read and write payload
 	 */
 	static JsonMapper createPayloadMapper(JsonMapper jsonMapper) {
 		final PolymorphicTypeValidator validator = BasicPolymorphicTypeValidator.builder()

@@ -22,9 +22,6 @@ class TokenStoreTest extends AbstractIntegrationTest {
 
 	static final String TYPE = "test";
 
-	record Invite(EntityId namespace, String email, List<String> roles) {
-	}
-
 	@Autowired
 	TokenStore store;
 
@@ -37,11 +34,11 @@ class TokenStoreTest extends AbstractIntegrationTest {
 	@Test
 	@DisplayName("should issue a token and peek the payload without consuming it")
 	void shouldPeekToken() {
-		final Invite invite = new Invite(EntityId.from(1), "john@konfigyr.com", List.of("admin"));
+		final Invite invite = new Invite(1, "john@konfigyr.com", "admin");
 		final String key = issue(invite);
 
-		assertThat(store.<Invite>peek(TYPE, key)).contains(invite);
-		assertThat(store.<Invite>peek(TYPE, key)).contains(invite);
+		assertThat(store.peek(TYPE, key)).contains(invite);
+		assertThat(store.peek(TYPE, key)).contains(invite);
 	}
 
 	@Test
@@ -160,6 +157,14 @@ class TokenStoreTest extends AbstractIntegrationTest {
 
 	private String issue(Object value) {
 		return store.issue(builder -> builder.type(TYPE).value(value).expiry(5, ChronoUnit.MINUTES));
+	}
+
+	record Invite(EntityId namespace, String email, List<String> roles) {
+
+		private Invite(long namespace, String email, String... roles) {
+			this(EntityId.from(namespace), email, List.of(roles));
+		}
+
 	}
 
 }

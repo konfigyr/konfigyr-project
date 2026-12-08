@@ -167,7 +167,7 @@ class LinkBuilderTest {
 
 	protected void useForwardedHeaders() throws Exception {
 		final var chain = new MockFilterChain();
-		new ForwardedHeaderFilter().doFilter(request, new MockHttpServletResponse(), chain);
+		new ForwardedHeaderFilter(false).doFilter(request, new MockHttpServletResponse(), chain);
 
 		HttpServletRequest proxied = (HttpServletRequest) chain.getRequest();
 		assertThat(proxied)
