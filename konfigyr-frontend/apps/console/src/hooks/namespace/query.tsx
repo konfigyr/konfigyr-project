@@ -6,6 +6,7 @@ import request from '@konfigyr/lib/http';
 import type { CollectionResponse, PageResponse, Pageable } from '@konfigyr/hateoas';
 import type {
   ApplyTrustedIssuerPreset,
+  CompleteTrustedIssuerConsent,
   CreateNamespace,
   CreateNamespaceApplication,
   CreateService,
@@ -16,7 +17,10 @@ import type {
   NamespaceOAuthScope,
   Service,
   ServiceCatalog,
+  StartTrustedIssuerConsent,
   TrustedIssuer,
+  TrustedIssuerConsentCompleted,
+  TrustedIssuerConsentStarted,
   TrustedIssuerPreset,
   TrustedIssuerSearchQuery,
 } from './types';
@@ -410,6 +414,37 @@ export const useApplyTrustedIssuerPreset = (slug: string, preset: string) => {
     },
     onSuccess() {
       return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
+    },
+  });
+};
+
+/**
+ * Hook that starts the consent flow of the preset with the given identifier. It returns the provider page
+ * where the admin grants the consent.
+ */
+export const useStartTrustedIssuerConsent = (slug: string, preset: string) => {
+  return useMutation({
+    mutationFn: (payload: StartTrustedIssuerConsent): Promise<TrustedIssuerConsentStarted> => {
+      return request.post(`api/namespaces/${slug}/trusted-issuers/presets/${preset}/consent`, { json: payload })
+        .json<TrustedIssuerConsentStarted>();
+    },
+  });
+};
+
+/**
+ * Hook that completes the consent flow of the preset with the given identifier. The namespace is not known
+ * up front, it is returned together with the created trusted issuer.
+ */
+export const useCompleteTrustedIssuerConsent = (preset: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: CompleteTrustedIssuerConsent): Promise<TrustedIssuerConsentCompleted> => {
+      return request.post(`api/trusted-issuers/presets/${preset}/consent`, { json: payload })
+        .json<TrustedIssuerConsentCompleted>();
+    },
+    onSuccess({ namespace }: TrustedIssuerConsentCompleted) {
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(namespace) });
     },
   });
 };

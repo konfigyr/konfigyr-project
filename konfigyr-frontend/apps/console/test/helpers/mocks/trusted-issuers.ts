@@ -6,6 +6,15 @@ export const azurePreset: TrustedIssuerPreset = {
   inputs: [{ name: 'tenantId', type: 'GUID', claim: 'tid', conditionTypes: ['value'] }],
 };
 
+export const consentingAzurePreset: TrustedIssuerPreset = {
+  ...azurePreset,
+  links: [{
+    rel: 'consent',
+    href: 'http://localhost/namespaces/konfigyr/trusted-issuers/presets/azure/consent',
+    method: 'POST',
+  }],
+};
+
 export const gitlabPreset: TrustedIssuerPreset = {
   id: 'gitlab',
   label: 'GitLab CI/CD',
