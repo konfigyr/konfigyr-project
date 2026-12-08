@@ -56,4 +56,8 @@
 				relativeToChangelogFile="true"
 				errorIfMissingOrEmpty="false"/>
 
+	<includeAll path="token-store"
+				relativeToChangelogFile="true"
+				errorIfMissingOrEmpty="false"/>
+
 </databaseChangeLog>

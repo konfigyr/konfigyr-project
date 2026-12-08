@@ -12,3 +12,4 @@ com.konfigyr.membership.MembershipAutoConfiguration
 com.konfigyr.namespace.NamespaceManagementAutoConfiguration
 com.konfigyr.queue.WorkerQueueAutoConfiguration
 com.konfigyr.vault.VaultAutoConfiguration
+com.konfigyr.token.TokenStoreAutoConfiguration
