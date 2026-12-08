@@ -160,7 +160,14 @@ export function TrustedIssuerConsentCallback({ preset, parameters, onCompleted }
 
     started.current = true;
 
-    complete({ state, parameters: rest }).then(async (result) => {
+    complete({ state, parameters: rest }).catch(() => {
+      // the error is rendered from the mutation state
+      return undefined;
+    }).then(async (result) => {
+      if (!result) {
+        return;
+      }
+
       forgetConsentNamespace(preset);
 
       toast.add({
@@ -173,8 +180,6 @@ export function TrustedIssuerConsentCallback({ preset, parameters, onCompleted }
       });
 
       await onCompleted(result);
-    }).catch(() => {
-      // the error is rendered from the mutation state
     });
   }, []);
 

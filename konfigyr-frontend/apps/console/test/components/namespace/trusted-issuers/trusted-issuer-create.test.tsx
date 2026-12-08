@@ -136,6 +136,10 @@ describe('components | namespace | trusted-issuers | <TrustedIssuerCreate/>', ()
       trustedIssuers.consentingAzurePreset,
       'https://login.microsoftonline.com/organizations/adminconsent?client_id=konfigyr&state=konfigyr-state',
     ));
+
+    await user.click(submit);
+
+    expect(onConsentStarted).toHaveBeenCalledOnce();
   });
 
   test('should not start the consent flow without a valid name', async () => {

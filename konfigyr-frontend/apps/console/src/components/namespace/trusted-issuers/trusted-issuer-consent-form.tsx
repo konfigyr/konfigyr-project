@@ -38,14 +38,15 @@ export function TrustedIssuerConsentForm({ preset, handleSubmit }: {
         try {
           await handleSubmit({ name: value.name.trim() });
         } catch (error) {
+          // the form stays blocked after a successful start, while the browser leaves for the provider
+          pending.current = false;
+
           const mapped = toServerFormErrors(error, pointer => (pointer === 'name' ? pointer : undefined));
           if (mapped) {
             return mapped;
           }
 
           errorNotification(error);
-        } finally {
-          pending.current = false;
         }
 
         return undefined;
