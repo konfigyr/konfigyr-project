@@ -15,6 +15,13 @@
       "sourceType": "com.konfigyr.membership.Invitations"
     },
     {
+      "name": "konfigyr.token-store.cleanup.cron",
+      "type": "java.lang.String",
+      "defaultValue": "0 */15 * * * *",
+      "description": "Specifies the interval of the cleanup job that would remove expired, redeemed and revoked tokens from the token store. Defaults to every 15 minutes.",
+      "sourceType": "com.konfigyr.token.PersistentTokenStore"
+    },
+    {
       "name": "konfigyr.scheduler.cron-expression",
       "type": "java.lang.String",
       "defaultValue": "* * * * * *",

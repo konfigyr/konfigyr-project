@@ -1,10 +1,9 @@
-package com.konfigyr.identity.authorization.jwk;
+package com.konfigyr.crypto;
 
-import com.konfigyr.crypto.*;
 import com.konfigyr.crypto.jose.JoseAlgorithm;
 import com.konfigyr.crypto.jose.JoseKeysetFactory;
+import com.konfigyr.crypto.tink.TinkAlgorithm;
 import com.konfigyr.crypto.tink.TinkKeyEncryptionKey;
-import com.konfigyr.identity.KonfigyrIdentityKeysets;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKMatcher;
 import com.nimbusds.jose.jwk.JWKSelector;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
@@ -24,6 +24,20 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class KeysetSourceTest {
+
+	static final KeysetDefinition WEB_KEYS = KeysetDefinition.builder()
+			.name("test-web-keys")
+			.purpose(KeysetPurpose.SIGNING)
+			.algorithm(JoseAlgorithm.PS256)
+			.rotationInterval(Duration.ofDays(180))
+			.build();
+
+	private static final KeysetDefinition UNSUPPORTED_KEYS = KeysetDefinition.builder()
+			.name("test-unsupported-keys")
+			.purpose(KeysetPurpose.ENCRYPTION)
+			.algorithm(TinkAlgorithm.AES128_CTR_HMAC_SHA256)
+			.rotationInterval(Duration.ofDays(90))
+			.build();
 
 	private static final JWKSelector ALL_SELECTOR = new JWKSelector(new JWKMatcher.Builder().build());
 
@@ -61,8 +75,8 @@ class KeysetSourceTest {
 		assertThat(source.get(ALL_SELECTOR, context))
 				.hasSize(1);
 
-		verify(store).read(KonfigyrIdentityKeysets.WEB_KEYS.getName());
-		verify(store).create(CryptoProperties.PROVIDER_NAME, CryptoProperties.KEK_ID, KonfigyrIdentityKeysets.WEB_KEYS);
+		verify(store).read(WEB_KEYS.getName());
+		verify(store).create(CryptoProperties.PROVIDER_NAME, CryptoProperties.KEK_ID, WEB_KEYS);
 	}
 
 	@Test
@@ -70,7 +84,7 @@ class KeysetSourceTest {
 	@DisplayName("should load JWK Source keyset from the store")
 	void shouldLoadKeyset() throws Exception {
 		final var source = setupKeySource(store);
-		doReturn(keyset).when(store).read(KonfigyrIdentityKeysets.WEB_KEYS.getName());
+		doReturn(keyset).when(store).read(WEB_KEYS.getName());
 		doReturn(List.of(key)).when((JWKSource<SecurityContext>) keyset).get(ALL_SELECTOR, context);
 
 		assertThatNoException().isThrownBy(source::afterPropertiesSet);
@@ -79,7 +93,7 @@ class KeysetSourceTest {
 				.containsExactly(key);
 
 		verify((JWKSource<SecurityContext>) keyset).get(ALL_SELECTOR, context);
-		verify(store).read(KonfigyrIdentityKeysets.WEB_KEYS.getName());
+		verify(store).read(WEB_KEYS.getName());
 		verify(store, never()).create(anyString(), anyString(), any());
 	}
 
@@ -87,7 +101,7 @@ class KeysetSourceTest {
 	@DisplayName("should fail to initialize JWK source when using unsupported keyset algorithm")
 	void shouldFailToInitializeUnsupportedAlgorithm() {
 		final var store = setupStore();
-		final var source = new KeysetSource(store, KonfigyrIdentityKeysets.AUTHORIZATIONS);
+		final var source = new KeysetSource(store, UNSUPPORTED_KEYS);
 
 		assertThatExceptionOfType(CryptoException.UnsupportedKeysetException.class)
 				.isThrownBy(source::afterPropertiesSet);
@@ -99,7 +113,7 @@ class KeysetSourceTest {
 		final var keyset = mock(Keyset.class);
 		final var source = setupKeySource(store);
 
-		doReturn(keyset).when(store).read(KonfigyrIdentityKeysets.WEB_KEYS.getName());
+		doReturn(keyset).when(store).read(WEB_KEYS.getName());
 
 		assertThatIllegalStateException()
 				.isThrownBy(source::reload)
@@ -108,7 +122,7 @@ class KeysetSourceTest {
 	}
 
 	static KeysetSource setupKeySource(KeysetStore store) {
-		return new KeysetSource(store, KonfigyrIdentityKeysets.WEB_KEYS);
+		return new KeysetSource(store, WEB_KEYS);
 	}
 
 	static KeysetStore setupStore() {

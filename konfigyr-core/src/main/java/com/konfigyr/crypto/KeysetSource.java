@@ -1,6 +1,5 @@
-package com.konfigyr.identity.authorization.jwk;
+package com.konfigyr.crypto;
 
-import com.konfigyr.crypto.*;
 import com.nimbusds.jose.KeySourceException;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSelector;

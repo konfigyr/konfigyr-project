@@ -1,6 +1,7 @@
 package com.konfigyr.identity;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.konfigyr.crypto.KeysetSource;
 import com.konfigyr.crypto.KeysetStore;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.authentication.AccountIdentity;
@@ -9,7 +10,6 @@ import com.konfigyr.identity.authentication.rememberme.AccountRememberMeServices
 import com.konfigyr.identity.authorization.AuthorizationFailureHandler;
 import com.konfigyr.identity.authorization.AuthorizationServerScopes;
 import com.konfigyr.identity.authorization.issuer.TrustedIssuerRegistration;
-import com.konfigyr.identity.authorization.jwk.KeysetSource;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jwt.JWTClaimsSet;
 import org.assertj.core.api.InstanceOfAssertFactories;

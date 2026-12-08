@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+		xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+	<changeSet author="vspasic" id="1.0.0-create-token-store-table" context="api">
+		<createTable tableName="token_store" remarks="Stores issued tokens with peek/redeem/revoke lifecycle">
+			<column name="id" type="uuid" defaultValueComputed="uuidv7()">
+				<constraints primaryKey="true" nullable="false"/>
+			</column>
+			<column name="key" type="varchar(64)">
+				<constraints nullable="false" unique="true" uniqueConstraintName="unique_token_store_key"/>
+			</column>
+			<column name="payload" type="jsonb">
+				<constraints nullable="false"/>
+			</column>
+			<column name="issued_at" type="timestamptz" defaultValueComputed="now()">
+				<constraints nullable="false"/>
+			</column>
+			<column name="expires_at" type="timestamptz">
+				<constraints nullable="false"/>
+			</column>
+			<column name="redeemed_at" type="timestamptz"/>
+			<column name="revoked_at" type="timestamptz"/>
+		</createTable>
+	</changeSet>
+
+	<!-- Partial indexes need raw SQL, Liquibase's createIndex has no WHERE support -->
+	<changeSet author="vspasic" id="1.0.0-create-token-store-indexes" context="api">
+		<sql dbms="postgresql">
+			CREATE INDEX idx_token_store_expires_at_active
+				ON token_store (expires_at)
+				WHERE redeemed_at IS NULL AND revoked_at IS NULL
+		</sql>
+		<sql dbms="postgresql">
+			CREATE INDEX idx_token_store_redeemed_at
+				ON token_store (redeemed_at)
+				WHERE redeemed_at IS NOT NULL
+		</sql>
+		<sql dbms="postgresql">
+			CREATE INDEX idx_token_store_revoked_at
+				ON token_store (revoked_at)
+				WHERE revoked_at IS NOT NULL
+		</sql>
+		<rollback>
+			<sql dbms="postgresql">
+				DROP INDEX IF EXISTS idx_token_store_expires_at_active;
+				DROP INDEX IF EXISTS idx_token_store_redeemed_at;
+				DROP INDEX IF EXISTS idx_token_store_revoked_at
+			</sql>
+		</rollback>
+	</changeSet>
+
+</databaseChangeLog>

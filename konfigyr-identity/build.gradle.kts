@@ -34,8 +34,6 @@ dependencies {
     implementation("org.thymeleaf.extras:thymeleaf-extras-springsecurity6")
     implementation("nz.net.ultraq.thymeleaf:thymeleaf-layout-dialect")
 
-    implementation("com.konfigyr:konfigyr-crypto-jose")
-
     implementation(libs.bouncy.castle.provider)
 
     implementation("org.liquibase:liquibase-core")

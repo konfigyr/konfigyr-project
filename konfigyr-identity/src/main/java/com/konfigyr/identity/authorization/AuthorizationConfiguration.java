@@ -2,7 +2,9 @@ package com.konfigyr.identity.authorization;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.konfigyr.crypto.KeysetOperationsFactory;
+import com.konfigyr.crypto.KeysetSource;
 import com.konfigyr.crypto.KeysetStore;
+import com.konfigyr.crypto.SigningJwkSelector;
 import com.konfigyr.crypto.jose.JoseAutoConfiguration;
 import com.konfigyr.identity.KonfigyrIdentityKeysets;
 import com.konfigyr.identity.authentication.AccountIdentityService;
@@ -10,8 +12,6 @@ import com.konfigyr.identity.authorization.client.CachingRegisteredClientReposit
 import com.konfigyr.identity.authorization.client.DelegatingRegisteredClientRepository;
 import com.konfigyr.identity.authorization.client.KonfigyrRegisteredClientRepository;
 import com.konfigyr.identity.authorization.client.RegisteredNamespaceClientRepository;
-import com.konfigyr.identity.authorization.jwk.KeysetSource;
-import com.konfigyr.identity.authorization.jwk.SigningJwkSelector;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.jooq.DSLContext;
 import org.jspecify.annotations.NonNull;
