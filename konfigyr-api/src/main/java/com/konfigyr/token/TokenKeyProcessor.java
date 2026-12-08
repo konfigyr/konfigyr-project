@@ -36,8 +36,8 @@ final class TokenKeyProcessor {
 	/**
 	 * Definition of the keyset that holds the signing keys.
 	 */
-	static KeysetDefinition KEYSET_DEFINITION = KeysetDefinition.builder()
-			.name("keyset-store-signing-key")
+	static final KeysetDefinition KEYSET_DEFINITION = KeysetDefinition.builder()
+			.name("token-store-signing-key")
 			.algorithm(JoseAlgorithm.HS256)
 			.purpose(KeysetPurpose.SIGNING)
 			.rotationInterval(Duration.ofDays(90))

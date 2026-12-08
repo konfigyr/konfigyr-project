@@ -107,7 +107,7 @@ class PersistentTokenStore implements TokenStore {
 				.from(TOKEN_STORE)
 				.where(TOKEN_STORE.KEY.eq(id), isActive())
 				.fetchOptional(TOKEN_STORE.PAYLOAD)
-				.map(payload -> (T) payloadConverter.from(payload));
+				.map(payload -> (T) deserialize(payload));
 	}
 
 	@Override
@@ -161,7 +161,15 @@ class PersistentTokenStore implements TokenStore {
 				.map(record -> record.get(TOKEN_STORE.PAYLOAD))
 				.orElseThrow(() -> new UnknownTokenException("Token is not active or does not exist"));
 
-		return (T) payloadConverter.from(payload);
+		return (T) deserialize(payload);
+	}
+
+	private Object deserialize(JSONB payload) {
+		try {
+			return payloadConverter.from(payload);
+		} catch (RuntimeException ex) {
+			throw new TokenStoreException("Failed to deserialize the token payload", ex);
+		}
 	}
 
 	private static Condition isActive() {

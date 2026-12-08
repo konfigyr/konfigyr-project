@@ -1,12 +1,12 @@
 package com.konfigyr.token;
 
+import com.konfigyr.test.AbstractIntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import com.konfigyr.test.AbstractIntegrationTest;
 
 import java.util.Locale;
 

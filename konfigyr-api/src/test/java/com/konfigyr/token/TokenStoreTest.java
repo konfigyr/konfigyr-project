@@ -3,6 +3,7 @@ package com.konfigyr.token;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.test.AbstractIntegrationTest;
 import org.jooq.DSLContext;
+import org.jooq.JSONB;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -127,7 +128,7 @@ class TokenStoreTest extends AbstractIntegrationTest {
 		final String key = issue("payload");
 
 		context.update(TOKEN_STORE)
-				.set(TOKEN_STORE.PAYLOAD, org.jooq.JSONB.valueOf("{\"@class\":\"java.net.URL\",\"x\":1}"))
+				.set(TOKEN_STORE.PAYLOAD, JSONB.valueOf("{\"@class\":\"java.net.URL\",\"x\":1}"))
 				.execute();
 
 		assertThatException().isThrownBy(() -> store.redeem(TYPE, key));

@@ -130,8 +130,9 @@ class AccountEmailVerificationService {
 	 * the {@link Account} with the new email address.
 	 * <p>
 	 * This method peeks the verification token, checks that it was issued to the given account and compares
-	 * the digest of the submitted OTP to the digest that is stored with the token in constant time. The token is redeemed only when the
-	 * OTP matches, so a mistyped code does not invalidate the token.
+	 * the digest of the submitted OTP to the digest that is stored with the token in constant time.
+	 * <p>
+	 * The token is redeemed only when the OTP matches. A mistyped code does not invalidate the token.
 	 * <p>
 	 * When verification is successful, this method would return the {@link Account} with the email address
 	 * that received the {@code OTP}.
