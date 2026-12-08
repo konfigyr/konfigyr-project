@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -226,6 +227,24 @@ class TrustedIssuerPresetsTest {
 				.hasMessageContaining("audience");
 
 		verifyNoInteractions(manager);
+	}
+
+	@Test
+	@DisplayName("should offer the Azure preset without the consent flow when the redirect URI is not configured")
+	void shouldOfferAzurePresetWithoutConsent() {
+		assertThat(presets("konfigyr-azure-app").get("azure"))
+				.isNotInstanceOf(ConsentingTrustedIssuerPreset.class);
+	}
+
+	@Test
+	@DisplayName("should offer the Azure preset with the consent flow when the redirect URI is configured")
+	void shouldOfferAzurePresetWithConsent() {
+		final var properties = new TrustedIssuerPresetProperties();
+		properties.getAzure().setClientId("konfigyr-azure-app");
+		properties.getAzure().setConsentRedirectUri(URI.create("https://console.konfigyr.com/azure/consent"));
+
+		assertThat(new TrustedIssuerPresets(manager, properties).get("azure"))
+				.isInstanceOf(ConsentingAzureTrustedIssuerPreset.class);
 	}
 
 	private TrustedIssuerPresets presets(String clientId) {

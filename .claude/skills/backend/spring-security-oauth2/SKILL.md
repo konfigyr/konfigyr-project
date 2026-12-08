@@ -96,6 +96,12 @@ Namespace admins can also create an issuer from a preset through `TrustedIssuers
 Presets use the same checks as the other issuer endpoints: `isAdmin`, `READ_NAMESPACES` to read and `WRITE_NAMESPACES`
 to apply. See *Trusted Issuer Presets* in `project-overview`.
 
+The consent flow of a preset has two endpoints in `ConsentingTrustedIssuerController`, both requiring
+`WRITE_NAMESPACES` and a `USER_ACCOUNT` principal. `POST /namespaces/{slug}/trusted-issuers/presets/{id}/consent`
+also requires `isAdmin(#slug)`. `POST /trusted-issuers/presets/{id}/consent` has no namespace in its path, so the
+controller checks `AccessService.hasAccess(authentication, slug, ADMIN)` for the namespace of the redeemed consent
+and responds with a 403 when it fails. See *Trusted Issuer Consent* in `project-overview`.
+
 ---
 
 ## @RequiresScope Annotation

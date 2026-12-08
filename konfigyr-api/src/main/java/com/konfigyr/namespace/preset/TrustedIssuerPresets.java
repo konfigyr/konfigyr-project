@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
  * <p>
  * A preset is only available when everything it needs is configured, see
  * {@link TrustedIssuerPresetProperties}. The GitHub and GitLab presets need no configuration and are always available.
+ * The Azure preset supports the admin consent flow when its consent redirect URI is set.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -42,7 +43,9 @@ public final class TrustedIssuerPresets {
 		final List<TrustedIssuerPreset> available = new ArrayList<>();
 
 		if (StringUtils.hasText(properties.getAzure().getClientId())) {
-			available.add(new AzureTrustedIssuerPreset(properties.getAzure()));
+			available.add(properties.getAzure().getConsentRedirectUri() == null
+					? new AzureTrustedIssuerPreset(properties.getAzure())
+					: new ConsentingAzureTrustedIssuerPreset(properties.getAzure()));
 		}
 
 		available.add(new GitHubTrustedIssuerPreset());

@@ -35,6 +35,7 @@ konfigyr:
     presets:
       azure:
         client-id: b7f2c1d4-3a5e-4c68-9d10-27e8a4f0b913
+        consent-redirect-uri: http://localhost/azure/consent
     service-catalog:
       build-debounce-period: 10s
       build-timeout: 10s

@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * @since 1.0.0
  */
 @NullMarked
-final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
+class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	static final String ID = "azure";
 
@@ -40,7 +40,7 @@ final class AzureTrustedIssuerPreset implements TrustedIssuerPreset {
 
 	private static final List<Input> INPUTS = List.of(Input.of(TENANT_ID, InputType.GUID, TENANT_CLAIM, ConditionType.VALUE));
 
-	private final String clientId;
+	protected final String clientId;
 
 	/**
 	 * Creates a new preset from its registration.

@@ -5,6 +5,7 @@ import com.konfigyr.hateoas.CollectionModel;
 import com.konfigyr.hateoas.EntityModel;
 import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.*;
+import com.konfigyr.namespace.preset.ConsentingTrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPresets;
 import com.konfigyr.security.ClaimConditionDefinition;
@@ -21,6 +22,7 @@ import org.hibernate.validator.constraints.time.DurationMin;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -90,18 +92,18 @@ class TrustedIssuersController {
 
 	@GetMapping("presets")
 	@PreAuthorize("isAdmin(#slug)")
-	CollectionModel<PresetDescriptor> presets(@PathVariable @NonNull String slug) {
-		lookupNamespace(slug);
+	CollectionModel<EntityModel<PresetDescriptor>> presets(@PathVariable @NonNull String slug) {
+		final Namespace namespace = lookupNamespace(slug);
 
-		return CollectionModel.of(presets.list().stream().map(PresetDescriptor::new).toList());
+		return CollectionModel.of(presets.list().stream().map(preset -> presetModel(namespace, preset)).toList());
 	}
 
 	@GetMapping("presets/{preset}")
 	@PreAuthorize("isAdmin(#slug)")
 	EntityModel<PresetDescriptor> preset(@PathVariable @NonNull String slug, @PathVariable @NonNull String preset) {
-		lookupNamespace(slug);
+		final Namespace namespace = lookupNamespace(slug);
 
-		return EntityModel.of(new PresetDescriptor(presets.get(preset)));
+		return presetModel(namespace, presets.get(preset));
 	}
 
 	@PostMapping("presets/{preset}")
@@ -142,6 +144,23 @@ class TrustedIssuersController {
 	void delete(@PathVariable @NonNull String slug, @PathVariable @NonNull EntityId id) {
 		final Namespace namespace = lookupNamespace(slug);
 		namespaces.removeTrustedIssuer(namespace, id);
+	}
+
+	@NonNull
+	private EntityModel<PresetDescriptor> presetModel(@NonNull Namespace namespace, @NonNull TrustedIssuerPreset preset) {
+		final EntityModel<PresetDescriptor> model = EntityModel.of(new PresetDescriptor(preset));
+
+		if (preset instanceof ConsentingTrustedIssuerPreset<?, ?>) {
+			model.add(Assemblers.linkBuilder(namespace)
+					.path("trusted-issuers")
+					.path("presets")
+					.path(preset.id())
+					.path("consent")
+					.method(HttpMethod.POST)
+					.rel("consent"));
+		}
+
+		return model;
 	}
 
 	@NonNull

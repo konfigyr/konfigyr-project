@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 import org.springframework.validation.annotation.Validated;
 
+import java.net.URI;
+
 /**
  * Configuration properties of the {@link TrustedIssuerPreset trusted issuer presets}.
  * <p>
@@ -39,6 +41,15 @@ public class TrustedIssuerPresetProperties {
 		 */
 		@Nullable
 		private String clientId;
+
+		/**
+		 * Console URL where Microsoft Entra ID redirects after the admin consent.
+		 * <p>
+		 * It must be registered as a redirect URI of the Konfigyr application. The Azure preset supports the
+		 * admin consent flow only when this value and the client identifier are set.
+		 */
+		@Nullable
+		private URI consentRedirectUri;
 
 	}
 

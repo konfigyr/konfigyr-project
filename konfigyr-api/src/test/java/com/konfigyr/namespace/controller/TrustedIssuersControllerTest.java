@@ -676,6 +676,42 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 	}
 
 	@Test
+	@DisplayName("should link the Azure preset to the admin consent flow")
+	void getAzurePresetConsentLink() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.extractingPath("$.links")
+				.asInstanceOf(InstanceOfAssertFactories.list(Map.class))
+				.singleElement()
+				.satisfies(link -> assertThat(link)
+						.containsEntry("rel", "consent")
+						.containsEntry("method", "POST")
+						.hasEntrySatisfying("href", href -> assertThat(href.toString())
+								.endsWith("/namespaces/konfigyr/trusted-issuers/presets/azure/consent"))
+				);
+	}
+
+	@Test
+	@DisplayName("should not link presets other than Azure to the admin consent flow")
+	void listPresetsConsentLinks() {
+		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.extractingPath("$.data[?(@.links)].id")
+				.asInstanceOf(InstanceOfAssertFactories.list(String.class))
+				.containsExactly("azure");
+	}
+
+	@Test
 	@DisplayName("should not retrieve unknown trusted issuer preset")
 	void getUnknownPreset() {
 		mvc.get().uri("/namespaces/{slug}/trusted-issuers/presets/{preset}", "konfigyr", "unknown")
