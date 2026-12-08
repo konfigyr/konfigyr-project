@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { TrustedIssuersBreadcrumbs } from '@konfigyr/components/namespace/trusted-issuers/breadcrumbs';
 import { CreateTrustedIssuerLabel } from '@konfigyr/components/namespace/trusted-issuers/messages';
 import { TrustedIssuerCreate } from '@konfigyr/components/namespace/trusted-issuers/trusted-issuer-create';
+import { rememberConsentNamespace } from '@konfigyr/components/namespace/trusted-issuers/trusted-issuer-consent-callback';
 
 const searchSchema = z.object({
   preset: z.string().optional().catch(undefined),
@@ -37,7 +38,10 @@ function RouteComponent() {
             to: '/namespace/$namespace/trusted-issuers',
             params: { namespace: namespace.slug },
           })}
-          onConsentStarted={(_, consentUri) => window.location.assign(consentUri)}
+          onConsentStarted={(consenting, consentUri) => {
+            rememberConsentNamespace(consenting.id, namespace.slug);
+            window.location.assign(consentUri);
+          }}
         />
       </div>
     </div>

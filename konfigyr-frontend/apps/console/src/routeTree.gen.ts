@@ -34,6 +34,7 @@ import { Route as AuthenticatedNamespaceNamespaceKmsKeysetRouteImport } from './
 import { Route as AuthenticatedNamespaceNamespaceKmsCreateRouteImport } from './routes/_authenticated/namespace/$namespace/kms/create'
 import { Route as AuthenticatedNamespaceNamespaceServicesIndexRouteImport } from './routes/_authenticated/namespace/$namespace/services/index'
 import { Route as AuthenticatedNamespaceNamespaceServicesServiceRouteRouteImport } from './routes/_authenticated/namespace/$namespace/services/$service/route'
+import { Route as AuthenticatedTrustedIssuersPresetsPresetConsentRouteImport } from './routes/_authenticated/trusted-issuers/presets/$preset/consent'
 import { Route as AuthenticatedNamespaceNamespaceOverviewApplicationsIndexRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/applications/index'
 import { Route as AuthenticatedNamespaceNamespaceOverviewApplicationsIdRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/applications/$id'
 import { Route as AuthenticatedNamespaceNamespaceOverviewApplicationsCreateRouteImport } from './routes/_authenticated/namespace/$namespace/_overview/applications/create'
@@ -208,6 +209,12 @@ const AuthenticatedNamespaceNamespaceServicesServiceRouteRoute =
     id: '/$service',
     path: '/$service',
     getParentRoute: () => AuthenticatedNamespaceNamespaceServicesRouteRoute,
+  } as any)
+const AuthenticatedTrustedIssuersPresetsPresetConsentRoute =
+  AuthenticatedTrustedIssuersPresetsPresetConsentRouteImport.update({
+    id: '/trusted-issuers/presets/$preset/consent',
+    path: '/trusted-issuers/presets/$preset/consent',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedNamespaceNamespaceOverviewApplicationsIndexRoute =
   AuthenticatedNamespaceNamespaceOverviewApplicationsIndexRouteImport.update({
@@ -490,6 +497,7 @@ export interface FileRoutesByFullPath {
   '/namespace/$namespace/members': typeof AuthenticatedNamespaceNamespaceOverviewMembersRoute
   '/namespace/$namespace/kms/$keyset': typeof AuthenticatedNamespaceNamespaceKmsKeysetRoute
   '/namespace/$namespace/kms/create': typeof AuthenticatedNamespaceNamespaceKmsCreateRoute
+  '/trusted-issuers/presets/$preset/consent': typeof AuthenticatedTrustedIssuersPresetsPresetConsentRoute
   '/namespace/$namespace/': typeof AuthenticatedNamespaceNamespaceOverviewIndexRoute
   '/namespace/$namespace/kms/': typeof AuthenticatedNamespaceNamespaceKmsIndexRoute
   '/namespace/$namespace/services/': typeof AuthenticatedNamespaceNamespaceServicesIndexRoute
@@ -543,6 +551,7 @@ export interface FileRoutesByTo {
   '/namespace/$namespace/members': typeof AuthenticatedNamespaceNamespaceOverviewMembersRoute
   '/namespace/$namespace/kms/$keyset': typeof AuthenticatedNamespaceNamespaceKmsKeysetRoute
   '/namespace/$namespace/kms/create': typeof AuthenticatedNamespaceNamespaceKmsCreateRoute
+  '/trusted-issuers/presets/$preset/consent': typeof AuthenticatedTrustedIssuersPresetsPresetConsentRoute
   '/namespace/$namespace/kms': typeof AuthenticatedNamespaceNamespaceKmsIndexRoute
   '/namespace/$namespace/services': typeof AuthenticatedNamespaceNamespaceServicesIndexRoute
   '/namespace/$namespace/applications/$id': typeof AuthenticatedNamespaceNamespaceOverviewApplicationsIdRoute
@@ -598,6 +607,7 @@ export interface FileRoutesById {
   '/_authenticated/namespace/$namespace/_overview/members': typeof AuthenticatedNamespaceNamespaceOverviewMembersRoute
   '/_authenticated/namespace/$namespace/kms/$keyset': typeof AuthenticatedNamespaceNamespaceKmsKeysetRoute
   '/_authenticated/namespace/$namespace/kms/create': typeof AuthenticatedNamespaceNamespaceKmsCreateRoute
+  '/_authenticated/trusted-issuers/presets/$preset/consent': typeof AuthenticatedTrustedIssuersPresetsPresetConsentRoute
   '/_authenticated/namespace/$namespace/_overview/': typeof AuthenticatedNamespaceNamespaceOverviewIndexRoute
   '/_authenticated/namespace/$namespace/kms/': typeof AuthenticatedNamespaceNamespaceKmsIndexRoute
   '/_authenticated/namespace/$namespace/services/': typeof AuthenticatedNamespaceNamespaceServicesIndexRoute
@@ -658,6 +668,7 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/members'
     | '/namespace/$namespace/kms/$keyset'
     | '/namespace/$namespace/kms/create'
+    | '/trusted-issuers/presets/$preset/consent'
     | '/namespace/$namespace/'
     | '/namespace/$namespace/kms/'
     | '/namespace/$namespace/services/'
@@ -711,6 +722,7 @@ export interface FileRouteTypes {
     | '/namespace/$namespace/members'
     | '/namespace/$namespace/kms/$keyset'
     | '/namespace/$namespace/kms/create'
+    | '/trusted-issuers/presets/$preset/consent'
     | '/namespace/$namespace/kms'
     | '/namespace/$namespace/services'
     | '/namespace/$namespace/applications/$id'
@@ -765,6 +777,7 @@ export interface FileRouteTypes {
     | '/_authenticated/namespace/$namespace/_overview/members'
     | '/_authenticated/namespace/$namespace/kms/$keyset'
     | '/_authenticated/namespace/$namespace/kms/create'
+    | '/_authenticated/trusted-issuers/presets/$preset/consent'
     | '/_authenticated/namespace/$namespace/_overview/'
     | '/_authenticated/namespace/$namespace/kms/'
     | '/_authenticated/namespace/$namespace/services/'
@@ -987,6 +1000,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/namespace/$namespace/services/$service'
       preLoaderRoute: typeof AuthenticatedNamespaceNamespaceServicesServiceRouteRouteImport
       parentRoute: typeof AuthenticatedNamespaceNamespaceServicesRouteRoute
+    }
+    '/_authenticated/trusted-issuers/presets/$preset/consent': {
+      id: '/_authenticated/trusted-issuers/presets/$preset/consent'
+      path: '/trusted-issuers/presets/$preset/consent'
+      fullPath: '/trusted-issuers/presets/$preset/consent'
+      preLoaderRoute: typeof AuthenticatedTrustedIssuersPresetsPresetConsentRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/namespace/$namespace/_overview/applications/': {
       id: '/_authenticated/namespace/$namespace/_overview/applications/'
@@ -1526,6 +1546,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedJoinKeyRoute: typeof AuthenticatedJoinKeyRoute
   AuthenticatedNamespaceProvisionRoute: typeof AuthenticatedNamespaceProvisionRoute
   AuthenticatedAccountIndexRoute: typeof AuthenticatedAccountIndexRoute
+  AuthenticatedTrustedIssuersPresetsPresetConsentRoute: typeof AuthenticatedTrustedIssuersPresetsPresetConsentRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -1536,6 +1557,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedJoinKeyRoute: AuthenticatedJoinKeyRoute,
   AuthenticatedNamespaceProvisionRoute: AuthenticatedNamespaceProvisionRoute,
   AuthenticatedAccountIndexRoute: AuthenticatedAccountIndexRoute,
+  AuthenticatedTrustedIssuersPresetsPresetConsentRoute:
+    AuthenticatedTrustedIssuersPresetsPresetConsentRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
