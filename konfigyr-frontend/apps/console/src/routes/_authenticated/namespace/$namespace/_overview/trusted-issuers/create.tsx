@@ -37,6 +37,7 @@ function RouteComponent() {
             to: '/namespace/$namespace/trusted-issuers',
             params: { namespace: namespace.slug },
           })}
+          onConsentStarted={(_, consentUri) => window.location.assign(consentUri)}
         />
       </div>
     </div>
