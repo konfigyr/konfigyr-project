@@ -1,13 +1,11 @@
-package com.konfigyr.identity.authorization.jwk;
+package com.konfigyr.crypto;
 
-import com.konfigyr.crypto.KeysetStore;
-import com.konfigyr.identity.KonfigyrIdentityKeysets;
 import org.junit.jupiter.api.*;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 
-import static com.konfigyr.identity.authorization.jwk.KeysetSourceTest.setupKeySource;
-import static com.konfigyr.identity.authorization.jwk.KeysetSourceTest.setupStore;
+import static com.konfigyr.crypto.KeysetSourceTest.setupKeySource;
+import static com.konfigyr.crypto.KeysetSourceTest.setupStore;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -55,7 +53,7 @@ class KeysetSourceAcceptanceTest {
 		assertThat(jwt.getTokenValue())
 				.isNotNull();
 
-		store.write(store.read(KonfigyrIdentityKeysets.WEB_KEYS.getName()).rotate());
+		store.write(store.read(KeysetSourceTest.WEB_KEYS.getName()).rotate());
 		source.reload();
 
 		assertThat(decoder.decode(jwt.getTokenValue()))
