@@ -1,4 +1,4 @@
-import type { Pageable } from '@konfigyr/hateoas';
+import type { Pageable, RepresentationModel } from '@konfigyr/hateoas';
 import type { Artifact, PropertyDescriptor } from '@konfigyr/hooks/artifactory/types';
 
 export interface Namespace {
@@ -165,7 +165,11 @@ export interface TrustedIssuerPresetInput {
   conditionTypes: Array<TrustedIssuerPresetConditionType>;
 }
 
-export interface TrustedIssuerPreset {
+/**
+ * A preset that creates a trusted issuer for a provider. A preset that supports the consent flow of its
+ * provider carries a `consent` link.
+ */
+export interface TrustedIssuerPreset extends RepresentationModel {
   id: string;
   label: string;
   inputs: Array<TrustedIssuerPresetInput>;
@@ -179,4 +183,31 @@ export interface ApplyTrustedIssuerPresetInput {
 export interface ApplyTrustedIssuerPreset {
   name: string;
   inputs: Record<string, ApplyTrustedIssuerPresetInput>;
+}
+
+export interface StartTrustedIssuerConsent {
+  name: string;
+}
+
+/**
+ * The provider page where the admin grants the consent.
+ */
+export interface TrustedIssuerConsentStarted {
+  consentUri: string;
+}
+
+/**
+ * The state and the remaining query parameters that the provider sends back to the console.
+ */
+export interface CompleteTrustedIssuerConsent {
+  state: string;
+  parameters: Record<string, string>;
+}
+
+/**
+ * The trusted issuer that the consent created, and the slug of its namespace.
+ */
+export interface TrustedIssuerConsentCompleted {
+  namespace: string;
+  issuer: TrustedIssuer;
 }

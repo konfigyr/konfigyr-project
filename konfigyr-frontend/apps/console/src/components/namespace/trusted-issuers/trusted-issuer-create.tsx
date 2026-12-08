@@ -1,10 +1,11 @@
 import { FormattedMessage } from 'react-intl';
 import { Link } from '@tanstack/react-router';
-import { ShieldCheck } from 'lucide-react';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
 import {
   useApplyTrustedIssuerPreset,
   useCreateTrustedIssuer,
   useGetTrustedIssuerPresets,
+  useStartTrustedIssuerConsent,
 } from '@konfigyr/hooks';
 import { ErrorState } from '@konfigyr/components/error';
 import { Button, buttonVariants } from '@konfigyr/ui/components/button';
@@ -15,7 +16,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@konfigyr/ui/components/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@konfigyr/ui/components/collapsible';
 import { Skeleton } from '@konfigyr/ui/components/skeleton';
+import { TrustedIssuerConsentForm } from './trusted-issuer-consent-form';
 import { TrustedIssuerForm } from './trusted-issuer-form';
 import { TrustedIssuerPresetForm } from './trusted-issuer-preset-form';
 import { TrustedIssuerSourceForm } from './trusted-issuer-source-form';
@@ -69,12 +72,87 @@ function ManualStep({ namespace, onCreated }: { namespace: Namespace, onCreated:
   );
 }
 
-function PresetStep({ namespace, preset, onCreated }: {
+/**
+ * Callback that receives the provider page where the admin grants the consent of a preset.
+ */
+export type ConsentStartedHandler = (preset: TrustedIssuerPreset, consentUri: string) => void | Promise<void>;
+
+/**
+ * Checks whether the preset supports the consent flow of its provider.
+ */
+const isConsenting = (preset: TrustedIssuerPreset) => preset.links?.some(link => link.rel === 'consent') ?? false;
+
+function ConsentStep({ namespace, preset, onCreated, onConsentStarted }: {
   namespace: Namespace;
   preset: TrustedIssuerPreset;
   onCreated: () => void | Promise<void>;
+  onConsentStarted: ConsentStartedHandler;
+}) {
+  const { mutateAsync: start } = useStartTrustedIssuerConsent(namespace.slug, preset.id);
+  const { mutateAsync: apply } = useApplyTrustedIssuerPreset(namespace.slug, preset.id);
+
+  return (
+    <ConfigurationCard
+      description={
+        <FormattedMessage
+          defaultMessage="Konfigyr sends you to {provider} to grant access. Once you approve it, you are brought back and the trusted issuer is created for you."
+          description="Description text that is shown when an admin creates a trusted issuer through the consent flow of a preset"
+          values={{ provider: preset.label }}
+        />
+      }
+    >
+      <div className="grid gap-6">
+        <TrustedIssuerConsentForm
+          preset={preset}
+          handleSubmit={async (payload) => {
+            const { consentUri } = await start(payload);
+            await onConsentStarted(preset, consentUri);
+          }}
+        />
+
+        <Collapsible className="group/consent grid gap-4 border-t pt-4">
+          <CollapsibleTrigger
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground w-fit"
+          >
+            <ChevronDown size={16} className="transition-transform group-data-open/consent:rotate-180" />
+            <FormattedMessage
+              defaultMessage="Enter the values yourself instead"
+              description="Toggle that shows the preset form, for admins who already granted access to the provider"
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="grid gap-4">
+            <p className="text-sm text-muted-foreground">
+              <FormattedMessage
+                defaultMessage="Use this if access to {provider} was already granted, for example from its command line."
+                description="Help text of the preset form that is shown as an alternative to the consent flow"
+                values={{ provider: preset.label }}
+              />
+            </p>
+            <TrustedIssuerPresetForm
+              preset={preset}
+              handleSubmit={async (payload) => {
+                await apply(payload);
+                await onCreated();
+              }}
+            />
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+    </ConfigurationCard>
+  );
+}
+
+function PresetStep({ namespace, preset, onCreated, onConsentStarted }: {
+  namespace: Namespace;
+  preset: TrustedIssuerPreset;
+  onCreated: () => void | Promise<void>;
+  onConsentStarted: ConsentStartedHandler;
 }) {
   const { mutateAsync: apply } = useApplyTrustedIssuerPreset(namespace.slug, preset.id);
+
+  if (isConsenting(preset)) {
+    return <ConsentStep namespace={namespace} preset={preset} onCreated={onCreated} onConsentStarted={onConsentStarted} />;
+  }
 
   return (
     <ConfigurationCard
@@ -97,10 +175,11 @@ function PresetStep({ namespace, preset, onCreated }: {
   );
 }
 
-function SelectedPreset({ namespace, preset: id, onCreated }: {
+function SelectedPreset({ namespace, preset: id, onCreated, onConsentStarted }: {
   namespace: Namespace;
   preset: string;
   onCreated: () => void | Promise<void>;
+  onConsentStarted: ConsentStartedHandler;
 }) {
   const { data: presets, error, isPending, isError, refetch } = useGetTrustedIssuerPresets(namespace.slug);
 
@@ -147,25 +226,36 @@ function SelectedPreset({ namespace, preset: id, onCreated }: {
     );
   }
 
-  return <PresetStep namespace={namespace} preset={preset} onCreated={onCreated} />;
+  return <PresetStep namespace={namespace} preset={preset} onCreated={onCreated} onConsentStarted={onConsentStarted} />;
 }
 
 /**
  * The trusted issuer creation flow. Without a source, the admin chooses between the presets of the API and
  * the manual setup. The chosen source is kept by the caller, so that it survives a page reload.
+ *
+ * A preset that supports the consent flow of its provider offers it first. The caller receives the provider
+ * page and sends the admin there.
  */
-export function TrustedIssuerCreate({ namespace, source, onSourceSelect, onCreated }: {
+export function TrustedIssuerCreate({ namespace, source, onSourceSelect, onCreated, onConsentStarted }: {
   namespace: Namespace;
   source?: TrustedIssuerSource;
   onSourceSelect: (source: TrustedIssuerSource) => void | Promise<void>;
   onCreated: () => void | Promise<void>;
+  onConsentStarted: ConsentStartedHandler;
 }) {
   if (source?.manual) {
     return <ManualStep namespace={namespace} onCreated={onCreated} />;
   }
 
   if (source?.preset) {
-    return <SelectedPreset namespace={namespace} preset={source.preset} onCreated={onCreated} />;
+    return (
+      <SelectedPreset
+        namespace={namespace}
+        preset={source.preset}
+        onCreated={onCreated}
+        onConsentStarted={onConsentStarted}
+      />
+    );
   }
 
   return <TrustedIssuerSourceForm namespace={namespace} onSubmit={onSourceSelect} />;

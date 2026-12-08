@@ -119,6 +119,20 @@ navigate({
 })
 ```
 
+## Arbitrary Search Params
+
+A page that receives query parameters it does not own, such as a provider redirect, should not declare them in
+`validateSearch`. A schema that returns `Record<string, string>` widens the search type of every route and breaks
+type checks elsewhere, and the default parser turns JSON-looking values into numbers or booleans. Read the raw string
+instead:
+
+```typescript
+const searchStr = useRouterState({ select: state => state.location.searchStr })
+const parameters = Object.fromEntries(new URLSearchParams(searchStr))
+```
+
+See `routes/_authenticated/trusted-issuers/presets/$preset/consent.tsx`.
+
 ## Loaders Best Practices
 
 - Use `ensureQueryData()` to prefetch

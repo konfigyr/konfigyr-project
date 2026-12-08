@@ -73,6 +73,37 @@ const apply = http.post(
   },
 );
 
+const startConsent = http.post(
+  'http://localhost/api/namespaces/:slug/trusted-issuers/presets/:preset/consent',
+  ({ params }) => HttpResponse.json({
+    consentUri: `https://login.microsoftonline.com/organizations/adminconsent?client_id=konfigyr&state=${params['slug']}-state`,
+  }),
+);
+
+/*
+ * Completes the consent of the "konfigyr-state" state. Other states respond with the problem that the API
+ * returns for an invalid, expired or used state.
+ */
+const completeConsent = http.post(
+  'http://localhost/api/trusted-issuers/presets/:preset/consent',
+  async ({ request }) => {
+    const body = await request.clone().json() as { state: string };
+
+    if (body.state === 'konfigyr-state') {
+      return HttpResponse.json({
+        namespace: namespaces.konfigyr.slug,
+        issuer: { ...trustedIssuers.azureIssuer, id: 'consented-issuer-id' },
+      }, { status: 201 });
+    }
+
+    return HttpResponse.json({
+      status: 400,
+      title: 'Bad Request',
+      detail: 'Consent for the \'azure\' trusted issuer preset failed: state is invalid, expired or already used',
+    }, { status: 400 });
+  },
+);
+
 export default [
   getAll,
   presets,
@@ -81,4 +112,6 @@ export default [
   remove,
   create,
   apply,
+  startConsent,
+  completeConsent,
 ];

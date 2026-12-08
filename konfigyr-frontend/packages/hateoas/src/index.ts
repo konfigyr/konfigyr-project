@@ -9,6 +9,26 @@ export interface MarkdownContents {
 }
 
 /**
+ * A link to a related resource or an action that the API allows on a resource.
+ */
+export interface Link {
+  /** Relation of the link to the resource, e.g. `consent`. */
+  rel: string;
+  /** Target URI of the link. */
+  href: string;
+  /** HTTP method of the action, if the link describes one. */
+  method?: string;
+}
+
+/**
+ * A resource that carries links to related resources or allowed actions.
+ */
+export interface RepresentationModel {
+  /** Links of the resource; the API omits them when there are none. */
+  links?: Array<Link>;
+}
+
+/**
  * Pagination parameters used when requesting a page of a {@link PageResponse}.
  */
 export interface Pageable {
