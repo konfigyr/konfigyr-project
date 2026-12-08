@@ -420,6 +420,41 @@ row with a list of entries. The editor enforces no rule about which claims must 
 required `sub` condition, the duplicate claim rule and the at least one condition rule, while the issuer form allows any
 number of conditions, even none.
 
+#### Trusted Issuer Consent
+
+A preset that implements `ConsentingTrustedIssuerPreset<C, P>` can create its issuer through a consent flow of
+its provider. `C` is the consent (`TrustedIssuerConsent`: `namespace`, `account`, `name`) that is stored while the
+customer is at the provider, and `P` is the type of the parameters that the provider sends back. The preset has
+three steps: `prepare` creates the consent, `start` returns the consent page URI for the state, and `complete`
+turns the returned parameters into a `NamespaceTrustedIssuerDefinition`.
+
+`ConsentingTrustedIssuerController` runs the flow around those steps:
+
+- `POST /namespaces/{slug}/trusted-issuers/presets/{preset}/consent` (`isAdmin` and `WRITE_NAMESPACES`, user
+  accounts only) takes the issuer `name`, stores the consent in the `TokenStore` (type
+  `trusted-issuer-consent:{preset}`, 10 minutes, single use) and returns the `consentUri`.
+- The provider redirects to a fixed console page, which sends `{state, parameters}` to
+  `POST /trusted-issuers/presets/{preset}/consent` with the user's token. The path has no namespace, because the
+  redirect URI must be fixed. The namespace comes from the consent.
+- The callback reads the state without using it up, checks that the payload is the consent type `C` of the
+  preset, that the caller started the flow and is still a namespace admin. Only then it redeems the state, so a
+  leaked state can't be used up by another account. The redeem and the issuer creation share one transaction, so a
+  failed attempt keeps the state usable. Any state problem responds with a 400. It converts `parameters` to `P`, calls `complete` and creates an active issuer (409 if it already
+  exists). It returns the issuer with the namespace slug.
+- A preset that does not implement the interface responds with a 404. `TrustedIssuersController` adds a `consent`
+  link to the descriptor of every preset that does.
+- Nothing is stored before the consent is granted, so an abandoned flow leaves only an unused state token.
+
+The Azure preset supports the flow through `ConsentingAzureTrustedIssuerPreset`. Azure accepts tokens for the
+Konfigyr application only after its service principal exists in the customer tenant, and the admin consent creates
+it. `TrustedIssuerPresets` registers it instead of the plain Azure preset when
+`konfigyr.namespace.presets.azure.consent-redirect-uri` is set; that URI must be registered on the Konfigyr Azure
+application. The consent page is `konfigyr.namespace.presets.azure.consent-endpoint` (default
+`https://login.microsoftonline.com/organizations/adminconsent`), so the admin picks the tenant there, and Microsoft
+Entra ID returns the `tenant` or an `error`. Only standard OAuth 2.0 error codes are repeated in the 400 message;
+any other value is reported as an unknown error. Without the redirect URI, the customer runs
+`az ad sp create --id <clientId>` and uses the plain preset.
+
 ### Workload Client Claim Conditions
 
 `NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
@@ -580,6 +615,14 @@ DELETE   /namespaces/{slug}/trusted-issuers/{id}
 GET      /namespaces/{slug}/trusted-issuers/presets        available presets
 GET      /namespaces/{slug}/trusted-issuers/presets/{id}   one preset
 POST     /namespaces/{slug}/trusted-issuers/presets/{id}   create an issuer from a preset
+```
+
+`ConsentingTrustedIssuerController` — `WRITE_NAMESPACES`, user accounts only; the callback checks the admin role
+against the namespace of the stored consent:
+
+```
+POST     /namespaces/{slug}/trusted-issuers/presets/{id}/consent   start the consent of a consenting preset
+POST     /trusted-issuers/presets/{id}/consent                     complete the consent, creates the issuer
 ```
 
 `DashboardController`:
