@@ -9,6 +9,7 @@ import com.konfigyr.mail.test.MailAssert;
 import com.konfigyr.test.AbstractIntegrationTest;
 import com.konfigyr.test.TestAccounts;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,17 +17,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.konfigyr.token.TokenStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.MailSendException;
 import org.springframework.modulith.test.AssertablePublishedEvents;
 import org.springframework.modulith.test.PublishedEventsExtension;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 
+import static com.konfigyr.data.tables.TokenStore.TOKEN_STORE;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -41,6 +41,12 @@ class AccountEmailVerificationServiceTest extends AbstractIntegrationTest {
 	ArgumentCaptor<Mail> captor;
 
 	@Autowired
+	TokenStore tokens;
+
+	@Autowired
+	DSLContext context;
+
+	@Autowired
 	AccountEmailVerificationService service;
 
 	@Autowired
@@ -48,13 +54,12 @@ class AccountEmailVerificationServiceTest extends AbstractIntegrationTest {
 
 	@AfterEach
 	void cleanup() {
-		properties.setAlgorithm(MacAlgorithm.HS384);
 		properties.setExpiration(Duration.ofMinutes(5));
 	}
 
 	@Test
 	@Transactional
-	@DisplayName("should verify and update account email address using JWT tokens and OTP")
+	@DisplayName("should verify and update account email address using the token store and OTP")
 	void update(AssertablePublishedEvents events) {
 		final var token = service.issue(account, "john-doe@konfigyr.com");
 
@@ -85,6 +90,22 @@ class AccountEmailVerificationServiceTest extends AbstractIntegrationTest {
 	}
 
 	@Test
+	@Transactional
+	@DisplayName("should store only the SHA-256 digest of the verification code in the token store")
+	void storeCodeDigest() {
+		service.issue(account, "john-doe@konfigyr.com");
+		verify(mailer).send(captor.capture());
+
+		final var code = captor.getValue().attributes().get("code").toString();
+		final var payload = context.select(TOKEN_STORE.PAYLOAD).from(TOKEN_STORE).fetchOne(TOKEN_STORE.PAYLOAD);
+
+		assertThat(payload).isNotNull();
+		assertThat(payload.data())
+				.doesNotContain("\"" + code + "\"")
+				.containsPattern("\"code\": \"[0-9a-f]{64}\"");
+	}
+
+	@Test
 	@DisplayName("should fail to issue verification code for same email address")
 	void assertDifferentAddress() {
 		assertThatIllegalStateException()
@@ -103,26 +124,14 @@ class AccountEmailVerificationServiceTest extends AbstractIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("should fail to issue verification code for unsupported key algorithm")
-	void issueWithUnsupportedKeyAlgorithm() {
-		properties.setAlgorithm(MacAlgorithm.HS512);
-
-		assertThatExceptionOfType(AccountEmailVerificationException.class)
-				.isThrownBy(() -> service.issue(account, "john-doe@konfigyr.com"))
-				.withMessageContaining("JWT encoder failed to generate or encode the email verification token")
-				.returns(AccountEmailVerificationException.ErrorCode.JWT_ENCODER_ERROR, AccountEmailVerificationException::getCode)
-				.withCauseInstanceOf(JwtEncodingException.class);
-	}
-
-	@Test
-	@DisplayName("should fail to issue verification code for unsupported key algorithm")
+	@DisplayName("should fail to issue verification code for invalid expiration")
 	void issueWithInvalidExpiration() {
 		properties.setExpiration(Duration.ofMinutes(5).negated());
 
 		assertThatExceptionOfType(AccountEmailVerificationException.class)
 				.isThrownBy(() -> service.issue(account, "john-doe@konfigyr.com"))
-				.withMessageContaining("Unexpected error occurred while encoding verification token")
-				.returns(AccountEmailVerificationException.ErrorCode.JWT_ENCODER_ERROR, AccountEmailVerificationException::getCode)
+				.withMessageContaining("Unexpected error occurred while issuing verification token")
+				.returns(AccountEmailVerificationException.ErrorCode.TOKEN_STORE_ERROR, AccountEmailVerificationException::getCode)
 				.withCauseInstanceOf(IllegalArgumentException.class);
 	}
 
@@ -157,29 +166,70 @@ class AccountEmailVerificationServiceTest extends AbstractIntegrationTest {
 				.isThrownBy(() -> service.verify(account, "verification-token", "123456"))
 				.withMessageContaining("Failed to update account email address due to invalid or expired email verification token")
 				.returns(AccountEmailVerificationException.ErrorCode.INVALID_VERIFICATION_CODE, AccountEmailVerificationException::getCode)
-				.withCauseInstanceOf(BadJwtException.class);
+				.withNoCause();
 	}
 
 	@Test
-	@DisplayName("should fail to update email address due to invalid verification token signature algorithm")
-	void invalidVerificationTokenAlgorithm() {
+	@Transactional
+	@DisplayName("should fail to update email address using a token that was issued for a different type")
+	void invalidVerificationTokenType() {
+		final var token = tokens.issue(builder -> builder
+				.type("other")
+				.value("payload")
+				.expiry(Duration.ofMinutes(5))
+		);
+
 		assertThatExceptionOfType(AccountEmailVerificationException.class)
-				.isThrownBy(() -> service.verify(account, "verification-token", "123456"))
-				.withMessageContaining("Failed to update account email address due to invalid or expired email verification token")
+				.isThrownBy(() -> service.verify(account, token, "123456"))
 				.returns(AccountEmailVerificationException.ErrorCode.INVALID_VERIFICATION_CODE, AccountEmailVerificationException::getCode)
-				.withCauseInstanceOf(BadJwtException.class);
+				.withNoCause();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not allow the same verification token to be used twice")
+	void verifyTokenOnlyOnce() {
+		final var token = service.issue(account, "john-doe@konfigyr.com");
+		verify(mailer).send(captor.capture());
+
+		final var code = captor.getValue().attributes().get("code").toString();
+
+		assertThat(service.verify(account, token, code)).returns("john-doe@konfigyr.com", Account::email);
+
+		assertThatExceptionOfType(AccountEmailVerificationException.class)
+				.isThrownBy(() -> service.verify(account, token, code))
+				.returns(AccountEmailVerificationException.ErrorCode.INVALID_VERIFICATION_CODE, AccountEmailVerificationException::getCode);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to update email address for a token that was issued to a different account")
+	void verifyTokenOfDifferentAccount() {
+		final var token = service.issue(account, "john-doe@konfigyr.com");
+		verify(mailer).send(captor.capture());
+
+		assertThatExceptionOfType(AccountEmailVerificationException.class)
+				.isThrownBy(() -> service.verify(TestAccounts.jane().build(), token,
+						captor.getValue().attributes().get("code").toString()))
+				.withMessageContaining("invalid email verification code")
+				.returns(AccountEmailVerificationException.ErrorCode.INVALID_VERIFICATION_CODE, AccountEmailVerificationException::getCode);
 	}
 
 	@Test
 	@DisplayName("should fail to update email address due to invalid verification code")
+	@Transactional
 	void invalidVerificationCode() {
 		final var token = service.issue(account, "john-doe@konfigyr.com");
+		verify(mailer).send(captor.capture());
 
 		assertThatExceptionOfType(AccountEmailVerificationException.class)
 				.isThrownBy(() -> service.verify(account, token, "123456"))
 				.withMessageContaining("Failed to update account email address due to invalid email verification code")
 				.returns(AccountEmailVerificationException.ErrorCode.INVALID_VERIFICATION_CODE, AccountEmailVerificationException::getCode)
 				.withNoCause();
+
+		assertThat(service.verify(account, token, captor.getValue().attributes().get("code").toString()))
+				.returns("john-doe@konfigyr.com", Account::email);
 	}
 
 }

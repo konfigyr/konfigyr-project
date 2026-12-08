@@ -26,12 +26,6 @@ spring:
           issuer-uri: http://localhost:8081
 
 konfigyr:
-  account:
-    email-verification:
-      # Private key used to sign the verification token when email verification is sent. Please feel free to
-      # change it if needed. You can use the following online tool to generate a new key: https://jwtsecrets.com
-      secret: base64:e771e7789118e8416c2a8b4e6cb2fc42d6feac47baadd0d966e51467b3f455d73e316eabb067a13a785e2922925a645b
-
   artifactory:
     metadata-store:
       # Path to the directory where Spring Boot configuration metadata files are stored
