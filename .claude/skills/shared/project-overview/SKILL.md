@@ -436,8 +436,10 @@ turns the returned parameters into a `NamespaceTrustedIssuerDefinition`.
 - The provider redirects to a fixed console page, which sends `{state, parameters}` to
   `POST /trusted-issuers/presets/{preset}/consent` with the user's token. The path has no namespace, because the
   redirect URI must be fixed. The namespace comes from the consent.
-- The callback redeems the state first, then checks that the caller started the flow and is still a namespace
-  admin. It converts `parameters` to `P`, calls `complete` and creates an active issuer (409 if it already
+- The callback reads the state without using it up, checks that the payload is the consent type `C` of the
+  preset, that the caller started the flow and is still a namespace admin. Only then it redeems the state, so a
+  leaked state can't be used up by another account. The redeem and the issuer creation share one transaction, so a
+  failed attempt keeps the state usable. Any state problem responds with a 400. It converts `parameters` to `P`, calls `complete` and creates an active issuer (409 if it already
   exists). It returns the issuer with the namespace slug.
 - A preset that does not implement the interface responds with a 404. `TrustedIssuersController` adds a `consent`
   link to the descriptor of every preset that does.
@@ -447,8 +449,10 @@ The Azure preset supports the flow through `ConsentingAzureTrustedIssuerPreset`.
 Konfigyr application only after its service principal exists in the customer tenant, and the admin consent creates
 it. `TrustedIssuerPresets` registers it instead of the plain Azure preset when
 `konfigyr.namespace.presets.azure.consent-redirect-uri` is set; that URI must be registered on the Konfigyr Azure
-application. The consent page is `organizations/adminconsent`, so the admin picks the tenant there, and Microsoft
-Entra ID returns the `tenant` or an `error`. Without the redirect URI, the customer runs
+application. The consent page is `konfigyr.namespace.presets.azure.consent-endpoint` (default
+`https://login.microsoftonline.com/organizations/adminconsent`), so the admin picks the tenant there, and Microsoft
+Entra ID returns the `tenant` or an `error`. Only standard OAuth 2.0 error codes are repeated in the 400 message;
+any other value is reported as an unknown error. Without the redirect URI, the customer runs
 `az ad sp create --id <clientId>` and uses the plain preset.
 
 ### Workload Client Claim Conditions

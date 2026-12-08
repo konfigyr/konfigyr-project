@@ -6,12 +6,14 @@ import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceTrustedIssuerDefinition;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * {@link AzureTrustedIssuerPreset} that creates the trusted issuer through the Microsoft Entra ID admin consent.
@@ -19,8 +21,9 @@ import java.util.Map;
  * Azure accepts tokens for the Konfigyr application only after its service principal exists in the tenant.
  * The admin consent creates it and returns the tenant, so no tenant is entered by the customer.
  * <p>
- * The consent page is the {@code organizations} endpoint, so the admin chooses the tenant there.
- * Microsoft Entra ID sends the {@code tenant} or an {@code error} to the consent redirect URI.
+ * The consent page is the configured consent endpoint, by default the {@code organizations} endpoint, so the admin
+ * chooses the tenant there. Microsoft Entra ID sends the {@code tenant} or an {@code error} to the consent redirect
+ * URI. Only the standard OAuth 2.0 error codes are repeated in the error message.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -30,8 +33,20 @@ final class ConsentingAzureTrustedIssuerPreset extends AzureTrustedIssuerPreset
 		implements ConsentingTrustedIssuerPreset<ConsentingAzureTrustedIssuerPreset.Consent,
 		ConsentingAzureTrustedIssuerPreset.Parameters> {
 
-	private static final String CONSENT_ENDPOINT = "https://login.microsoftonline.com/organizations/adminconsent";
+	/**
+	 * OAuth 2.0 error codes that Microsoft Entra ID sends to the redirect URI, see RFC 6749 section 4.1.2.1.
+	 */
+	private static final Set<String> ERROR_CODES = Set.of(
+			OAuth2ErrorCodes.INVALID_REQUEST,
+			OAuth2ErrorCodes.UNAUTHORIZED_CLIENT,
+			OAuth2ErrorCodes.ACCESS_DENIED,
+			OAuth2ErrorCodes.UNSUPPORTED_RESPONSE_TYPE,
+			OAuth2ErrorCodes.INVALID_SCOPE,
+			OAuth2ErrorCodes.SERVER_ERROR,
+			OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE
+	);
 
+	private final URI consentEndpoint;
 	private final URI redirectUri;
 
 	/**
@@ -43,7 +58,9 @@ final class ConsentingAzureTrustedIssuerPreset extends AzureTrustedIssuerPreset
 		super(registration);
 
 		Assert.notNull(registration.getConsentRedirectUri(), "Azure admin consent redirect URI must not be null");
+		Assert.notNull(registration.getConsentEndpoint(), "Azure admin consent endpoint must not be null");
 
+		this.consentEndpoint = registration.getConsentEndpoint();
 		this.redirectUri = registration.getConsentRedirectUri();
 	}
 
@@ -54,7 +71,7 @@ final class ConsentingAzureTrustedIssuerPreset extends AzureTrustedIssuerPreset
 
 	@Override
 	public URI start(Consent consent, String state) {
-		return UriComponentsBuilder.fromUriString(CONSENT_ENDPOINT)
+		return UriComponentsBuilder.fromUri(consentEndpoint)
 				.queryParam("client_id", clientId)
 				.queryParam("redirect_uri", redirectUri)
 				.queryParam("state", state)
@@ -66,7 +83,9 @@ final class ConsentingAzureTrustedIssuerPreset extends AzureTrustedIssuerPreset
 	@Override
 	public NamespaceTrustedIssuerDefinition complete(Consent consent, Parameters parameters) {
 		if (StringUtils.hasText(parameters.error())) {
-			throw new TrustedIssuerPresetConsentException(this, "Microsoft Entra ID returned error " + parameters.error());
+			throw new TrustedIssuerPresetConsentException(this, ERROR_CODES.contains(parameters.error())
+					? "Microsoft Entra ID returned error " + parameters.error()
+					: "Microsoft Entra ID returned an unknown error");
 		}
 
 		if (!StringUtils.hasText(parameters.tenant())) {

@@ -51,6 +51,14 @@ public class TrustedIssuerPresetProperties {
 		@Nullable
 		private URI consentRedirectUri;
 
+		/**
+		 * Microsoft Entra ID admin consent endpoint where the administrator grants the consent.
+		 * <p>
+		 * Defaults to the {@code organizations} endpoint of the global Azure cloud, so the administrator picks
+		 * the tenant on the consent page.
+		 */
+		private URI consentEndpoint = URI.create("https://login.microsoftonline.com/organizations/adminconsent");
+
 	}
 
 }

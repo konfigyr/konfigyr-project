@@ -69,6 +69,26 @@ class ConsentingAzureTrustedIssuerPresetTest {
 				.withMessage("Consent for the 'azure' trusted issuer preset failed: Microsoft Entra ID returned error access_denied");
 	}
 
+	@Test
+	@DisplayName("should not repeat an unknown error code that Microsoft Entra ID returned")
+	void shouldRejectUnknownConsentError() {
+		assertThatExceptionOfType(TrustedIssuerPresetConsentException.class)
+				.isThrownBy(() -> preset.complete(consent, new ConsentingAzureTrustedIssuerPreset.Parameters(null, "<script>\nforged")))
+				.withMessage("Consent for the 'azure' trusted issuer preset failed: Microsoft Entra ID returned an unknown error");
+	}
+
+	@Test
+	@DisplayName("should use the configured consent endpoint")
+	void shouldUseConfiguredConsentEndpoint() {
+		final var registration = registration("konfigyr-azure-app", URI.create("https://console.konfigyr.com/azure/consent"));
+		registration.setConsentEndpoint(URI.create("https://login.microsoftonline.us/organizations/adminconsent"));
+
+		final URI uri = new ConsentingAzureTrustedIssuerPreset(registration).start(consent, "consent-state");
+
+		assertThat(uri.getHost()).isEqualTo("login.microsoftonline.us");
+		assertThat(uri.getPath()).isEqualTo("/organizations/adminconsent");
+	}
+
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = { "", " " })

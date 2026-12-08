@@ -11,7 +11,7 @@ import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.access.AccessService;
 import com.konfigyr.security.oauth.RequiresScope;
 import com.konfigyr.token.TokenStore;
-import com.konfigyr.token.UnknownTokenException;
+import com.konfigyr.token.TokenStoreException;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -25,6 +25,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.core.JacksonException;
@@ -38,7 +39,9 @@ import java.util.Map;
  * Runs the consent flow of a {@link ConsentingTrustedIssuerPreset}.
  * <p>
  * The flow is started by a namespace administrator. The consent is stored as a single use token that expires
- * after 10 minutes, and its key is the state that the provider sends back. The provider redirects to a fixed
+ * after 10 minutes, and its key is the state that the provider sends back. The state is redeemed only after
+ * the caller is verified, so a leaked state can't be used up by another account. The state is redeemed in the
+ * same transaction that creates the issuer, so a failed attempt keeps the state usable. The provider redirects to a fixed
  * console page, so the endpoint that completes the flow has no namespace in its path. The namespace is read
  * from the stored consent.
  *
@@ -75,6 +78,7 @@ class ConsentingTrustedIssuerController {
 
 	@ResponseStatus(HttpStatus.CREATED)
 	@PostMapping("/trusted-issuers/presets/{preset}/consent")
+	@Transactional(label = "trusted-issuer-consent.complete")
 	ConsentCompleted complete(
 			@NonNull Authentication authentication,
 			@PathVariable @NonNull String preset,
@@ -111,13 +115,7 @@ class ConsentingTrustedIssuerController {
 			EntityId account,
 			CompleteAttributes attributes
 	) {
-		final C consent;
-
-		try {
-			consent = tokens.redeem(tokenType(preset), attributes.state());
-		} catch (UnknownTokenException ex) {
-			throw new TrustedIssuerPresetConsentException(preset, "state is invalid, expired or already used", ex);
-		}
+		final C consent = lookupConsent(preset, attributes.state());
 
 		final Namespace namespace = namespaces.findById(consent.namespace())
 				.orElseThrow(() -> new NamespaceNotFoundException(consent.namespace()));
@@ -134,6 +132,12 @@ class ConsentingTrustedIssuerController {
 			throw new AccessDeniedException("Only namespace administrators can complete the trusted issuer consent");
 		}
 
+		try {
+			tokens.redeem(tokenType(preset), attributes.state());
+		} catch (TokenStoreException ex) {
+			throw new TrustedIssuerPresetConsentException(preset, "state is invalid, expired or already used", ex);
+		}
+
 		final NamespaceTrustedIssuerDefinition definition = preset.complete(consent,
 				parameters(preset, attributes.parameters()));
 
@@ -146,20 +150,45 @@ class ConsentingTrustedIssuerController {
 	}
 
 	@SuppressWarnings("unchecked")
-	private <P> P parameters(ConsentingTrustedIssuerPreset<?, P> preset, Map<String, String> parameters) {
-		final Class<?> type = ResolvableType.forClass(preset.getClass())
-				.as(ConsentingTrustedIssuerPreset.class)
-				.resolveGeneric(1);
+	private <C extends TrustedIssuerConsent> C lookupConsent(ConsentingTrustedIssuerPreset<C, ?> preset, String state) {
+		final Object payload;
 
-		if (type == null) {
-			throw new IllegalStateException("Could not resolve the consent parameters type of the preset: " + preset.id());
+		try {
+			payload = tokens.peek(tokenType(preset), state).orElse(null);
+		} catch (TokenStoreException ex) {
+			throw new TrustedIssuerPresetConsentException(preset, "state is invalid, expired or already used", ex);
 		}
+
+		final Class<?> type = resolveGeneric(preset, 0);
+
+		if (!type.isInstance(payload)) {
+			throw new TrustedIssuerPresetConsentException(preset, "state is invalid, expired or already used");
+		}
+
+		return (C) payload;
+	}
+
+	@SuppressWarnings("unchecked")
+	private <P> P parameters(ConsentingTrustedIssuerPreset<?, P> preset, Map<String, String> parameters) {
+		final Class<?> type = resolveGeneric(preset, 1);
 
 		try {
 			return (P) mapper.convertValue(parameters, type);
 		} catch (JacksonException ex) {
 			throw new TrustedIssuerPresetConsentException(preset, "parameters are not valid", ex);
 		}
+	}
+
+	private static Class<?> resolveGeneric(ConsentingTrustedIssuerPreset<?, ?> preset, int index) {
+		final Class<?> type = ResolvableType.forClass(preset.getClass())
+				.as(ConsentingTrustedIssuerPreset.class)
+				.resolveGeneric(index);
+
+		if (type == null) {
+			throw new IllegalStateException("Could not resolve the consent types of the preset: " + preset.id());
+		}
+
+		return type;
 	}
 
 	private ConsentingTrustedIssuerPreset<?, ?> lookupPreset(String id) {

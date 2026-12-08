@@ -1,9 +1,12 @@
 package com.konfigyr.namespace.controller;
 
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceEvent;
 import com.konfigyr.namespace.NamespaceTrustedIssuer;
+import com.konfigyr.namespace.preset.ConsentingTrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerConsent;
+import com.konfigyr.namespace.preset.TrustedIssuerPresets;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;
@@ -28,6 +31,9 @@ class ConsentingTrustedIssuerControllerTest extends AbstractControllerTest {
 
 	@Autowired
 	TokenStore tokens;
+
+	@Autowired
+	TrustedIssuerPresets presets;
 
 	@Test
 	@DisplayName("should start the consent flow of a consenting preset")
@@ -201,9 +207,50 @@ class ConsentingTrustedIssuerControllerTest extends AbstractControllerTest {
 	}
 
 	@Test
+	@DisplayName("should keep the consent state usable when another account attempts to complete it")
+	void completeConsentAfterDifferentAccountAttempt() throws Exception {
+		final String state = start();
+
+		mvc.post().uri("/trusted-issuers/presets/{preset}/consent", "azure")
+				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(callback(state, "\"tenant\":\"" + TENANT + "\""))
+				.exchange()
+				.assertThat()
+				.hasStatus(HttpStatus.BAD_REQUEST);
+
+		mvc.post().uri("/trusted-issuers/presets/{preset}/consent", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(callback(state, "\"tenant\":\"" + TENANT + "\""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	@DisplayName("should reject a consent state with a payload that does not belong to the preset")
+	void completeConsentWithForeignPayload() {
+		final String state = issue(new TestConsent(EntityId.from(2), EntityId.from(1), "Azure"));
+
+		mvc.post().uri("/trusted-issuers/presets/{preset}/consent", "azure")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(callback(state, "\"tenant\":\"" + TENANT + "\""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST)
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasDetailContaining("state is invalid, expired or already used")
+				));
+	}
+
+	@Test
 	@DisplayName("should reject a consent of an account that is not a namespace admin")
 	void completeConsentWithoutAdminRole() {
-		final String state = issue(new TestConsent(EntityId.from(2), EntityId.from(2), "Azure"));
+		final String state = issue(consent(2L, "konfigyr", EntityId.from(2)));
 
 		mvc.post().uri("/trusted-issuers/presets/{preset}/consent", "azure")
 				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
@@ -218,7 +265,7 @@ class ConsentingTrustedIssuerControllerTest extends AbstractControllerTest {
 	@Test
 	@DisplayName("should reject a consent for a namespace that no longer exists")
 	void completeConsentForUnknownNamespace() {
-		final String state = issue(new TestConsent(EntityId.from(9999), EntityId.from(1), "Azure"));
+		final String state = issue(consent(9999L, "unknown", EntityId.from(1)));
 
 		mvc.post().uri("/trusted-issuers/presets/{preset}/consent", "azure")
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
@@ -301,6 +348,11 @@ class ConsentingTrustedIssuerControllerTest extends AbstractControllerTest {
 				.assertThat()
 				.apply(log())
 				.satisfies(forbidden(OAuthScope.WRITE_NAMESPACES));
+	}
+
+	TrustedIssuerConsent consent(long namespace, String slug, EntityId account) {
+		final ConsentingTrustedIssuerPreset<?, ?> preset = (ConsentingTrustedIssuerPreset<?, ?>) presets.get("azure");
+		return preset.prepare(Namespace.builder().id(namespace).slug(slug).name(slug).build(), account, "Azure");
 	}
 
 	String issue(TrustedIssuerConsent consent) {

@@ -4,6 +4,7 @@ import com.konfigyr.entity.EntityId;
 import com.konfigyr.hateoas.CollectionModel;
 import com.konfigyr.hateoas.EntityModel;
 import com.konfigyr.hateoas.PagedModel;
+import com.konfigyr.hateoas.RepresentationModelAssembler;
 import com.konfigyr.namespace.*;
 import com.konfigyr.namespace.preset.ConsentingTrustedIssuerPreset;
 import com.konfigyr.namespace.preset.TrustedIssuerPreset;
@@ -94,8 +95,7 @@ class TrustedIssuersController {
 	@PreAuthorize("isAdmin(#slug)")
 	CollectionModel<EntityModel<PresetDescriptor>> presets(@PathVariable @NonNull String slug) {
 		final Namespace namespace = lookupNamespace(slug);
-
-		return CollectionModel.of(presets.list().stream().map(preset -> presetModel(namespace, preset)).toList());
+		return presetAssembler(namespace).assemble(presets.list());
 	}
 
 	@GetMapping("presets/{preset}")
@@ -103,7 +103,7 @@ class TrustedIssuersController {
 	EntityModel<PresetDescriptor> preset(@PathVariable @NonNull String slug, @PathVariable @NonNull String preset) {
 		final Namespace namespace = lookupNamespace(slug);
 
-		return presetModel(namespace, presets.get(preset));
+		return presetAssembler(namespace).assemble(presets.get(preset));
 	}
 
 	@PostMapping("presets/{preset}")
@@ -147,25 +147,27 @@ class TrustedIssuersController {
 	}
 
 	@NonNull
-	private EntityModel<PresetDescriptor> presetModel(@NonNull Namespace namespace, @NonNull TrustedIssuerPreset preset) {
-		final EntityModel<PresetDescriptor> model = EntityModel.of(new PresetDescriptor(preset));
-
-		if (preset instanceof ConsentingTrustedIssuerPreset<?, ?>) {
-			model.add(Assemblers.linkBuilder(namespace)
-					.path("trusted-issuers")
-					.path("presets")
-					.path(preset.id())
-					.path("consent")
-					.method(HttpMethod.POST)
-					.rel("consent"));
-		}
-
-		return model;
+	private Namespace lookupNamespace(@NonNull String slug) {
+		return namespaces.findBySlug(slug).orElseThrow(() -> new NamespaceNotFoundException(slug));
 	}
 
 	@NonNull
-	private Namespace lookupNamespace(@NonNull String slug) {
-		return namespaces.findBySlug(slug).orElseThrow(() -> new NamespaceNotFoundException(slug));
+	static RepresentationModelAssembler<TrustedIssuerPreset, EntityModel<PresetDescriptor>> presetAssembler(Namespace namespace) {
+		return preset -> {
+			final EntityModel<PresetDescriptor> model = EntityModel.of(new PresetDescriptor(preset));
+
+			if (preset instanceof ConsentingTrustedIssuerPreset<?, ?>) {
+				model.add(Assemblers.linkBuilder(namespace)
+						.path("trusted-issuers")
+						.path("presets")
+						.path(preset.id())
+						.path("consent")
+						.method(HttpMethod.POST)
+						.rel("consent"));
+			}
+
+			return model;
+		};
 	}
 
 	record PresetAttributes(
