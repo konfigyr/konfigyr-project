@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.http.HttpAutoConfiguration;
 import com.konfigyr.identity.WorkloadIdentityStubs;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
 import com.konfigyr.security.ClaimCondition;
@@ -17,6 +18,8 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.apache.hc.client5.http.impl.ChainElement;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +28,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.http.client.autoconfigure.HttpClientAutoConfiguration;
+import org.springframework.boot.http.client.autoconfigure.imperative.ImperativeHttpClientAutoConfiguration;
+import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -35,9 +45,10 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.io.Closeable;
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,7 +85,7 @@ class NimbusTrustedIssuerRegistryTest {
 		wiremock.addStubMapping(stubs.createMetadataStub());
 		wiremock.addStubMapping(stubs.createKeysetStub());
 
-		registry = new NimbusTrustedIssuerRegistry(repository, new RestTemplate(), "expireAfterWrite=1h");
+		registry = new NimbusTrustedIssuerRegistry(repository, RestClient.create(), "expireAfterWrite=1h");
 	}
 
 	@Test
@@ -278,6 +289,94 @@ class NimbusTrustedIssuerRegistryTest {
 				.isThrownBy(() -> registry.get(client()))
 				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
 				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode);
+	}
+
+	@Test
+	@DisplayName("should not call the issuer when discovery resolves to an address that is not permitted")
+	void refusesDiscoveryOfIssuerWithAddressThatIsNotPermitted() {
+		doReturn(registration(null)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		policedRegistry("konfigyr.http.outbound.schemas=http").run(ctx -> {
+			final var policed = registryOf(ctx);
+
+			assertThatExceptionOfType(OAuth2AuthenticationException.class)
+					.isThrownBy(() -> policed.get(client()))
+					.satisfies(ex -> assertThat(ex.getError().getDescription())
+							.contains("Failed to fetch OIDC discovery document"));
+
+			assertThat(wiremock.getAllServeEvents()).isEmpty();
+		});
+	}
+
+	@Test
+	@DisplayName("should not fetch the JWKS from an explicit key URL with an address that is not permitted")
+	void refusesKeysetWithAddressThatIsNotPermitted() {
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		policedRegistry("konfigyr.http.outbound.schemas=http").run(ctx -> {
+			final var policed = registryOf(ctx);
+			final var token = signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300));
+
+			assertThatExceptionOfType(JwtException.class)
+					.isThrownBy(() -> policed.get(client()).verify(token));
+
+			assertThat(wiremock.getAllServeEvents()).isEmpty();
+		});
+	}
+
+	@Test
+	@DisplayName("should not fetch the JWKS from a discovered key URL with a scheme that is not permitted")
+	void refusesDiscoveredKeysetWithSchemeThatIsNotPermitted() {
+		doReturn(registration(null)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		policedRegistry("konfigyr.http.outbound.schemas=https").run(ctx -> {
+			final var policed = registryOf(ctx);
+
+			assertThatExceptionOfType(OAuth2AuthenticationException.class)
+					.isThrownBy(() -> policed.get(client()));
+
+			assertThat(wiremock.getAllServeEvents()).isEmpty();
+		});
+	}
+
+	@Test
+	@DisplayName("should discover the issuer and fetch the JWKS when the policies permit the addresses")
+	void discoversIssuerWithAddressThatIsPermitted() {
+		doReturn(registration(null)).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		policedRegistry(
+				"konfigyr.http.outbound.schemas=http",
+				"konfigyr.http.outbound.allowed-addresses=127.0.0.0/8,::1/128"
+		).run(ctx -> {
+			final var claims = registryOf(ctx).get(client())
+					.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300)));
+
+			assertThat(claims.getSubject()).isEqualTo("repo:acme/api:ref:refs/heads/main");
+		});
+	}
+
+	@Test
+	@DisplayName("should not fetch the JWKS when the HTTP client refuses the request")
+	void refusesJwksFetchRejectedByHttpClient() {
+		final var client = HttpClients.custom()
+				.addExecInterceptorBefore(ChainElement.CONNECT.name(), "reject", (request, scope, chain) -> {
+					throw new IOException("Request rejected by the outbound policy");
+				})
+				.build();
+
+		registry = new NimbusTrustedIssuerRegistry(
+				repository,
+				RestClient.builder().requestFactory(new HttpComponentsClientHttpRequestFactory(client)).build(),
+				"expireAfterWrite=1h"
+		);
+
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client())
+						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+
+		wiremock.verify(0, getRequestedFor(urlPathEqualTo(URI.create(stubs.keysetUri()).getPath())));
 	}
 
 	@Test
@@ -592,6 +691,21 @@ class NimbusTrustedIssuerRegistryTest {
 				.isThrownBy(() -> registry.get(client()).verify(token));
 
 		assertThatNoException().isThrownBy(() -> registry.get(client()).verify(token));
+	}
+
+	private ApplicationContextRunner policedRegistry(String... properties) {
+		return new ApplicationContextRunner()
+				.withConfiguration(AutoConfigurations.of(
+						HttpAutoConfiguration.class,
+						HttpClientAutoConfiguration.class,
+						ImperativeHttpClientAutoConfiguration.class,
+						RestClientAutoConfiguration.class
+				))
+				.withPropertyValues(properties);
+	}
+
+	private NimbusTrustedIssuerRegistry registryOf(ApplicationContext ctx) {
+		return new NimbusTrustedIssuerRegistry(repository, ctx.getBean(RestClient.Builder.class).build(), "expireAfterWrite=1h");
 	}
 
 	private RegisteredClient client() {

@@ -41,6 +41,7 @@ A Gradle/Maven plugin layer handles build-time metadata ingestion: plugins extra
 | `konfigyr-frontend` | React 19 / TanStack Start frontend application |
 | `konfigyr-core` | Shared domain primitives — `EntityId`, `OAuthScope`, shared value objects |
 | `konfigyr-data` | Shared database infrastructure — jOOQ configuration, Liquibase base migrations |
+| `konfigyr-http` | HTTP client infrastructure — Apache HTTP client, outbound request policies (SSRF protection) |
 | `konfigyr-mail` | Email integration — SMTP transport, Thymeleaf templates |
 | `konfigyr-test` | Shared test utilities — `TestPrincipals`, test containers, mock factories |
 | `konfigyr-jooq-extensions` | Custom jOOQ type bindings and converters |

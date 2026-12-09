@@ -2,10 +2,10 @@ package com.konfigyr.identity.authorization.issuer;
 
 import com.konfigyr.identity.authorization.AuthorizationProperties;
 import org.jooq.DSLContext;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.Assert;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -37,12 +37,12 @@ class TrustedIssuerConfiguration {
 	@Bean
 	NimbusTrustedIssuerRegistry trustedIssuerRegistry(
 			TrustedIssuerRepository trustedIssuerRepository,
-			RestTemplateBuilder restTemplateBuilder,
+			RestClient.Builder restClientBuilder,
 			AuthorizationProperties properties
 	) {
 		final String spec = properties.getTrustedIssuers().getCache().getSpec();
 		Assert.hasText(spec, "Trusted issuer cache specification must not be blank");
-		return new NimbusTrustedIssuerRegistry(trustedIssuerRepository, restTemplateBuilder.build(), spec);
+		return new NimbusTrustedIssuerRegistry(trustedIssuerRepository, restClientBuilder.build(), spec);
 	}
 
 }

@@ -12,24 +12,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.oauth2.core.AuthorizationGrantType;
-import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
-import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
-import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.mockito.ArgumentMatchers.any;
 
 /**
  * Verifies the audience requirement through the same chain that the Workload token exchange
@@ -46,16 +38,10 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 	NimbusTrustedIssuerRegistry registry;
 
 	@BeforeEach
-	@SuppressWarnings("unchecked")
 	void setup() {
-		final RestOperations operations = Mockito.mock(RestOperations.class);
-
-		Mockito.doReturn(ResponseEntity.ok(Map.of("jwks_uri", "https://issuer.example.com/jwks.json")))
-				.when(operations).exchange(any(RequestEntity.class), any(ParameterizedTypeReference.class));
-
 		registry = new NimbusTrustedIssuerRegistry(
 				new NamespaceTrustedIssuerRepository(context, JsonMapper.shared()),
-				operations,
+				Mockito.spy(RestClient.create()),
 				"maximumSize=10"
 		);
 	}
@@ -66,8 +52,8 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 		assertThatExceptionOfType(OAuth2AuthenticationException.class)
 				.isThrownBy(() -> registry.get(client("https://ci-staging.konfigyr.com")))
 				.satisfies(ex -> assertThat(ex.getError())
-						.returns(OAuth2ErrorCodes.INVALID_CLIENT, error -> error.getErrorCode())
-						.extracting(error -> error.getDescription())
+						.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
+						.extracting(OAuth2Error::getDescription)
 						.asString()
 						.contains("https://ci-staging.konfigyr.com")
 				);
@@ -87,8 +73,8 @@ class TrustedIssuerAudienceEnforcementTest extends AbstractIntegrationTest {
 		assertThatExceptionOfType(OAuth2AuthenticationException.class)
 				.isThrownBy(() -> registry.get(client(issuerUri)))
 				.satisfies(ex -> assertThat(ex.getError())
-						.returns(OAuth2ErrorCodes.INVALID_CLIENT, error -> error.getErrorCode())
-						.extracting(error -> error.getDescription())
+						.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode)
+						.extracting(OAuth2Error::getDescription)
 						.asString()
 						.contains(issuerUri)
 				);

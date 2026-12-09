@@ -10,11 +10,11 @@ val extension = the<KonfigyrBuildExtension>()
 dependencies {
     implementation(project(":konfigyr-core"))
     implementation(project(":konfigyr-data"))
+    implementation(project(":konfigyr-http"))
     implementation(project(":konfigyr-mail"))
 
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-mail")
-    implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-authorization-server")
@@ -27,8 +27,6 @@ dependencies {
     implementation("io.micrometer:micrometer-observation")
 
     implementation("org.springframework.retry:spring-retry")
-
-    implementation("org.apache.httpcomponents.client5:httpclient5")
 
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.thymeleaf.extras:thymeleaf-extras-springsecurity6")

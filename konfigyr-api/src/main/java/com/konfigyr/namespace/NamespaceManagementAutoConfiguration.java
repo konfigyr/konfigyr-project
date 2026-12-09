@@ -4,6 +4,7 @@ import com.konfigyr.artifactory.OwnerResolver;
 import com.konfigyr.feature.FeatureDefinition;
 import com.konfigyr.feature.FeatureDefinitionConfigurer;
 import com.konfigyr.feature.Features;
+import com.konfigyr.http.OutboundPolicyValidator;
 import com.konfigyr.namespace.catalog.ServiceCatalogSource;
 import com.konfigyr.namespace.dashboard.Dashboards;
 import com.konfigyr.namespace.preset.TrustedIssuerPresetProperties;
@@ -47,10 +48,17 @@ public class NamespaceManagementAutoConfiguration implements FeatureDefinitionCo
 
 	@Bean
 	@ConditionalOnMissingBean(NamespaceManager.class)
-	NamespaceManager defaultNamespaceManager(ObjectProvider<@NonNull PasswordEncoder> passwordEncoder, JsonMapper jsonMapper) {
+	NamespaceManager defaultNamespaceManager(
+			ObjectProvider<@NonNull PasswordEncoder> passwordEncoder,
+			JsonMapper jsonMapper,
+			OutboundPolicyValidator outboundPolicyValidator
+	) {
 		final PasswordEncoder encoder = passwordEncoder.getIfAvailable(PasswordEncoders::get);
 		final NamespaceConverters converters = new NamespaceConverters(jsonMapper);
-		return new DefaultNamespaceManager(context, encoder, applicationEventPublisher, converters);
+		return new DefaultNamespaceManager(
+				context, encoder, applicationEventPublisher, converters,
+				new NamespaceTrustedIssuerValidator(outboundPolicyValidator)
+		);
 	}
 
 	@Bean

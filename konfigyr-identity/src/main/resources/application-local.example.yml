@@ -44,6 +44,12 @@ spring:
             user-name-attribute: email
 
 konfigyr:
+  http:
+    outbound:
+      # Local development talks to Keycloak and other services over plain HTTP on loopback and private networks.
+      # Never use these settings in production.
+      presets: ALL
+      schemas: HTTP, HTTPS
   crypto:
     master-key:
       # The Key Encryption Key used to seal and unseal Konfigyr keysets. Please feel free to change it if needed.

@@ -56,6 +56,8 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 			result = handleAuthenticationException(authenticationException, request);
 		} else if (ex instanceof AccessDeniedException accessDeniedException) {
 			result = handleAccessDeniedException(accessDeniedException, request);
+		} else if (ex instanceof BindingResultException bindingResultException) {
+			result = handleBindingResultException(bindingResultException, request);
 		} else {
 			try {
 				result = handleException(ex, request);
@@ -196,6 +198,16 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 
 	@ExceptionHandler(BindException.class)
 	final ResponseEntity<@NonNull Object> handleBindException(@NonNull BindException ex, @NonNull WebRequest request) {
+		final ProblemDetail body = ErrorResponse.create(ex, HttpStatus.BAD_REQUEST, ex.getMessage())
+				.updateAndGetBody(getMessageSource(), LocaleContextHolder.getLocale());
+
+		return handleErrors(body, ex.getBindingResult(), HttpHeaders.EMPTY, request);
+	}
+
+	@ExceptionHandler(BindingResultException.class)
+	final ResponseEntity<@NonNull Object> handleBindingResultException(
+			@NonNull BindingResultException ex, @NonNull WebRequest request
+	) {
 		final ProblemDetail body = ErrorResponse.create(ex, HttpStatus.BAD_REQUEST, ex.getMessage())
 				.updateAndGetBody(getMessageSource(), LocaleContextHolder.getLocale());
 

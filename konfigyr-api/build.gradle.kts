@@ -10,13 +10,13 @@ val extension = the<KonfigyrBuildExtension>()
 dependencies {
     implementation(project(":konfigyr-core"))
     implementation(project(":konfigyr-data"))
+    implementation(project(":konfigyr-http"))
     implementation(project(":konfigyr-mail"))
 
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.springframework.boot:spring-boot-starter-batch-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
-    implementation("org.springframework.boot:spring-boot-starter-restclient")
 
     implementation(libs.mcp.sdk)
 

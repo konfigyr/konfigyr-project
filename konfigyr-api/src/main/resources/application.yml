@@ -36,6 +36,11 @@ spring:
             - konfigyr-api
 
 
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 5s
+
   mvc:
     problemdetails:
       enabled: true
