@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +44,8 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 public class TrustedIssuersControllerTest extends AbstractControllerTest {
@@ -216,6 +219,32 @@ public class TrustedIssuersControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.createdAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to create trusted issuer with URIs that are not permitted")
+	void createTrustedIssuerWithNotPermittedUris() {
+		doCallRealMethod().when(outboundPolicyValidator).validate(any(URI.class));
+
+		mvc.post().uri("/namespaces/{slug}/trusted-issuers", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"allowedAlgorithms\":[\"RS256\"],\"name\":\"Internal CI\",\"issuerUri\":\"https://169.254.169.254\",\"jwksUri\":\"http://8.8.8.8/jwks.json\",\"allowedAudiences\":[\"konfigyr-api\"]}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST)
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitleContaining("Invalid")
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.isNotNull()
+								.isInstanceOf(Collection.class)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactlyInAnyOrder("issuerUri", "jwksUri")
+						)
+				));
 	}
 
 	@Test

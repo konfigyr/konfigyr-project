@@ -3,6 +3,7 @@ package com.konfigyr.namespace;
 import com.konfigyr.data.PageableExecutor;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.hateoas.BindingResultException;
 import com.konfigyr.security.NamespaceClientId;
 import com.konfigyr.security.NamespaceClientType;
 import com.konfigyr.support.SearchQuery;
@@ -79,6 +80,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 	private final PasswordEncoder passwordEncoder;
 	private final ApplicationEventPublisher publisher;
 	private final NamespaceConverters converters;
+	private final NamespaceTrustedIssuerValidator trustedIssuerValidator;
 
 	@NonNull
 	@Override
@@ -304,7 +306,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 	public NamespaceApplication createApplication(
 			@NonNull Namespace namespace,
 			@NonNull NamespaceApplicationDefinition definition
-	) throws NamespaceApplicationValidationException {
+	) {
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to create namespace OAuth application from: {}", definition);
 		}
@@ -356,7 +358,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 			@NonNull Namespace namespace,
 			@NonNull EntityId id,
 			@NonNull NamespaceApplicationDefinition definition
-	) throws NamespaceApplicationValidationException {
+	) {
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to update namespace OAuth application with: [id={}, definition={}]", id, definition);
 		}
@@ -490,6 +492,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 			log.debug("Attempting to create namespace trusted issuer from: {}", definition);
 		}
 
+		validateTrustedIssuer(definition);
+
 		final NamespaceTrustedIssuer issuer;
 
 		try {
@@ -540,6 +544,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 			log.debug("Attempting to update namespace trusted issuer with: [id={}, definition={}]", id, definition);
 		}
 
+		validateTrustedIssuer(definition);
+
 		final NamespaceTrustedIssuer issuer;
 
 		try {
@@ -587,6 +593,17 @@ class DefaultNamespaceManager implements NamespaceManager {
 				.execute();
 
 		publisher.publishEvent(new NamespaceEvent.TrustedIssuerRemoved(namespace, issuer));
+	}
+
+	private void validateTrustedIssuer(
+			@NonNull NamespaceTrustedIssuerDefinition definition
+	) {
+		final BindingResult errors = new DirectFieldBindingResult(definition, "definition");
+		trustedIssuerValidator.validate(definition, errors);
+
+		if (errors.hasErrors()) {
+			throw new BindingResultException(errors);
+		}
 	}
 
 	@NonNull
@@ -689,12 +706,12 @@ class DefaultNamespaceManager implements NamespaceManager {
 	private void validateApplication(
 			@NonNull NamespaceClientType type,
 			@NonNull NamespaceApplicationDefinition definition
-	) throws NamespaceApplicationValidationException {
+	) {
 		final BindingResult errors = new DirectFieldBindingResult(definition, "definition");
 		applicationValidator.validate(type, definition, errors);
 
 		if (errors.hasErrors()) {
-			throw new NamespaceApplicationValidationException(errors);
+			throw new BindingResultException(errors);
 		}
 	}
 

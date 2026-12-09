@@ -43,7 +43,7 @@ final class NamespaceApplicationValidator {
 	 */
 	static final int MAX_CONDITIONS = 20;
 
-	private static final String CODE_PREFIX = NamespaceApplicationValidationException.class.getName() + ".";
+	private static final String CODE_PREFIX = NamespaceApplicationValidator.class.getName() + ".";
 
 	/**
 	 * Error code used when a workload application has no workload settings.

@@ -161,6 +161,9 @@ Two deliberate exceptions to "modules communicate via events, never direct depen
   `ResourceAccessException`.
 - Use `OutboundPolicyValidator` for save-time checks of user supplied URLs. It resolves the host, so it is a
   point-in-time check and does not replace the connection-time enforcement.
+- `DefaultNamespaceManager` validates the `issuerUri` and `jwksUri` of a trusted issuer definition on create and
+  update (also for presets) and throws the unchecked `BindingResultException` (`hateoas`), which is returned
+  as a `400` with field errors. JWKS keys are fetched through the policed `RestClient` of the identity registry.
 
 ## KMS Domain: Key Hierarchy and Lifecycle
 

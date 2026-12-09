@@ -693,7 +693,7 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.assertThat()
 				.apply(log())
 				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
-						.hasTitleContaining("Invalid application")
+						.hasTitleContaining("Invalid request content")
 						.hasPropertySatisfying("errors", errors -> assertThat(errors)
 								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
 								.extracting("pointer", "detail")

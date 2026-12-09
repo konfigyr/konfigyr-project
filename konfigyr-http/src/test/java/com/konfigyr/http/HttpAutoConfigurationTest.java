@@ -131,6 +131,9 @@ class HttpAutoConfigurationTest {
 			assertThat(validator.validate("https://10.0.0.1")).isFalse();
 			assertThat(validator.validate("https://169.254.169.254")).isFalse();
 			assertThat(validator.validate("https://[::ffff:127.0.0.1]")).isFalse();
+			assertThat(validator.validate("https://[::ffff:169.254.169.254]")).isFalse();
+			assertThat(validator.validate("https://[fd00::1]")).isFalse();
+			assertThat(validator.validate("https://localhost")).isFalse();
 			assertThat(validator.validate("/relative")).isFalse();
 		});
 	}

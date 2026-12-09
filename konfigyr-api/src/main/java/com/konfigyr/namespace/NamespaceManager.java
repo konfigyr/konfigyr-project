@@ -1,6 +1,7 @@
 package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.hateoas.BindingResultException;
 import com.konfigyr.support.SearchQuery;
 import org.jmolecules.ddd.annotation.Repository;
 import org.jmolecules.event.annotation.DomainEventPublisher;
@@ -121,12 +122,12 @@ public interface NamespaceManager {
 	 * @param namespace namespace for which the application is created, can't be {@literal null}
 	 * @param definition definition used to create the application for a namespace, can't be {@literal null}
 	 * @return created namespace application, never {@literal null}
-	 * @throws NamespaceApplicationValidationException when the definition violates the application rules
+	 * @throws BindingResultException when the definition violates the application rules
 	 */
 	@DomainEventPublisher(publishes = "namespaces.application-created")
 	NamespaceApplication createApplication(
 			Namespace namespace, NamespaceApplicationDefinition definition
-	) throws NamespaceApplicationValidationException;
+	);
 
 	/**
 	 * Updates the {@link NamespaceApplication} with given entity identifier in the {@link Namespace} with
@@ -139,13 +140,13 @@ public interface NamespaceManager {
 	 * @param definition the new definition to be applied to the application, can't be {@literal null}
 	 * @return updated namespace application, never {@literal null}
 	 * @throws NamespaceApplicationNotFoundException when an application does not exist
-	 * @throws NamespaceApplicationValidationException when the definition violates the rules of the
+	 * @throws BindingResultException when the definition violates the rules of the application type
 	 * type of the stored application
 	 */
 	@DomainEventPublisher(publishes = "namespaces.application-updated")
 	NamespaceApplication updateApplication(
 			Namespace namespace, EntityId application, NamespaceApplicationDefinition definition
-	) throws NamespaceApplicationValidationException;
+	);
 
 	/**
 	 * Generates a new {@code client_secret} for the {@link NamespaceApplication} with the given entity identifier.
@@ -194,6 +195,8 @@ public interface NamespaceManager {
 	 * @param namespace namespace for which the issuer is created, can't be {@literal null}
 	 * @param definition definition used to create the trusted issuer, can't be {@literal null}
 	 * @return created trusted issuer, never {@literal null}
+	 * @throws BindingResultException when the issuer or JWKS URI is not permitted by the
+	 *         outbound request policies
 	 */
 	@DomainEventPublisher(publishes = "namespaces.trusted-issuer-created")
 	NamespaceTrustedIssuer createTrustedIssuer(Namespace namespace, NamespaceTrustedIssuerDefinition definition);
@@ -205,6 +208,8 @@ public interface NamespaceManager {
 	 * @param id entity identifier of the trusted issuer to be updated, can't be {@literal null}
 	 * @param definition the new definition to be applied, can't be {@literal null}
 	 * @return updated trusted issuer, never {@literal null}
+	 * @throws BindingResultException when the issuer or JWKS URI is not permitted by the
+	 *         outbound request policies
 	 * @throws NamespaceTrustedIssuerNotFoundException when the trusted issuer does not exist
 	 */
 	@DomainEventPublisher(publishes = "namespaces.trusted-issuer-updated")

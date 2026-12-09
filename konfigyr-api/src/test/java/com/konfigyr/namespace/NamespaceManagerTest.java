@@ -3,6 +3,7 @@ package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityEvent;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.hateoas.BindingResultException;
 import com.konfigyr.membership.Member;
 import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
@@ -18,6 +19,8 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
@@ -29,6 +32,7 @@ import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.FieldError;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -36,6 +40,9 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
 
 class NamespaceManagerTest extends AbstractIntegrationTest {
 
@@ -560,7 +567,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create namespace application without expiration")
-	void shouldCreateApplicationWithoutExpiration(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
+	void shouldCreateApplicationWithoutExpiration(AssertablePublishedEvents events) {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.namespace(namespace)
@@ -604,7 +611,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create namespace application without client_secret")
-	void shouldCreateApplicationWithoutSecret(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
+	void shouldCreateApplicationWithoutSecret(AssertablePublishedEvents events) {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.namespace(namespace)
@@ -647,7 +654,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create namespace application with expiration")
-	void shouldCreateApplicationWithExpiration(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
+	void shouldCreateApplicationWithExpiration(AssertablePublishedEvents events) {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.type(NamespaceClientType.SERVICE_ACCOUNT)
@@ -694,7 +701,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create agent application and persist its settings")
-	void shouldCreateAgentApplicationWithSettings(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
+	void shouldCreateAgentApplicationWithSettings(AssertablePublishedEvents events) {
 		final var namespace = lookupNamespace("konfigyr");
 		final var settings = new NamespaceApplicationSettings.AgentSettings(
 				List.of("http://localhost:8080/callback", "http://127.0.0.1:8080/callback")
@@ -727,7 +734,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should create workload application and persist its settings")
-	void shouldCreateWorkloadApplicationWithSettings(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
+	void shouldCreateWorkloadApplicationWithSettings(AssertablePublishedEvents events) {
 		final var namespace = lookupNamespace("konfigyr");
 		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
 				"https://gitlab.example.com",
@@ -761,7 +768,7 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 	@Test
 	@Transactional
 	@DisplayName("should update namespace application")
-	void shouldUpdateApplication(AssertablePublishedEvents events) throws NamespaceApplicationValidationException {
+	void shouldUpdateApplication(AssertablePublishedEvents events) {
 		final var namespace = lookupNamespace("konfigyr");
 		final var definition = NamespaceApplicationDefinition.builder()
 				.type(NamespaceClientType.SERVICE_ACCOUNT)
@@ -809,9 +816,9 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.scopes(OAuthScopes.of(OAuthScope.NAMESPACES))
 				.build();
 
-		assertThatExceptionOfType(NamespaceApplicationValidationException.class)
+		assertThatExceptionOfType(BindingResultException.class)
 				.isThrownBy(() -> manager.createApplication(namespace, definition))
-				.satisfies(ex -> assertThat(ex.getFieldErrors())
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
 						.singleElement()
 						.returns("settings", FieldError::getField)
 						.returns(NamespaceApplicationValidator.SETTINGS_REQUIRED, FieldError::getCode));
@@ -853,15 +860,15 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.settings(new NamespaceApplicationSettings.WorkloadSettings("https://gitlab.example.com", List.of()))
 				.build();
 
-		assertThatExceptionOfType(NamespaceApplicationValidationException.class)
+		assertThatExceptionOfType(BindingResultException.class)
 				.isThrownBy(() -> manager.updateApplication(namespace, EntityId.from(5), agent))
-				.satisfies(ex -> assertThat(ex.getFieldErrors())
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
 						.singleElement()
 						.returns(NamespaceApplicationValidator.CONDITIONS_UNSUPPORTED, FieldError::getCode));
 
-		assertThatExceptionOfType(NamespaceApplicationValidationException.class)
+		assertThatExceptionOfType(BindingResultException.class)
 				.isThrownBy(() -> manager.updateApplication(namespace, EntityId.from(6), workload))
-				.satisfies(ex -> assertThat(ex.getFieldErrors())
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
 						.singleElement()
 						.returns(NamespaceApplicationValidator.SUBJECT_CONDITION_REQUIRED, FieldError::getCode));
 
@@ -1115,6 +1122,106 @@ class NamespaceManagerTest extends AbstractIntegrationTest {
 				.contains(NamespaceEvent.TrustedIssuerCreated.class)
 				.matchingValue(NamespaceEvent::get, namespace)
 				.matchingValue(NamespaceEvent.TrustedIssuerCreated::issuer, issuer);
+	}
+
+	@Transactional
+	@ParameterizedTest(name = "should not create trusted issuer with issuer URI: {0}")
+	@ValueSource(strings = {
+			"https://127.0.0.1",
+			"https://10.0.0.1",
+			"https://169.254.169.254",
+			"https://[::1]",
+			"https://[fd00::1]",
+			"https://[::ffff:127.0.0.1]",
+			"https://[::ffff:169.254.169.254]",
+			"http://8.8.8.8"
+	})
+	void shouldNotCreateTrustedIssuerWithNotPermittedIssuerUri(String issuerUri) {
+		doCallRealMethod().when(outboundPolicyValidator).validate(any(URI.class));
+
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Internal CI")
+				.issuerUri(issuerUri)
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
+				.build();
+
+		assertThatExceptionOfType(BindingResultException.class)
+				.isThrownBy(() -> manager.createTrustedIssuer(namespace, definition))
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
+						.extracting(FieldError::getField, FieldError::getCode)
+						.containsExactly(tuple("issuerUri", NamespaceTrustedIssuerValidator.ISSUER_URI_NOT_PERMITTED)));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create trusted issuer when the issuer URI resolves to an internal address")
+	void shouldNotCreateTrustedIssuerWithIssuerUriResolvingToInternalAddress() {
+		doCallRealMethod().when(outboundPolicyValidator).validate(any(URI.class));
+
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Localhost CI")
+				.issuerUri("https://localhost")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
+				.build();
+
+		assertThatExceptionOfType(BindingResultException.class)
+				.isThrownBy(() -> manager.createTrustedIssuer(namespace, definition))
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
+						.extracting(FieldError::getField)
+						.containsExactly("issuerUri"));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not create trusted issuer with a JWKS URI that is not permitted")
+	void shouldNotCreateTrustedIssuerWithNotPermittedJwksUri() {
+		doCallRealMethod().when(outboundPolicyValidator).validate(any(URI.class));
+		doReturn(true).when(outboundPolicyValidator).validate(URI.create("https://ci.example.com"));
+
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Metadata CI")
+				.issuerUri("https://ci.example.com")
+				.jwksUri("https://169.254.169.254/latest/meta-data")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
+				.build();
+
+		assertThatExceptionOfType(BindingResultException.class)
+				.isThrownBy(() -> manager.createTrustedIssuer(namespace, definition))
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
+						.extracting(FieldError::getField, FieldError::getCode)
+						.containsExactly(tuple("jwksUri", NamespaceTrustedIssuerValidator.JWKS_URI_NOT_PERMITTED)));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not update trusted issuer with a URI that is not permitted")
+	void shouldNotUpdateTrustedIssuerWithNotPermittedUri() {
+		doCallRealMethod().when(outboundPolicyValidator).validate(any(URI.class));
+
+		final var namespace = lookupNamespace("konfigyr");
+		final var definition = NamespaceTrustedIssuerDefinition.builder()
+				.name("Konfigyr CI")
+				.issuerUri("https://10.0.0.1")
+				.jwksUri("https://[fd00::1]/jwks.json")
+				.allowedAudience("konfigyr-api")
+				.allowedAlgorithms(List.of(SignatureAlgorithm.RS256))
+				.build();
+
+		assertThatExceptionOfType(BindingResultException.class)
+				.isThrownBy(() -> manager.updateTrustedIssuer(namespace, EntityId.from(1), definition))
+				.satisfies(ex -> assertThat(ex.getBindingResult().getFieldErrors())
+						.extracting(FieldError::getField)
+						.containsExactlyInAnyOrder("issuerUri", "jwksUri"));
+
+		assertThat(manager.getTrustedIssuer(namespace, EntityId.from(1)))
+				.get()
+				.returns("https://ci.konfigyr.com", NamespaceTrustedIssuer::issuerUri);
 	}
 
 	@Test

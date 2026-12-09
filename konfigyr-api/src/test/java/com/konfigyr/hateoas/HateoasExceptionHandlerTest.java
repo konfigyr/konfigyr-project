@@ -139,6 +139,26 @@ class HateoasExceptionHandlerTest {
 	}
 
 	@Test
+	@DisplayName("should handle binding result exception")
+	void bindingResultException() {
+		final var errors = new MapBindingResult(Map.of(), "map");
+		errors.addError(new FieldError("map", "field_name", "required field"));
+		errors.addError(new FieldError("map", "other_field", "invalid field"));
+
+		expectProblemDetail(new BindingResultException(errors), HttpStatus.BAD_REQUEST)
+				.hasDefaultType()
+				.hasTitle("Invalid request content")
+				.hasDetail("Your request contains invalid request data, please check the error response for more information.")
+				.hasPropertySatisfying("errors", it -> assertThat(it)
+						.asInstanceOf(InstanceOfAssertFactories.iterable(ValidationError.class))
+						.containsExactlyInAnyOrder(
+								ValidationError.pointer("field_name", "required field"),
+								ValidationError.pointer("other_field", "invalid field")
+						)
+				);
+	}
+
+	@Test
 	@DisplayName("should handler method validation exception")
 	void handlerMethodValidationException() {
 		final var ex = new HandlerMethodValidationException(createMethodValidationResult());
