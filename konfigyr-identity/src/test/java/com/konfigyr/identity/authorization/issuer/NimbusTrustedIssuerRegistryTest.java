@@ -35,7 +35,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.io.Closeable;
 import java.net.URI;
@@ -74,7 +74,7 @@ class NimbusTrustedIssuerRegistryTest {
 		wiremock.addStubMapping(stubs.createMetadataStub());
 		wiremock.addStubMapping(stubs.createKeysetStub());
 
-		registry = new NimbusTrustedIssuerRegistry(repository, new RestTemplate(), "expireAfterWrite=1h");
+		registry = new NimbusTrustedIssuerRegistry(repository, RestClient.create(), "expireAfterWrite=1h");
 	}
 
 	@Test

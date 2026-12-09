@@ -138,6 +138,30 @@ Two deliberate exceptions to "modules communicate via events, never direct depen
   and `ARTIFACTS` (owned by `artifactory`) directly via jOOQ to build a cross-module summary, rather than
   calling those modules' service interfaces.
 
+## HTTP Module: Outbound Requests (`konfigyr-http`)
+
+`konfigyr-http` is a Gradle module (not a business domain) that is used by both `konfigyr-api` and
+`konfigyr-identity`. It owns the HTTP client dependencies (`api` scope) and all outbound HTTP configuration.
+
+- The imperative HTTP client must be the **Apache HTTP client**. `HttpAutoConfiguration` fails application startup
+  when another client factory is configured (e.g. `spring.http.clients.imperative.factory=jdk`). `RestClient` and
+  `RestTemplate` built from Spring Boot builders share the client.
+  Clients created with `RestClient.create()` or `RestClient.builder()` directly are **not** covered.
+- Outbound policies (`OutboundPolicy`, `OutboundPolicyValidator`) protect against SSRF. Properties are bound to
+  `HttpProperties` under `konfigyr.http.outbound`: `presets`, `schemas` (default `https` only),
+  `allowed-addresses` and `blocked-addresses`. Defaults permit only external HTTPS addresses.
+- Pool properties are bound under `konfigyr.http.pool`: `max-connections` (25) and `max-connections-per-route` (5),
+  which match the Apache defaults, and the optional `time-to-live`, `validate-after-inactivity` and
+  `evict-idle-after` durations. The values are validated (limits 1–1000, per-route not above total, durations
+  within 1s–24h) and out-of-bounds values fail startup. Each injected `RestClient.Builder` still gets its own pool with these settings.
+- Address policy is enforced by the client's DNS resolver (`InetAddressFilter`) on every connection, so it covers
+  redirects and DNS rebinding. A filtered host fails with `FilteredHostException`, an unchecked exception.
+- Scheme policy is enforced by an Apache `ExecChainHandler` registered before the connect step, so it also
+  covers every redirect hop. A rejected request fails with a `ProtocolException`, which `RestClient` surfaces as a
+  `ResourceAccessException`.
+- Use `OutboundPolicyValidator` for save-time checks of user supplied URLs. It resolves the host, so it is a
+  point-in-time check and does not replace the connection-time enforcement.
+
 ## KMS Domain: Key Hierarchy and Lifecycle
 
 The KMS module is built on the **konfigyr-crypto** library

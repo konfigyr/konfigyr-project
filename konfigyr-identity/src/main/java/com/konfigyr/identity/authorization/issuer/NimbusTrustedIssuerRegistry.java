@@ -27,7 +27,7 @@ import org.springframework.security.oauth2.server.authorization.settings.ClientS
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -113,7 +113,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			new ParameterizedTypeReference<>() { /* noop */ };
 
 	private final TrustedIssuerRepository repository;
-	private final RestOperations operations;
+	private final RestClient operations;
 	private final Cache<String, JWKSource<SecurityContext>> cache;
 
 	/**
@@ -126,7 +126,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 	 */
 	NimbusTrustedIssuerRegistry(
 			TrustedIssuerRepository repository,
-			RestOperations operations,
+			RestClient operations,
 			String specification
 	) {
 		this.repository = repository;
@@ -268,7 +268,10 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		final Map<String, Object> config;
 
 		try {
-			config = operations.exchange(request, MAP_TYPE).getBody();
+			config = operations.get()
+					.uri(endpoint.toUri())
+					.retrieve()
+					.body(MAP_TYPE);
 		} catch (Exception ex) {
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
