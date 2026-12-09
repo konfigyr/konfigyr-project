@@ -17,6 +17,8 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.apache.hc.client5.http.impl.ChainElement;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -38,6 +41,7 @@ import org.springframework.security.oauth2.server.authorization.settings.ClientS
 import org.springframework.web.client.RestClient;
 
 import java.io.Closeable;
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -278,6 +282,30 @@ class NimbusTrustedIssuerRegistryTest {
 				.isThrownBy(() -> registry.get(client()))
 				.extracting(OAuth2AuthenticationException::getError, InstanceOfAssertFactories.type(OAuth2Error.class))
 				.returns(OAuth2ErrorCodes.INVALID_CLIENT, OAuth2Error::getErrorCode);
+	}
+
+	@Test
+	@DisplayName("should not fetch the JWKS when the HTTP client refuses the request")
+	void refusesJwksFetchRejectedByHttpClient() {
+		final var client = HttpClients.custom()
+				.addExecInterceptorBefore(ChainElement.CONNECT.name(), "reject", (request, scope, chain) -> {
+					throw new IOException("Request rejected by the outbound policy");
+				})
+				.build();
+
+		registry = new NimbusTrustedIssuerRegistry(
+				repository,
+				RestClient.builder().requestFactory(new HttpComponentsClientHttpRequestFactory(client)).build(),
+				"expireAfterWrite=1h"
+		);
+
+		doReturn(registration(stubs.keysetUri())).when(repository).lookup(NAMESPACE, stubs.issuerUri());
+
+		assertThatExceptionOfType(JwtException.class)
+				.isThrownBy(() -> registry.get(client())
+						.verify(signToken("repo:acme/api:ref:refs/heads/main", Instant.now().plusSeconds(300))));
+
+		wiremock.verify(0, getRequestedFor(urlPathEqualTo(URI.create(stubs.keysetUri()).getPath())));
 	}
 
 	@Test

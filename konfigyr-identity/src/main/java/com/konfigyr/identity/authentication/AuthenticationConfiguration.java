@@ -12,7 +12,6 @@ import com.konfigyr.identity.authentication.rememberme.AccountRememberMeServices
 import com.konfigyr.mail.Mailer;
 import org.jooq.DSLContext;
 import org.jspecify.annotations.NonNull;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.cache.caffeine.CaffeineCache;
@@ -20,7 +19,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.util.Lazy;
-import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.core.userdetails.UserCache;
 import org.springframework.security.core.userdetails.cache.SpringCacheBasedUserCache;
@@ -43,6 +41,7 @@ import org.springframework.web.client.RestOperations;
 
 import java.util.concurrent.TimeUnit;
 
+@SuppressWarnings("removal")
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AuthenticationProperties.class)
 public class AuthenticationConfiguration {
@@ -50,12 +49,9 @@ public class AuthenticationConfiguration {
 	private final AuthenticationProperties properties;
 	private final Lazy<@NonNull DefaultOAuth2UserService> oauthUserService;
 
-	public AuthenticationConfiguration(
-			AuthenticationProperties properties,
-			ObjectProvider<@NonNull RestTemplateBuilder> builder
-	) {
+	public AuthenticationConfiguration(AuthenticationProperties properties, RestTemplateBuilder builder) {
 		this.properties = properties;
-		this.oauthUserService = Lazy.of(() -> createUserService(builder.getIfAvailable(RestTemplateBuilder::new)));
+		this.oauthUserService = Lazy.of(() -> createUserService(builder));
 	}
 
 	@Bean
@@ -133,9 +129,8 @@ public class AuthenticationConfiguration {
 
 		private final RestClient restClient;
 
-		AccessTokenResponseClientConfiguration(ClientHttpRequestFactory clientHttpRequestFactory) {
-			this.restClient = RestClient.builder()
-					.requestFactory(clientHttpRequestFactory)
+		AccessTokenResponseClientConfiguration(RestClient.Builder restClientBuilder) {
+			this.restClient = restClientBuilder
 					.defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
 					.configureMessageConverters((messageConverters) -> {
 						messageConverters.addCustomConverter(new FormHttpMessageConverter());

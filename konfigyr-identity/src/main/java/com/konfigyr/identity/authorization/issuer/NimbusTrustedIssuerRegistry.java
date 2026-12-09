@@ -11,6 +11,8 @@ import com.konfigyr.security.ClaimConditionValidator;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.Resource;
+import com.nimbusds.jose.util.ResourceRetriever;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
@@ -18,7 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.RequestEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames;
@@ -233,7 +236,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			log.debug("Creating new JWK Source for: [issuer={}, jwks_uri={}]", issuer.issuerUri(), keysetUri);
 		}
 
-		return JWKSourceBuilder.create(url)
+		return JWKSourceBuilder.create(url, new RestClientResourceRetriever(operations))
 				.cache(true)
 				.rateLimited(true)
 				.retrying(true)
@@ -258,8 +261,6 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 
 	private String discoverJwkSetUri(String issuerUri) {
 		final UriComponents endpoint = generateOidcDiscoveryUri(issuerUri);
-		final RequestEntity<Void> request = RequestEntity.get(endpoint.toUri())
-				.build();
 
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to discover JWKS URI for: [issuer={}, discovery_uri={}]", issuerUri, endpoint);
@@ -389,6 +390,40 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 				}
 			}
 		}
+	}
+
+	/**
+	 * Nimbus {@link ResourceRetriever} that fetches remote resources using a Spring {@link RestClient}.
+	 * <p>
+	 * The JWK Set requests are sent by the same HTTP client that is used for the OIDC discovery,
+	 * so they are subject to the outbound request policies of that client.
+	 * <p>
+	 * Any failure, including a request that is rejected by an outbound policy, is reported as an
+	 * {@link IOException}, which is the failure type that Nimbus expects from a retriever.
+	 */
+	private record RestClientResourceRetriever(RestClient operations) implements ResourceRetriever {
+
+		@Override
+		public Resource retrieveResource(URL url) throws IOException {
+			final ResponseEntity<String> response;
+
+			try {
+				response = operations.get()
+						.uri(url.toString())
+						.retrieve()
+						.toEntity(String.class);
+			} catch (RuntimeException ex) {
+				throw new IOException("Failed to retrieve resource from: " + url, ex);
+			}
+
+			final MediaType contentType = response.getHeaders().getContentType();
+
+			return new Resource(
+					response.getBody() == null ? "" : response.getBody(),
+					contentType == null ? null : contentType.toString()
+			);
+		}
+
 	}
 
 }

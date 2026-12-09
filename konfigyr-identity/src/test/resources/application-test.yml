@@ -33,6 +33,11 @@ spring:
             user-name-attribute: email
 
 konfigyr:
+  http:
+    outbound:
+      # WireMock servers used by the tests listen on plain HTTP loopback addresses
+      allowed-addresses: 127.0.0.1/32
+      schemas: HTTP, HTTPS
   authorization:
     cleanup:
       cron: "-"
