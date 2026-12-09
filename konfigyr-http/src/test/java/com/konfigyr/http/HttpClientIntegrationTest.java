@@ -8,6 +8,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.http.client.FilteredHostException;
 import org.springframework.boot.http.client.autoconfigure.HttpClientAutoConfiguration;
@@ -19,6 +21,8 @@ import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+
+import java.net.URI;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -141,6 +145,48 @@ class HttpClientIntegrationTest {
 					.returns("10.255.255.1", FilteredHostException::getHost);
 
 			wiremock.verify(1, getRequestedFor(urlPathEqualTo("/to-internal")));
+			wiremock.verify(0, getRequestedFor(urlPathEqualTo("/ok")));
+		});
+	}
+
+	@Test
+	@DisplayName("should not send requests to an address that is not permitted")
+	void shouldNotSendRequestsToAddressThatIsNotPermitted() {
+		runner.withPropertyValues(
+				"konfigyr.http.outbound.schemas=http",
+				"konfigyr.http.outbound.allowed-addresses="
+		).run(ctx -> {
+			assertThat(ctx).hasNotFailed();
+
+			assertThatExceptionOfType(FilteredHostException.class)
+					.isThrownBy(() -> request(ctx.getBean(RestClient.Builder.class), "/ok"))
+					.returns("127.0.0.1", FilteredHostException::getHost);
+
+			wiremock.verify(0, getRequestedFor(urlPathEqualTo("/ok")));
+		});
+	}
+
+	@ParameterizedTest(name = "should not connect to: {0}")
+	@ValueSource(strings = {
+			"localhost",
+			"10.0.0.1",
+			"169.254.169.254",
+			"[::1]",
+			"[fd00::1]",
+			"[::ffff:127.0.0.1]",
+			"[::ffff:169.254.169.254]"
+	})
+	void shouldNotConnectToInternalHosts(String host) {
+		runner.withPropertyValues(
+				"konfigyr.http.outbound.schemas=http",
+				"konfigyr.http.outbound.allowed-addresses="
+		).run(ctx -> {
+			assertThat(ctx).hasNotFailed();
+
+			assertThatExceptionOfType(FilteredHostException.class)
+					.isThrownBy(() -> ctx.getBean(RestClient.Builder.class).build().get()
+							.uri(URI.create(url("http", host, "/ok"))).retrieve().body(String.class));
+
 			wiremock.verify(0, getRequestedFor(urlPathEqualTo("/ok")));
 		});
 	}
