@@ -27,6 +27,12 @@ export function createVitestConfig({ resolve = {}, plugins = [], react, test = {
     test: {
       environment: 'jsdom',
       setupFiles: ['@konfigyr/vitest-config/setup'],
+      server: {
+        deps: {
+          // @uiw packages import CSS files from their ESM build, which Node cannot load when externalized
+          inline: [/@uiw\//],
+        },
+      },
       coverage: {
         provider: 'v8',
         reporter: ['text', 'json'],

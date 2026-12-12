@@ -13,7 +13,7 @@
     "test:ui": "turbo run test:ui"
   },
   "devDependencies": {
-    "turbo": "^2.10.12"
+    "turbo": "^2.11.13"
   },
   "overrides": {
     "chokidar": "^5.0.0"
