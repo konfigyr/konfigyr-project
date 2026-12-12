@@ -41,10 +41,12 @@ public final class NamespaceClientSettingNames {
 	public static final String WORKLOAD_ISSUER_URI = NAMESPACE_PREFIX.concat("workload.issuer-uri");
 
 	/**
-	 * Key under which the {@link NamespaceApplicationSettings.WorkloadSettings#subjectPattern()} is stored
-	 * as a custom attribute on the Spring Security
+	 * Key under which the {@link NamespaceApplicationSettings.WorkloadSettings#conditions()}
+	 * are stored as a custom attribute on the Spring Security
 	 * {@link org.springframework.security.oauth2.server.authorization.settings.ClientSettings} of the
 	 * {@link org.springframework.security.oauth2.server.authorization.client.RegisteredClient}.
+	 * <p>
+	 * The value is a list of {@link com.konfigyr.security.ClaimCondition} instances.
 	 */
-	public static final String WORKLOAD_SUBJECT_PATTERN = NAMESPACE_PREFIX.concat("workload.subject-pattern");
+	public static final String WORKLOAD_CONDITIONS = NAMESPACE_PREFIX.concat("workload.conditions");
 }

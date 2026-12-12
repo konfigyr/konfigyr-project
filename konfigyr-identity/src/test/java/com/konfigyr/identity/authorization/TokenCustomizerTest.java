@@ -83,12 +83,11 @@ class TokenCustomizerTest {
 	@Test
 	@DisplayName("should not add namespace claim when the registered client id is not a namespace client id")
 	void customizeAccessTokenForClient() {
-		final var authentication = mock(OAuth2ClientAuthenticationToken.class);
 		final var client = registeredClient("konfigyr")
 				.clientName("Test client name")
 				.build();
 
-		final var context = createContextFor(OAuth2TokenType.ACCESS_TOKEN, client, authentication);
+		final var context = createContextFor(client, AuthorizationGrantType.CLIENT_CREDENTIALS);
 
 		assertThatNoException().isThrownBy(() -> customizer.customize(context));
 
@@ -101,6 +100,40 @@ class TokenCustomizerTest {
 	}
 
 	@Test
+	@DisplayName("should add client name claim when the access token is issued through token exchange")
+	void customizeAccessTokenForTokenExchange() {
+		final var client = registeredClient("konfigyr")
+				.clientName("Workload client")
+				.build();
+
+		final var context = createContextFor(client, AuthorizationGrantType.TOKEN_EXCHANGE);
+
+		assertThatNoException().isThrownBy(() -> customizer.customize(context));
+
+		assertThat(context.getClaims().build().getClaims())
+				.hasSize(3)
+				.containsEntry(StandardClaimNames.SUB, "test-subject")
+				.containsEntry(StandardClaimNames.NAME, "Workload client")
+				.containsEntry(OAuth2TokenClaimNames.AUD, List.of("konfigyr-api", "konfigyr-identity"));
+	}
+
+	@Test
+	@DisplayName("should not add client name claim when the access token is issued for an account")
+	void customizeAccessTokenForAuthorizationCodeGrant() {
+		final var client = registeredClient("konfigyr")
+				.clientName("Test client name")
+				.build();
+
+		final var context = createContextFor(client, AuthorizationGrantType.AUTHORIZATION_CODE);
+
+		assertThatNoException().isThrownBy(() -> customizer.customize(context));
+
+		assertThat(context.getClaims().build().getClaims())
+				.hasSize(2)
+				.doesNotContainKey(StandardClaimNames.NAME);
+	}
+
+	@Test
 	@DisplayName("should add namespace claim when registered client is a namespace application")
 	void customizeAccessTokenForNamespaceClient() {
 		final var namespaceId = EntityId.from(42L);
@@ -110,8 +143,7 @@ class TokenCustomizerTest {
 				.clientName("Namespace app")
 				.build();
 
-		final var authentication = mock(OAuth2ClientAuthenticationToken.class);
-		final var context = createContextFor(OAuth2TokenType.ACCESS_TOKEN, client, authentication);
+		final var context = createContextFor(client, AuthorizationGrantType.CLIENT_CREDENTIALS);
 
 		assertThatNoException().isThrownBy(() -> customizer.customize(context));
 
@@ -217,6 +249,15 @@ class TokenCustomizerTest {
 				.containsEntry(StandardClaimNames.EMAIL, identity.getEmail())
 				.containsEntry(StandardClaimNames.NAME, identity.getDisplayName())
 				.containsEntry(StandardClaimNames.PICTURE, identity.getAvatar().get());
+	}
+
+	static JwtEncodingContext createContextFor(RegisteredClient client, AuthorizationGrantType grantType) {
+		return JwtEncodingContext.with(JwsHeader.with(SignatureAlgorithm.RS256), JwtClaimsSet.builder().subject("test-subject"))
+				.registeredClient(client)
+				.principal(mock(Authentication.class))
+				.authorizationGrantType(grantType)
+				.tokenType(OAuth2TokenType.ACCESS_TOKEN)
+				.build();
 	}
 
 	static JwtEncodingContext createContextFor(OAuth2TokenType type, Object principal, String... scopes) {

@@ -126,9 +126,9 @@ class MembershipsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.MemberUpdated.class)
-				.matching(NamespaceEvent.MemberUpdated::id, EntityId.from(2))
-				.matching(NamespaceEvent.MemberUpdated::account, EntityId.from(2))
-				.matching(NamespaceEvent.MemberUpdated::role, NamespaceRole.ADMIN);
+				.matchingValue(NamespaceEvent.MemberUpdated::id, EntityId.from(2))
+				.matchingValue(NamespaceEvent.MemberUpdated::account, EntityId.from(2))
+				.matchingValue(NamespaceEvent.MemberUpdated::role, NamespaceRole.ADMIN);
 	}
 
 	@Test
@@ -165,8 +165,8 @@ class MembershipsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(NamespaceEvent.MemberRemoved.class)
-				.matching(NamespaceEvent.MemberRemoved::id, EntityId.from(2))
-				.matching(NamespaceEvent.MemberRemoved::account, EntityId.from(2));
+				.matchingValue(NamespaceEvent.MemberRemoved::id, EntityId.from(2))
+				.matchingValue(NamespaceEvent.MemberRemoved::account, EntityId.from(2));
 	}
 
 	@Test

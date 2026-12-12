@@ -56,6 +56,8 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 			result = handleAuthenticationException(authenticationException, request);
 		} else if (ex instanceof AccessDeniedException accessDeniedException) {
 			result = handleAccessDeniedException(accessDeniedException, request);
+		} else if (ex instanceof BindingResultException bindingResultException) {
+			result = handleBindingResultException(bindingResultException, request);
 		} else {
 			try {
 				result = handleException(ex, request);
@@ -202,6 +204,16 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 		return handleErrors(body, ex.getBindingResult(), HttpHeaders.EMPTY, request);
 	}
 
+	@ExceptionHandler(BindingResultException.class)
+	final ResponseEntity<@NonNull Object> handleBindingResultException(
+			@NonNull BindingResultException ex, @NonNull WebRequest request
+	) {
+		final ProblemDetail body = ErrorResponse.create(ex, HttpStatus.BAD_REQUEST, ex.getMessage())
+				.updateAndGetBody(getMessageSource(), LocaleContextHolder.getLocale());
+
+		return handleErrors(body, ex.getBindingResult(), HttpHeaders.EMPTY, request);
+	}
+
 	@Override
 	protected ResponseEntity<@NonNull Object> handleMethodArgumentNotValid(
 			@NonNull MethodArgumentNotValidException ex, @NonNull HttpHeaders headers,
@@ -231,8 +243,9 @@ class HateoasExceptionHandler extends ResponseEntityExceptionHandler implements 
 			@NonNull HandlerMethodValidationException ex, @NonNull HttpHeaders headers,
 			@NonNull HttpStatusCode status, @NonNull WebRequest request
 	) {
-		return handleMethodValidationResult(ex.updateAndGetBody(getMessageSource(), LocaleContextHolder.getLocale()),
-				ex.getParameterValidationResults(), headers, request);
+		final ProblemDetail body = createProblemDetail(ex, HttpStatus.BAD_REQUEST, "Validation failed",
+				ex.getDetailMessageCode(), ex.getDetailMessageArguments(), request);
+		return handleMethodValidationResult(body, ex.getParameterValidationResults(), headers, request);
 	}
 
 	@Override

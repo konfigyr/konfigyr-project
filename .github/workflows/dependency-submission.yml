@@ -11,19 +11,19 @@ permissions:
 jobs:
   build:
     name: Dependency Submission
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v6
         with:
-          java-version: 25
+          java-version: 27
           distribution: 'temurin'
 
       - name: Generate and submit dependency graph
-        uses: gradle/actions/dependency-submission@v6.4.0
+        uses: gradle/actions/dependency-submission@v6.4.1
         with:
           artifact-retention-days: 1
           dependency-graph: 'generate-and-submit'

@@ -3,17 +3,26 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { useGetAccount } from '@konfigyr/hooks/account/query';
 import request from '@konfigyr/lib/http';
 
-import type { PageResponse } from '@konfigyr/hateoas';
+import type { CollectionResponse, PageResponse, Pageable } from '@konfigyr/hateoas';
 import type {
+  ApplyTrustedIssuerPreset,
+  CompleteTrustedIssuerConsent,
   CreateNamespace,
   CreateNamespaceApplication,
   CreateService,
+  CreateTrustedIssuer,
   Manifest,
   Namespace,
   NamespaceApplication,
   NamespaceOAuthScope,
   Service,
   ServiceCatalog,
+  StartTrustedIssuerConsent,
+  TrustedIssuer,
+  TrustedIssuerConsentCompleted,
+  TrustedIssuerConsentStarted,
+  TrustedIssuerPreset,
+  TrustedIssuerSearchQuery,
 } from './types';
 
 export const namespaceKeys = {
@@ -21,8 +30,15 @@ export const namespaceKeys = {
   getNamespace: (slug: string) => ['namespace', slug],
   getCheckNamespace: (slug: string) => ['namespace', 'check', slug],
   getNamespaceScopes: (slug: string) => ['namespace', slug, 'scopes'],
-  getNamespaceApplications: (slug: string) => ['namespace', slug, 'applications'],
+  getNamespaceApplications: (slug: string, pageable?: Pageable) => (
+    pageable ? ['namespace', slug, 'applications', 'list', pageable] : ['namespace', slug, 'applications', 'list']
+  ),
   getNamespaceApplication: (slug: string, id: string) => ['namespace', slug, 'applications', id],
+  getNamespaceTrustedIssuers: (slug: string, query?: TrustedIssuerSearchQuery) => (
+    query ? ['namespace', slug, 'trusted-issuers', 'list', query] : ['namespace', slug, 'trusted-issuers', 'list']
+  ),
+  getNamespaceTrustedIssuer: (slug: string, id: string) => ['namespace', slug, 'trusted-issuers', 'issuer', id],
+  getNamespaceTrustedIssuerPresets: (slug: string) => ['namespace', slug, 'trusted-issuers', 'presets'],
   getNamespaceServices: (slug: string) => ['namespace', slug, 'services'],
   getNamespaceService: (slug: string, service: string) => ['namespace', slug, 'services', service],
   getNamespaceServiceCatalog: (slug: string, service: string) => ['namespace', slug, 'services', service, 'catalog'],
@@ -227,15 +243,15 @@ export const useGetNamespaceApplication = (slug: string, id: string) => {
   );
 };
 
-export const useGetNamespaceApplications = (slug: string) => {
+export const useGetNamespaceApplications = (slug: string, pageable: Pageable = {}) => {
   return useQuery(
     queryOptions({
-      queryKey: namespaceKeys.getNamespaceApplications(slug),
-      queryFn: async (): Promise<Array<NamespaceApplication>> => {
-        const response = await request.get(`api/namespaces/${slug}/applications`)
+      queryKey: namespaceKeys.getNamespaceApplications(slug, pageable),
+      queryFn: async ({ signal }): Promise<PageResponse<NamespaceApplication>> => {
+        return await request.get(`api/namespaces/${slug}/applications`, { signal, searchParams: { ...pageable } })
           .json<PageResponse<NamespaceApplication>>();
-        return response.data;
       },
+      placeholderData: previousData => previousData,
     }),
   );
 };
@@ -273,13 +289,8 @@ export const useRemoveNamespaceApplication = (slug: string) => {
       return await request.delete(`api/namespaces/${slug}/applications/${id}`)
         .then(() => id);
     },
-    onSuccess(application: string) {
-      client.setQueryData(namespaceKeys.getNamespaceApplications(slug), (applications?: Array<NamespaceApplication>) => {
-        if (typeof applications === 'undefined' || applications.length === 0) {
-          return [];
-        }
-        return applications.filter(it => it.id !== application);
-      });
+    onSuccess() {
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceApplications(slug) });
     },
   });
 };
@@ -324,6 +335,151 @@ export const useRemoveNamespaceService = (namespace: string) => {
       client.removeQueries({
         queryKey: namespaceKeys.getNamespaceService(namespace, service),
       });
+    },
+  });
+};
+
+/**
+ * Hook that fetches the trusted issuers of the given namespace.
+ */
+export const useGetTrustedIssuers = (slug: string, query: TrustedIssuerSearchQuery = {}) => {
+  return useQuery(
+    queryOptions({
+      queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug, query),
+      queryFn: async ({ signal }): Promise<PageResponse<TrustedIssuer>> => {
+        return await request.get(`api/namespaces/${slug}/trusted-issuers`, { signal, searchParams: { ...query } })
+          .json<PageResponse<TrustedIssuer>>();
+      },
+      placeholderData: previousData => previousData,
+    }),
+  );
+};
+
+/**
+ * Hook that fetches a single trusted issuer of the given namespace.
+ */
+export const useGetTrustedIssuer = (slug: string, id: string) => {
+  return useQuery(
+    queryOptions({
+      queryKey: namespaceKeys.getNamespaceTrustedIssuer(slug, id),
+      queryFn: ({ signal }): Promise<TrustedIssuer> => {
+        return request.get(`api/namespaces/${slug}/trusted-issuers/${id}`, { signal }).json<TrustedIssuer>();
+      },
+    }),
+  );
+};
+
+/**
+ * Hook that fetches the trusted issuer presets that are offered by the API for the given namespace.
+ */
+export const useGetTrustedIssuerPresets = (slug: string) => {
+  return useQuery(
+    queryOptions({
+      queryKey: namespaceKeys.getNamespaceTrustedIssuerPresets(slug),
+      queryFn: async (): Promise<Array<TrustedIssuerPreset>> => {
+        const response = await request.get(`api/namespaces/${slug}/trusted-issuers/presets`)
+          .json<CollectionResponse<TrustedIssuerPreset>>();
+        return response.data;
+      },
+      staleTime: Infinity,
+    }),
+  );
+};
+
+/**
+ * Hook that creates a trusted issuer from the manually entered values.
+ */
+export const useCreateTrustedIssuer = (slug: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: CreateTrustedIssuer): Promise<TrustedIssuer> => {
+      return request.post(`api/namespaces/${slug}/trusted-issuers`, { json: payload }).json<TrustedIssuer>();
+    },
+    onSuccess() {
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
+    },
+  });
+};
+
+/**
+ * Hook that creates a trusted issuer from the preset with the given identifier.
+ */
+export const useApplyTrustedIssuerPreset = (slug: string, preset: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: ApplyTrustedIssuerPreset): Promise<TrustedIssuer> => {
+      return request.post(`api/namespaces/${slug}/trusted-issuers/presets/${preset}`, { json: payload }).json<TrustedIssuer>();
+    },
+    onSuccess() {
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
+    },
+  });
+};
+
+/**
+ * Hook that starts the consent flow of the preset with the given identifier. It returns the provider page
+ * where the admin grants the consent.
+ */
+export const useStartTrustedIssuerConsent = (slug: string, preset: string) => {
+  return useMutation({
+    mutationFn: (payload: StartTrustedIssuerConsent): Promise<TrustedIssuerConsentStarted> => {
+      return request.post(`api/namespaces/${slug}/trusted-issuers/presets/${preset}/consent`, { json: payload })
+        .json<TrustedIssuerConsentStarted>();
+    },
+  });
+};
+
+/**
+ * Hook that completes the consent flow of the preset with the given identifier. The namespace is not known
+ * up front, it is returned together with the created trusted issuer.
+ */
+export const useCompleteTrustedIssuerConsent = (preset: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: CompleteTrustedIssuerConsent): Promise<TrustedIssuerConsentCompleted> => {
+      return request.post(`api/trusted-issuers/presets/${preset}/consent`, { json: payload })
+        .json<TrustedIssuerConsentCompleted>();
+    },
+    onSuccess({ namespace }: TrustedIssuerConsentCompleted) {
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(namespace) });
+    },
+  });
+};
+
+/**
+ * Hook that updates the trusted issuer with the given identifier.
+ */
+export const useUpdateTrustedIssuer = (slug: string, id: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: CreateTrustedIssuer): Promise<TrustedIssuer> => {
+      return request.put(`api/namespaces/${slug}/trusted-issuers/${id}`, { json: payload }).json<TrustedIssuer>();
+    },
+    onSuccess(issuer: TrustedIssuer) {
+      client.setQueryData(namespaceKeys.getNamespaceTrustedIssuer(slug, id), issuer);
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
+    },
+  });
+};
+
+/**
+ * Hook that removes the trusted issuer with the given identifier from the namespace.
+ */
+export const useRemoveTrustedIssuer = (slug: string) => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await request.delete(`api/namespaces/${slug}/trusted-issuers/${id}`);
+      return id;
+    },
+    onSuccess(id: string) {
+      client.removeQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuer(slug, id) });
+      return client.invalidateQueries({ queryKey: namespaceKeys.getNamespaceTrustedIssuers(slug) });
     },
   });
 };

@@ -159,8 +159,8 @@ class ProfileManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ProfileEvent.Created.class)
-				.matching(ProfileEvent::get, profile)
-				.matching(EntityEvent::id, profile.id());
+				.matchingValue(ProfileEvent::get, profile)
+				.matchingValue(EntityEvent::id, profile.id());
 	}
 
 	@Test
@@ -232,8 +232,8 @@ class ProfileManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ProfileEvent.Updated.class)
-				.matching(ProfileEvent::get, profile)
-				.matching(EntityEvent::id, profile.id());
+				.matchingValue(ProfileEvent::get, profile)
+				.matchingValue(EntityEvent::id, profile.id());
 	}
 
 	@Test
@@ -268,7 +268,7 @@ class ProfileManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ProfileEvent.Deleted.class)
-				.matching(EntityEvent::id, id);
+				.matchingValue(EntityEvent::id, id);
 	}
 
 	@Test
@@ -295,7 +295,7 @@ class ProfileManagerTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ProfileEvent.Deleted.class)
-				.matching(EntityEvent::id, EntityId.from(5));
+				.matchingValue(EntityEvent::id, EntityId.from(5));
 	}
 
 	@Test

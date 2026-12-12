@@ -16,22 +16,22 @@ concurrency:
 jobs:
   build:
     name: 'CI'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Validate Gradle wrapper
-        uses: gradle/actions/wrapper-validation@v6.4.0
+        uses: gradle/actions/wrapper-validation@v6.4.1
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v6
         with:
-          java-version: 25
+          java-version: 27
           distribution: 'temurin'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.0
+        uses: gradle/actions/setup-gradle@v6.4.1
 
       - uses: actions/setup-node@v7
         with:
@@ -70,18 +70,22 @@ jobs:
     name: Build and publish Docker images
     runs-on: ubuntu-24.04
     needs: build
+    env:
+      CI: 'true'
+      NIGHTLY: 'true'
+      DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@v6
         with:
-          java-version: 25
+          java-version: 27
           distribution: 'temurin'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.0
+        uses: gradle/actions/setup-gradle@v6.4.1
         with:
           cache-read-only: true
 
@@ -94,9 +98,4 @@ jobs:
             konfigyr-identity/package-lock.json
 
       - name: Publish
-        env:
-          CI: 'true'
-          NIGHTLY: 'true'
-          DOCKER_HUB_TOKEN: ${{ secrets.DOCKER_HUB_TOKEN }}
-          DOCKER_DEFAULT_PLATFORM: 'linux/amd64'
-        run: ./gradlew bootBuildImage --publishImage
+        run: ./gradlew bootBuildImage --publishImage --stacktrace --info --no-daemon

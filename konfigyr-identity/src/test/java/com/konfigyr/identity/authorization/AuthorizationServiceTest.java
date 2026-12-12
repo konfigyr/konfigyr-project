@@ -1,7 +1,12 @@
 package com.konfigyr.identity.authorization;
 
+import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.AbstractIntegrationTest;
+import com.konfigyr.identity.AccountIdentities;
+import com.konfigyr.identity.authentication.AccountIdentity;
 import com.konfigyr.test.assertions.OAuth2TokenAssert;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -9,6 +14,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.modulith.test.AssertablePublishedEvents;
 import org.springframework.modulith.test.PublishedEventsExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
+import org.springframework.security.core.userdetails.UserCache;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
@@ -24,15 +34,21 @@ import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
 import static com.konfigyr.identity.authorization.DefaultAuthorizationService.*;
+import static com.konfigyr.data.tables.Accounts.ACCOUNTS;
+import static com.konfigyr.data.tables.OauthAuthorizations.OAUTH_AUTHORIZATIONS;
 import static org.assertj.core.api.Assertions.*;
 
 @Transactional
@@ -44,6 +60,12 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 	@Autowired
 	RegisteredClientRepository registeredClientRepository;
+
+	@Autowired
+	DSLContext context;
+
+	@Autowired
+	UserCache userCache;
 
 	OAuth2Authorization.Builder builder;
 
@@ -58,7 +80,8 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 		builder = OAuth2Authorization.withRegisteredClient(client)
 				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
 				.authorizedScopes(Set.of("openid", "profile"))
-				.principalName("john.doe@konfigyr.com");
+				.principalName("john.doe@konfigyr.com")
+				.attribute(Principal.class.getName(), authenticationFor(AccountIdentities.john().build()));
 	}
 
 	@Test
@@ -84,7 +107,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Stored.class)
-				.matching(AuthorizationEvent::id, authorization.getId());
+				.matchingValue(AuthorizationEvent::id, authorization.getId());
 	}
 
 	@Test
@@ -120,7 +143,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Stored.class)
-				.matching(AuthorizationEvent::id, initial.getId());
+				.matchingValue(AuthorizationEvent::id, initial.getId());
 	}
 
 	@Test
@@ -171,7 +194,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Stored.class)
-				.matching(AuthorizationEvent::id, authorization.getId());
+				.matchingValue(AuthorizationEvent::id, authorization.getId());
 	}
 
 	@Test
@@ -194,7 +217,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, authorization.getId());
+				.matchingValue(AuthorizationEvent::id, authorization.getId());
 	}
 
 	@Test
@@ -228,7 +251,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, "expired-authorization");
+				.matchingValue(AuthorizationEvent::id, "expired-authorization");
 	}
 
 	@Test
@@ -274,7 +297,10 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 			// #2 - konfigyr -> john.doe@konfigyr.com
 			authorizationService.save(builder.id("second").build());
 			// #3 - konfigyr -> jane.doe@konfigyr.com
-			authorizationService.save(builder.id("third").principalName("jane.doe@konfigyr.com").build());
+			authorizationService.save(builder.id("third")
+					.principalName("jane.doe@konfigyr.com")
+					.attribute(Principal.class.getName(), authenticationFor(AccountIdentities.jane().build()))
+					.build());
 		});
 
 		// should remove first and second...
@@ -288,11 +314,11 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, "first");
+				.matchingValue(AuthorizationEvent::id, "first");
 
 		events.assertThat()
 				.contains(AuthorizationEvent.Revoked.class)
-				.matching(AuthorizationEvent::id, "second");
+				.matchingValue(AuthorizationEvent::id, "second");
 	}
 
 	@Test
@@ -329,6 +355,84 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		assertThat(events.eventOfTypeWasPublished(AuthorizationEvent.Revoked.class))
 				.isFalse();
+	}
+
+	@Test
+	@DisplayName("should store the account principal reference of an authorization code authorization")
+	void shouldStoreAccountPrincipalReference() {
+		final var authorization = builder.build();
+
+		assertThatNoException().isThrownBy(() -> authorizationService.save(authorization));
+
+		assertAccountPrincipalReferenceStored(authorization.getId(), PrincipalType.ACCOUNT,
+				EntityId.from(1).serialize(), "john.doe@konfigyr.com");
+	}
+
+	@Test
+	@DisplayName("should store the client principal reference of a token exchange authorization")
+	void shouldStoreClientPrincipalReference() {
+		final var authorization = OAuth2Authorization.withRegisteredClient(registeredClientRepository.findById("konfigyr"))
+				.authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
+				.authorizedScopes(Set.of("openid"))
+				.principalName("external-subject")
+				.token(accessToken("access-token"))
+				.build();
+
+		assertThatNoException().isThrownBy(() -> authorizationService.save(authorization));
+
+		assertAccountPrincipalReferenceStored(authorization.getId(), PrincipalType.CLIENT,
+				authorization.getRegisteredClientId(), "external-subject");
+
+		assertThat(authorizationService.findById(authorization.getId()))
+				.isNotNull()
+				.returns("external-subject", OAuth2Authorization::getPrincipalName)
+				.extracting(it -> it.<Authentication>getAttribute(Principal.class.getName()))
+				.isInstanceOf(ResolvedPrincipalAuthentication.class)
+				.returns(registeredClientRepository.findById("konfigyr"), Authentication::getPrincipal)
+				.returns(List.of(), it -> List.copyOf(it.getAuthorities()));
+	}
+
+	@Test
+	@DisplayName("should not store authorization that has no account or client principal")
+	void shouldNotStoreAuthorizationWithoutPrincipal() {
+		final var authorization = OAuth2Authorization.withRegisteredClient(registeredClientRepository.findById("konfigyr"))
+				.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+				.principalName("john.doe@konfigyr.com")
+				.build();
+
+		assertThatIllegalStateException()
+				.isThrownBy(() -> authorizationService.save(authorization))
+				.withMessageContaining("only be stored for an account or a client principal");
+	}
+
+	@Test
+	@DisplayName("should not find authorization when the account principal is suspended")
+	void shouldNotFindAuthorizationOfSuspendedAccount() {
+		final var authorization = builder
+				.token(authorizationCode("authorization-code-value"))
+				.build();
+
+		assertThatNoException().isThrownBy(() -> authorizationService.save(authorization));
+
+		assertThat(authorizationService.findById(authorization.getId())).isNotNull();
+
+		context.update(ACCOUNTS)
+				.set(ACCOUNTS.STATUS, "SUSPENDED")
+				.where(ACCOUNTS.ID.eq(1L))
+				.execute();
+
+		final var username = EntityId.from(1).serialize();
+
+		// accounts are cached by the account identity service, so the principal is valid until the entry expires
+		userCache.removeUserFromCache(username);
+
+		try {
+			assertThat(authorizationService.findById(authorization.getId())).isNull();
+			assertThat(authorizationService.findByToken("authorization-code-value", AUTHORIZATION_CODE_TOKEN_TYPE)).isNull();
+		} finally {
+			// the test transaction is rolled back, so the cached suspended account must not outlive it
+			userCache.removeUserFromCache(username);
+		}
 	}
 
 	@Test
@@ -370,7 +474,7 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(AuthorizationConsentEvent.Revoked.class)
-				.matching(AuthorizationConsentEvent::consent, consent);
+				.matchingValue(AuthorizationConsentEvent::consent, consent);
 	}
 
 	@Test
@@ -457,14 +561,59 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 				.hasMessageContaining("Principal name cannot be empty");
 	}
 
+	private void assertAccountPrincipalReferenceStored(String authorization, PrincipalType type, String id, String name) {
+		final var record = context.select(OAUTH_AUTHORIZATIONS.PRINCIPAL_TYPE, OAUTH_AUTHORIZATIONS.PRINCIPAL_ID,
+						OAUTH_AUTHORIZATIONS.PRINCIPAL_NAME
+				)
+				.from(OAUTH_AUTHORIZATIONS)
+				.where(OAUTH_AUTHORIZATIONS.ID.eq(authorization))
+				.fetchOne();
+
+		assertThat(record)
+				.as("Authorization %s was not stored", authorization)
+				.isNotNull();
+
+		assertThat(record.get(OAUTH_AUTHORIZATIONS.PRINCIPAL_TYPE))
+				.as("Stored principal type must be %s", type)
+				.isEqualTo(type.name());
+
+		assertThat(record.get(OAUTH_AUTHORIZATIONS.PRINCIPAL_ID))
+				.as("Stored principal identifier must be %s", id)
+				.isEqualTo(id);
+
+		assertThat(record.get(OAUTH_AUTHORIZATIONS.PRINCIPAL_NAME))
+				.as("Stored principal name must be %s", name)
+				.isEqualTo(name);
+	}
+
 	static Consumer<OAuth2Authorization> assertAuthorization(OAuth2Authorization authorization) {
-		return it -> assertThat(it)
-				.returns(authorization.getId(), OAuth2Authorization::getId)
-				.returns(authorization.getRegisteredClientId(), OAuth2Authorization::getRegisteredClientId)
-				.returns(authorization.getPrincipalName(), OAuth2Authorization::getPrincipalName)
-				.returns(authorization.getAuthorizationGrantType(), OAuth2Authorization::getAuthorizationGrantType)
-				.returns(authorization.getAuthorizedScopes(), OAuth2Authorization::getAuthorizedScopes)
-				.returns(authorization.getAttributes(), OAuth2Authorization::getAttributes);
+		return it -> {
+			assertThat(it)
+					.returns(authorization.getId(), OAuth2Authorization::getId)
+					.returns(authorization.getRegisteredClientId(), OAuth2Authorization::getRegisteredClientId)
+					.returns(authorization.getPrincipalName(), OAuth2Authorization::getPrincipalName)
+					.returns(authorization.getAuthorizationGrantType(), OAuth2Authorization::getAuthorizationGrantType)
+					.returns(authorization.getAuthorizedScopes(), OAuth2Authorization::getAuthorizedScopes)
+					.returns(attributesWithoutPrincipal(authorization), AuthorizationServiceTest::attributesWithoutPrincipal);
+
+			// the principal is resolved again when the authorization is read, only the login factors are kept
+			final Authentication expected = authorization.getAttribute(Principal.class.getName());
+
+			assertThat(it.<Authentication>getAttribute(Principal.class.getName()))
+					.isInstanceOf(ResolvedPrincipalAuthentication.class)
+					.returns(expected.getPrincipal(), Authentication::getPrincipal)
+					.returns(null, Authentication::getCredentials)
+					.extracting(Authentication::getAuthorities, InstanceOfAssertFactories.COLLECTION)
+					.containsExactlyElementsOf(expected.getAuthorities().stream()
+							.filter(FactorGrantedAuthority.class::isInstance)
+							.toList());
+		};
+	}
+
+	static Map<String, Object> attributesWithoutPrincipal(OAuth2Authorization authorization) {
+		final var attributes = new LinkedHashMap<>(authorization.getAttributes());
+		attributes.remove(Principal.class.getName());
+		return attributes;
 	}
 
 	static <T extends OAuth2Token> Consumer<OAuth2Authorization> assertAuthorizationToken(OAuth2Authorization.Token<T> token) {
@@ -523,6 +672,13 @@ class AuthorizationServiceTest extends AbstractIntegrationTest {
 		return new OidcIdToken(code, timestamp, timestamp.plusSeconds(600), Map.of(
 				IdTokenClaimNames.SUB, "john.doe@konfigyr.com"
 		));
+	}
+
+	static Authentication authenticationFor(AccountIdentity identity) {
+		final var authorities = new ArrayList<GrantedAuthority>(identity.getAuthorities());
+		authorities.add(FactorGrantedAuthority.fromAuthority(FactorGrantedAuthority.PASSWORD_AUTHORITY));
+
+		return UsernamePasswordAuthenticationToken.authenticated(identity, null, authorities);
 	}
 
 	static OAuth2AuthorizationConsent consentFor(String client, String principal, String... scopes) {

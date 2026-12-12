@@ -28,7 +28,7 @@ const layoutContentVariants = cva(
   {
     variants: {
       variant: {
-        default: 'w-full h-screen overflow-y-auto',
+        default: 'w-full h-screen overflow-y-auto pb-4',
         centered: 'w-full lg:w-1/2 xl:w-2/5 mx-auto',
         fullscreen: 'w-full h-screen flex flex-col items-center justify-center',
       },

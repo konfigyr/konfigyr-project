@@ -1,10 +1,14 @@
 package com.konfigyr.security.basic;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.konfigyr.entity.EntityId;
 import com.konfigyr.namespace.Namespace;
 import com.konfigyr.security.AuthenticatedPrincipal;
+import com.konfigyr.security.NamespacedPrincipal;
 import com.konfigyr.security.PrincipalType;
-import lombok.*;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import lombok.Value;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.GrantedAuthority;
@@ -25,22 +29,26 @@ import static lombok.Builder.Default;
  * It is used when Config clients access the configuration server
  * using Basic authentication with {@code username} and {@code password}.
  * <p>
- * This is a temporary solution and is expected to be replaced with OAuth2-based
- * client authentication once Spring Cloud Config clients provide built-in
- * support for OAuth2.
+ * Config clients that use bearer tokens are represented by the JWT backed principal. Both kinds
+ * of principals expose the owning namespace as a {@link NamespacedPrincipal}.
  *
  * @author Mila Zarkovic
  * @since 1.0.0
  */
 @Value
-@Builder
 @NullMarked
+@lombok.Builder
 @EqualsAndHashCode(of = { "clientId" })
-@ToString(of = { "clientId", "namespace", "expiresAt", "authorities" })
-public class NamespaceApplicationPrincipal implements UserDetails, AuthenticatedPrincipal {
+@ToString(of = { "clientId", "namespaceId", "namespace", "expiresAt", "authorities" })
+public class NamespaceApplicationPrincipal implements UserDetails, AuthenticatedPrincipal, NamespacedPrincipal {
 
 	@Serial
 	private static final long serialVersionUID = 2390087892807966815L;
+
+	/**
+	 * Identifier of the {@link Namespace} that owns this application, can't be {@literal null}.
+	 */
+	EntityId namespaceId;
 
 	/**
 	 * Name of the {@link Namespace} that owns this application, can't be {@literal null}.
@@ -71,6 +79,11 @@ public class NamespaceApplicationPrincipal implements UserDetails, Authenticated
 	@Override
 	public String get() {
 		return clientId;
+	}
+
+	@Override
+	public Optional<EntityId> getNamespaceId() {
+		return Optional.of(namespaceId);
 	}
 
 	@Override

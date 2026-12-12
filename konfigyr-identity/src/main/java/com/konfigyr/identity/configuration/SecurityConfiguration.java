@@ -8,6 +8,8 @@ import com.konfigyr.identity.authorization.NamespaceMembershipValidator;
 import com.konfigyr.identity.authorization.workload.WorkloadTokenExchangeAuthenticationConfigurer;
 import com.konfigyr.security.PasswordEncoders;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.boot.security.autoconfigure.web.servlet.PathRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,7 +27,6 @@ import org.springframework.security.config.annotation.web.configurers.oauth2.ser
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.JwsAlgorithms;
-import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
 import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationEndpointFilter;
 import org.springframework.security.oauth2.server.authorization.web.OAuth2AuthorizationServerMetadataEndpointFilter;
@@ -91,13 +92,9 @@ public class SecurityConfiguration {
 								.authorizationEndpoint(endpoint -> endpoint
 										.consentPage(KonfigyrIdentityRequestMatchers.CONSENTS_PAGE)
 										.errorResponseHandler(new AuthorizationFailureHandler())
-										.authenticationProviders(providers -> providers.stream()
-												.filter(OAuth2AuthorizationCodeRequestAuthenticationProvider.class::isInstance)
-												.map(OAuth2AuthorizationCodeRequestAuthenticationProvider.class::cast)
-												.forEach(provider -> provider.setAuthenticationValidator(
-														new OAuth2AuthorizationCodeRequestAuthenticationValidator()
-																.andThen(namespaceMembershipValidator)
-												))
+										.authorizationCodeRequestAuthenticationValidator(
+												new OAuth2AuthorizationCodeRequestAuthenticationValidator()
+														.andThen(namespaceMembershipValidator)
 										)
 								)
 								.authorizationServerMetadataEndpoint(metadata -> metadata
@@ -142,6 +139,7 @@ public class SecurityConfiguration {
 						.requestMatchers(KonfigyrIdentityRequestMatchers.LOGIN_PAGE).permitAll()
 						.requestMatchers(KonfigyrIdentityRequestMatchers.LOGIN_REDIRECT_PAGE).permitAll()
 						.requestMatchers(KonfigyrIdentityRequestMatchers.SCOPES_METADATA_PAGE).permitAll()
+						.requestMatchers(EndpointRequest.to(HealthEndpoint.class)).permitAll()
 						.anyRequest().authenticated()
 				)
 				.anonymous(AbstractHttpConfigurer::disable)

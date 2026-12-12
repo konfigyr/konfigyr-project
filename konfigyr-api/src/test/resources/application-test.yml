@@ -20,8 +20,6 @@ spring:
 konfigyr:
   account:
     email-verification:
-      algorithm: HS384
-      secret: base64:5c2b2b9f31055ff68acb6c3be98699adbbd1a243fa65062ccc6aac4d3888edf1
       expiration: 5m
 
   audit:
@@ -34,6 +32,10 @@ konfigyr:
       initialize-schema: never
 
   namespace:
+    presets:
+      azure:
+        client-id: b7f2c1d4-3a5e-4c68-9d10-27e8a4f0b913
+        consent-redirect-uri: http://localhost/azure/consent
     service-catalog:
       build-debounce-period: 10s
       build-timeout: 10s

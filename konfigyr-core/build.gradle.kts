@@ -11,12 +11,14 @@ dependencies {
 
     api("org.springframework.security:spring-security-web")
     api("org.springframework.security:spring-security-oauth2-core")
+    api("org.springframework.security:spring-security-oauth2-jose")
 
     api("org.springframework.modulith:spring-modulith-starter-core")
     api("org.jmolecules:jmolecules-ddd")
     api("org.jmolecules:jmolecules-events")
 
     api("com.konfigyr:konfigyr-crypto-api")
+    api("com.konfigyr:konfigyr-crypto-jose")
     api("com.konfigyr:konfigyr-crypto-tink")
     api(libs.tink)
     implementation("com.konfigyr:konfigyr-crypto-jdbc")
@@ -25,6 +27,8 @@ dependencies {
     implementation(libs.icu4j)
 
     api(libs.hypersistence.tsid)
+
+    implementation(libs.re2j)
 
     api("commons-codec:commons-codec")
 

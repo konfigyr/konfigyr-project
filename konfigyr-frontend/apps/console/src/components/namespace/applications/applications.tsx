@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ChevronRightIcon, MonitorCloud, PlusIcon, ScreenShareOff } from 'lucide-react';
 import { useGetNamespaceApplications } from '@konfigyr/hooks';
 import { ErrorState } from '@konfigyr/components/error';
+import { PageResponsePagination } from '@konfigyr/components/pagination';
 import { buttonVariants } from '@konfigyr/ui/components/button';
 import {
   Card,
@@ -30,7 +31,7 @@ import {
 } from './messages';
 import { ApplicationTypeBadge, ApplicationTypeIcon } from './application-type';
 
-import type { Namespace, NamespaceApplication } from '@konfigyr/hooks/types';
+import type { Namespace, NamespaceApplication, Pageable } from '@konfigyr/hooks/types';
 
 function SkeletonArticle() {
   return (
@@ -79,8 +80,9 @@ export function NamespaceApplicationArticle({ application, namespace }: {
   );
 }
 
-export function NamespaceApplications({ namespace }: { namespace: Namespace }) {
-  const { data: applications, error, isPending, isError } = useGetNamespaceApplications(namespace.slug);
+export function NamespaceApplications({ namespace, pageable }: { namespace: Namespace, pageable?: Pageable }) {
+  const { data: response, error, isPending, isError } = useGetNamespaceApplications(namespace.slug, pageable);
+  const applications = response?.data;
 
   return (
     <>
@@ -143,6 +145,13 @@ export function NamespaceApplications({ namespace }: { namespace: Namespace }) {
           )}
         </CardContent>
       </Card>
+
+      <PageResponsePagination
+        page={pageable?.page}
+        size={pageable?.size}
+        response={response}
+        className="mt-4"
+      />
     </>
   );
 }

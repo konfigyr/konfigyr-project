@@ -58,32 +58,62 @@ describe('components | namespace | applications | <ApplicationDetails/>', () => 
     expect(uriInputs[1]).toHaveValue('https://other.example.com/callback');
   });
 
-  test('should render workload application details with issuer URI and subject pattern', () => {
+  test('should render workload application details with issuer URI and claim conditions', () => {
     const { getByRole, getByText } = renderComponentWithRouter(
       <ApplicationDetails namespace={namespaces.konfigyr} application={applications.workloadApplication}/>,
     );
 
     expect(getByText('Workload Identity')).toBeInTheDocument();
-    expect(getByRole('textbox', { name: 'Issuer URI' })).toBeInTheDocument();
     expect(getByRole('textbox', { name: 'Issuer URI' })).toHaveValue('https://token.actions.githubusercontent.com');
-    expect(getByRole('textbox', { name: 'Subject pattern' })).toBeInTheDocument();
-    expect(getByRole('textbox', { name: 'Subject pattern' })).toHaveValue('repo:owner/name:ref:refs/heads/main');
+    expect(getByText('Claim conditions')).toBeInTheDocument();
+    expect(getByText('sub')).toBeInTheDocument();
+    expect(getByText('repo:owner/name:ref:refs/heads/main')).toBeInTheDocument();
+    expect(getByText('environment')).toBeInTheDocument();
+    expect(getByText('production')).toBeInTheDocument();
   });
 
-  test('should render workload application details without subject pattern when not set', () => {
-    const { getByRole, queryByRole, getByText } = renderComponentWithRouter(
+  test('should render a composite claim condition with its operator and entries', () => {
+    const { getByText } = renderComponentWithRouter(
       <ApplicationDetails
         namespace={namespaces.konfigyr}
         application={{
           ...applications.workloadApplication,
-          settings: { type: 'workload' as const, issuerUri: 'https://token.actions.githubusercontent.com' },
+          settings: {
+            type: 'workload' as const,
+            issuerUri: 'https://token.actions.githubusercontent.com',
+            conditions: [{
+              type: 'composite' as const,
+              operator: 'any' as const,
+              claim: 'groups',
+              conditions: [
+                { type: 'value' as const, claim: 'groups', value: 'backend' },
+                { type: 'pattern' as const, claim: 'groups', pattern: 'platform-.*' },
+              ],
+            }],
+          },
+        }}
+      />,
+    );
+
+    expect(getByText('groups')).toBeInTheDocument();
+    expect(getByText('matches any of')).toBeInTheDocument();
+    expect(getByText('backend, /platform-.*/')).toBeInTheDocument();
+  });
+
+  test('should render workload application details without claim conditions when none are set', () => {
+    const { getByRole, queryByText, getByText } = renderComponentWithRouter(
+      <ApplicationDetails
+        namespace={namespaces.konfigyr}
+        application={{
+          ...applications.workloadApplication,
+          settings: { type: 'workload' as const, issuerUri: 'https://token.actions.githubusercontent.com', conditions: [] },
         }}
       />,
     );
 
     expect(getByText('Workload Identity')).toBeInTheDocument();
     expect(getByRole('textbox', { name: 'Issuer URI' })).toBeInTheDocument();
-    expect(queryByRole('textbox', { name: 'Subject pattern' })).not.toBeInTheDocument();
+    expect(queryByText('Claim conditions')).not.toBeInTheDocument();
   });
 
   test('should click on the Delete application button', async () => {

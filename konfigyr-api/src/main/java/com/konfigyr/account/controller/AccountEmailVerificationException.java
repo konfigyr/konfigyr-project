@@ -61,8 +61,7 @@ class AccountEmailVerificationException extends NestedRuntimeException implement
 	enum ErrorCode {
 		EMAIL_UNAVAILABLE(HttpStatus.BAD_REQUEST),
 		INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST),
-		JWT_ENCODER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
-		JWT_DECODER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
+		TOKEN_STORE_ERROR(HttpStatus.INTERNAL_SERVER_ERROR),
 		MAILER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 		final HttpStatus status;

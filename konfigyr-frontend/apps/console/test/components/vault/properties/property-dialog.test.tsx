@@ -66,6 +66,30 @@ const catalog: ServiceCatalog = {
       description: 'Test property with a valid default value',
       defaultValue: 'default-value',
     },
+    {
+      artifact: 'io.konfigyr:konfigyr-test:1.0.0',
+      name: 'konfigyr.test.providers',
+      typeName: 'java.util.Map<java.lang.String,io.konfigyr.test.ProviderSettings>',
+      schema: {
+        type: 'object',
+        propertyNames: { type: 'string' },
+        additionalProperties: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            allow: { type: 'array', items: { type: 'string' } },
+            limits: {
+              type: 'object',
+              properties: {
+                timeout: { type: 'integer' },
+                retries: { type: 'integer' },
+              },
+            },
+          },
+        },
+      },
+      description: 'Test property with a map of nested objects',
+    },
     ...propertyDescriptors.springAopProperties,
     ...propertyDescriptors.springConfigProperties,
     ...propertyDescriptors.springLoggingProperties,
@@ -316,6 +340,134 @@ describe('components | vault | properties | <PropertyDialog/>', () => {
     await waitFor(() => {
       expect(queryByRole('dialog')).not.toBeInTheDocument();
     });
+  });
+
+  test('should narrow down the object properties of a dynamic key by the entered property prefix', async () => {
+    const user = userEvents.setup();
+    const { getAllByRole, getByRole } = renderWithQueryClient((
+      <PropertyDialog changeset={changeset} catalog={catalog} onAdd={onAdd} debounceMs={0} />
+    ));
+
+    await user.click(getByRole('button', { name: 'Add property' }));
+
+    await user.type(
+      getByRole('combobox', { name: 'Property name' }),
+      'spring.security.oauth2.client.registration',
+    );
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    await user.keyboard('[Tab]');
+    await user.type(getByRole('combobox'), '.github.client');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(4);
+    });
+
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientId' })).toBeInTheDocument();
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientName' })).toBeInTheDocument();
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientSecret' })).toBeInTheDocument();
+    expect(getByRole('option', { name: 'spring.security.oauth2.client.registration.github.clientAuthenticationMethod' })).toBeInTheDocument();
+  });
+
+  test('should add an array property of a dynamic key when the full property name is entered', async () => {
+    const user = userEvents.setup();
+    const { getAllByRole, getByRole } = renderWithQueryClient((
+      <PropertyDialog changeset={changeset} catalog={catalog} onAdd={onAdd} debounceMs={0} />
+    ));
+
+    await user.click(getByRole('button', { name: 'Add property' }));
+    await user.type(getByRole('combobox', { name: 'Property name' }), 'konfigyr.test.providers');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    await user.keyboard('[Tab]');
+    await user.type(getByRole('combobox'), '.foo.allow');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    expect(getByRole('option', { name: 'konfigyr.test.providers.foo.allow' })).toBeInTheDocument();
+
+    await user.keyboard('[Tab]');
+
+    await waitFor(() => {
+      expect(getByRole('combobox', { name: 'konfigyr.test.providers.foo.allow' })).toBeInTheDocument();
+    });
+
+    await user.type(getByRole('combobox', { name: 'konfigyr.test.providers.foo.allow' }), 'bar[Enter]');
+    await user.click(getByRole('button', { name: 'Add property' }));
+
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      name: 'konfigyr.test.providers.foo.allow',
+      schema: { type: 'array', items: { type: 'string' } },
+      state: ConfigurationPropertyState.ADDED,
+      value: { encoded: 'bar', decoded: ['bar'] },
+    }));
+  });
+
+  test('should walk down the nested object properties of a dynamic key', async () => {
+    const user = userEvents.setup();
+    const { getAllByRole, getByRole } = renderWithQueryClient((
+      <PropertyDialog changeset={changeset} catalog={catalog} onAdd={onAdd} debounceMs={0} />
+    ));
+
+    await user.click(getByRole('button', { name: 'Add property' }));
+    await user.type(getByRole('combobox', { name: 'Property name' }), 'konfigyr.test.providers');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    await user.keyboard('[Tab]');
+    await user.type(getByRole('combobox'), '.foo.limits.t');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    expect(getByRole('option', { name: 'konfigyr.test.providers.foo.limits.timeout' })).toBeInTheDocument();
+  });
+
+  test('should add an unknown property of a dynamic key as a string property', async () => {
+    const user = userEvents.setup();
+    const { getAllByRole, getByRole } = renderWithQueryClient((
+      <PropertyDialog changeset={changeset} catalog={catalog} onAdd={onAdd} debounceMs={0} />
+    ));
+
+    await user.click(getByRole('button', { name: 'Add property' }));
+    await user.type(getByRole('combobox', { name: 'Property name' }), 'konfigyr.test.providers');
+
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(1);
+    });
+
+    await user.keyboard('[Tab]');
+    await user.type(getByRole('combobox'), '.foo.unknown');
+
+    await waitFor(() => {
+      expect(getByRole('option', { name: 'konfigyr.test.providers.foo.unknown' })).toBeInTheDocument();
+    });
+
+    await user.keyboard('[Tab]');
+
+    await waitFor(() => {
+      expect(getByRole('textbox', { name: 'konfigyr.test.providers.foo.unknown' })).toBeInTheDocument();
+    });
+
+    await user.type(getByRole('textbox', { name: 'konfigyr.test.providers.foo.unknown' }), 'value');
+    await user.click(getByRole('button', { name: 'Add property' }));
+
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      name: 'konfigyr.test.providers.foo.unknown',
+      schema: { type: 'string' },
+      value: { encoded: 'value', decoded: 'value' },
+    }));
   });
 
   test('should add a configuration property that has no matching descriptor', async () => {

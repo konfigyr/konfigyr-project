@@ -47,6 +47,9 @@ export const workloadApplication: NamespaceApplication = {
   settings: {
     type: 'workload' as const,
     issuerUri: 'https://token.actions.githubusercontent.com',
-    subjectPattern: 'repo:owner/name:ref:refs/heads/main',
+    conditions: [
+      { type: 'pattern' as const, claim: 'sub', pattern: 'repo:owner/name:ref:refs/heads/main' },
+      { type: 'value' as const, claim: 'environment', value: 'production' },
+    ],
   },
 };

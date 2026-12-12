@@ -118,7 +118,7 @@ class ArtifactoryPublicationJobTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.PublicationFailed.class)
-				.matching(ArtifactoryEvent.PublicationFailed::coordinates, coordinates);
+				.matchingValue(ArtifactoryEvent.PublicationFailed::coordinates, coordinates);
 	}
 
 	@Test
@@ -155,7 +155,7 @@ class ArtifactoryPublicationJobTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.PublicationCompleted.class)
-				.matching(ArtifactoryEvent.PublicationCompleted::coordinates, coordinates);
+				.matchingValue(ArtifactoryEvent.PublicationCompleted::coordinates, coordinates);
 	}
 
 	@Test
@@ -192,7 +192,7 @@ class ArtifactoryPublicationJobTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.PublicationCompleted.class)
-				.matching(ArtifactoryEvent.PublicationCompleted::coordinates, coordinates);
+				.matchingValue(ArtifactoryEvent.PublicationCompleted::coordinates, coordinates);
 	}
 
 	@Test
@@ -229,7 +229,7 @@ class ArtifactoryPublicationJobTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ArtifactoryEvent.PublicationCompleted.class)
-				.matching(ArtifactoryEvent.PublicationCompleted::coordinates, coordinates);
+				.matchingValue(ArtifactoryEvent.PublicationCompleted::coordinates, coordinates);
 	}
 
 	ListAssert<PropertyDefinition> assertThatProperties(ArtifactCoordinates coordinates) {

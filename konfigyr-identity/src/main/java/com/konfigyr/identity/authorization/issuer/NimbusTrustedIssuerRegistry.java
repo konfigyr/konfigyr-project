@@ -5,9 +5,14 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.RemovalCause;
 import com.github.benmanes.caffeine.cache.RemovalListener;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.ClaimCondition;
+import com.konfigyr.security.ClaimConditionValidator;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.Resource;
+import com.nimbusds.jose.util.ResourceRetriever;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
@@ -15,14 +20,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.RequestEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -31,6 +39,7 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -96,12 +105,18 @@ import java.util.Map;
 @NullMarked
 final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterBinder {
 
-	private static final String ERROR_URI = "https://datatracker.ietf.org/doc/html/rfc6749#section-5.2";
+	/**
+	 * Error URI that points to the OAuth 2.0 error response specification (RFC 6749, section 5.2).
+	 * <p>
+	 * It is attached to the {@link OAuth2Error errors} raised when a trusted issuer can't be resolved.
+	 */
+	static final String OAUTH2_ERROR_URI = "https://datatracker.ietf.org/doc/html/rfc6749#section-5.2";
+
 	private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
 			new ParameterizedTypeReference<>() { /* noop */ };
 
 	private final TrustedIssuerRepository repository;
-	private final RestOperations operations;
+	private final RestClient operations;
 	private final Cache<String, JWKSource<SecurityContext>> cache;
 
 	/**
@@ -114,7 +129,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 	 */
 	NimbusTrustedIssuerRegistry(
 			TrustedIssuerRepository repository,
-			RestOperations operations,
+			RestClient operations,
 			String specification
 	) {
 		this.repository = repository;
@@ -126,25 +141,56 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 	}
 
 	/**
-	 * Looks up the {@link TrustedIssuerRegistration} for the given namespace and issuer URI,
-	 * builds or retrieves a cached {@link JWKSource} for that registration, and returns a
+	 * Looks up the {@link TrustedIssuerRegistration} for the namespace and issuer URI of the given
+	 * client, builds or retrieves a cached {@link JWKSource} for that registration, and returns a
 	 * {@link TrustedIssuer} ready to verify subject tokens.
+	 * <p>
+	 * The decoder of the returned issuer accepts only the signature algorithms of the registration and
+	 * asserts the conditions of the registration and the conditions of the client. The decoder is created
+	 * for each call, only the {@link JWKSource} is cached.
 	 *
-	 * @param namespace the namespace on whose behalf the lookup is performed
-	 * @param issuerUri the OIDC issuer URI to resolve
+	 * @param client the workload client on whose behalf the lookup is performed
 	 * @return a {@link TrustedIssuer} backed by a live JWK source, never {@code null}
-	 * @throws OAuth2AuthenticationException with {@code invalid_client} if no trusted issuer
-	 *         is registered for the given namespace and issuer URI combination
+	 * @throws OAuth2AuthenticationException with {@code invalid_client} if the client has no namespace
+	 *         or issuer URI, if no trusted issuer is registered for them, or if there is no claim
+	 *         condition to assert
 	 */
 	@Override
-	public TrustedIssuer get(EntityId namespace, String issuerUri) {
+	public TrustedIssuer get(RegisteredClient client) {
+		final ClientSettings settings = client.getClientSettings();
+		final EntityId namespace = settings.getSetting(NamespaceClientSettingNames.NAMESPACE);
+
+		if (namespace == null) {
+			throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
+		}
+
+		final String issuerUri = settings.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI);
+
+		if (!StringUtils.hasText(issuerUri)) {
+			throw new OAuth2AuthenticationException(new OAuth2Error(
+					OAuth2ErrorCodes.INVALID_CLIENT,
+					"Trusted issuer is not specified for this OAuth2 Client",
+					OAUTH2_ERROR_URI
+			));
+		}
+
 		final TrustedIssuerRegistration issuer = repository.lookup(namespace, issuerUri);
 
 		if (issuer == null) {
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"Can't find any trusted issuer for this OAuth2 Client that matches this issuer URI: %s".formatted(issuerUri),
-					ERROR_URI
+					OAUTH2_ERROR_URI
+			));
+		}
+
+		final List<ClaimCondition> clientConditions = settings.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS);
+
+		if (CollectionUtils.isEmpty(clientConditions)) {
+			throw new OAuth2AuthenticationException(new OAuth2Error(
+					OAuth2ErrorCodes.INVALID_CLIENT,
+					"This OAuth2 Client must define at least one claim condition for the trusted issuer: %s".formatted(issuerUri),
+					OAUTH2_ERROR_URI
 			));
 		}
 
@@ -152,8 +198,11 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			log.debug("Resolving trusted issuer for: [issuer_id={}, issuer_url={}]", issuer.id(), issuer.issuerUri());
 		}
 
+		final List<ClaimCondition> conditions = new ArrayList<>(issuer.conditions());
+		conditions.addAll(clientConditions);
+
 		final JWKSource<SecurityContext> source = cache.get(issuer.id(), ignore -> buildSource(issuer));
-		return new TrustedIssuer(issuer, buildDecoder(issuer, source));
+		return new TrustedIssuer(issuer, buildDecoder(issuer, source, conditions));
 	}
 
 	/**
@@ -179,7 +228,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"Failed to parse JWKS URI of '%s' for Issuer: %s".formatted(keysetUri, issuer.issuerUri()),
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			), ex);
 		}
 
@@ -187,7 +236,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			log.debug("Creating new JWK Source for: [issuer={}, jwks_uri={}]", issuer.issuerUri(), keysetUri);
 		}
 
-		return JWKSourceBuilder.create(url)
+		return JWKSourceBuilder.create(url, new RestClientResourceRetriever(operations))
 				.cache(true)
 				.rateLimited(true)
 				.retrying(true)
@@ -206,14 +255,12 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		throw new OAuth2AuthenticationException(new OAuth2Error(
 				OAuth2ErrorCodes.INVALID_CLIENT,
 				"No JWKS URI or issuer URI found",
-				ERROR_URI
+				OAUTH2_ERROR_URI
 		));
 	}
 
 	private String discoverJwkSetUri(String issuerUri) {
 		final UriComponents endpoint = generateOidcDiscoveryUri(issuerUri);
-		final RequestEntity<Void> request = RequestEntity.get(endpoint.toUri())
-				.build();
 
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to discover JWKS URI for: [issuer={}, discovery_uri={}]", issuerUri, endpoint);
@@ -222,12 +269,15 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		final Map<String, Object> config;
 
 		try {
-			config = operations.exchange(request, MAP_TYPE).getBody();
+			config = operations.get()
+					.uri(endpoint.toUri())
+					.retrieve()
+					.body(MAP_TYPE);
 		} catch (Exception ex) {
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"Failed to fetch OIDC discovery document from: " + endpoint,
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			), ex);
 		}
 
@@ -235,7 +285,7 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 			throw new OAuth2AuthenticationException(new OAuth2Error(
 					OAuth2ErrorCodes.INVALID_CLIENT,
 					"No OIDC discovery document found at: " + endpoint,
-					ERROR_URI
+					OAUTH2_ERROR_URI
 			));
 		}
 
@@ -252,12 +302,18 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		throw new OAuth2AuthenticationException(new OAuth2Error(
 				OAuth2ErrorCodes.INVALID_CLIENT,
 				"No 'jwks_uri' claim found in OIDC discovery document at: " + endpoint,
-				ERROR_URI
+				OAUTH2_ERROR_URI
 		));
 	}
 
-	private static JwtDecoder buildDecoder(TrustedIssuerRegistration issuer, JWKSource<SecurityContext> source) {
-		final NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(source).build();
+	private static JwtDecoder buildDecoder(
+			TrustedIssuerRegistration issuer,
+			JWKSource<SecurityContext> source,
+			List<ClaimCondition> conditions
+	) {
+		final NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSource(source)
+				.jwsAlgorithms(algorithms -> algorithms.addAll(issuer.allowedAlgorithms()))
+				.build();
 
 		final List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
 		validators.add(JwtValidators.createDefaultWithIssuer(issuer.issuerUri()));
@@ -265,6 +321,12 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 		if (!CollectionUtils.isEmpty(issuer.allowedAudiences())) {
 			validators.add(new AnyAudienceValidator(issuer.allowedAudiences()));
 		}
+
+		if (issuer.maxTokenAge() != null) {
+			validators.add(new TokenAgeValidator(issuer.maxTokenAge(), Clock.systemUTC()));
+		}
+
+		validators.add(new ClaimConditionValidator<>(conditions));
 
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(validators));
 		return decoder;
@@ -328,6 +390,40 @@ final class NimbusTrustedIssuerRegistry implements TrustedIssuerRegistry, MeterB
 				}
 			}
 		}
+	}
+
+	/**
+	 * Nimbus {@link ResourceRetriever} that fetches remote resources using a Spring {@link RestClient}.
+	 * <p>
+	 * The JWK Set requests are sent by the same HTTP client that is used for the OIDC discovery,
+	 * so they are subject to the outbound request policies of that client.
+	 * <p>
+	 * Any failure, including a request that is rejected by an outbound policy, is reported as an
+	 * {@link IOException}, which is the failure type that Nimbus expects from a retriever.
+	 */
+	private record RestClientResourceRetriever(RestClient operations) implements ResourceRetriever {
+
+		@Override
+		public Resource retrieveResource(URL url) throws IOException {
+			final ResponseEntity<String> response;
+
+			try {
+				response = operations.get()
+						.uri(url.toString())
+						.retrieve()
+						.toEntity(String.class);
+			} catch (RuntimeException ex) {
+				throw new IOException("Failed to retrieve resource from: " + url, ex);
+			}
+
+			final MediaType contentType = response.getHeaders().getContentType();
+
+			return new Resource(
+					response.getBody() == null ? "" : response.getBody(),
+					contentType == null ? null : contentType.toString()
+			);
+		}
+
 	}
 
 }

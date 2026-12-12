@@ -23,6 +23,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
@@ -555,7 +557,7 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 		mvc.put().uri("/namespaces/{slug}/applications/{id}", "konfigyr", EntityId.from(6).serialize())
 				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"Updated app\",\"type\":\"AGENT\",\"scopes\":\"namespaces:read\",\"settings\":{\"type\":\"workload\",\"issuerUri\":\"https://issuer.com\"}}")
+				.content("{\"name\":\"Updated app\",\"type\":\"AGENT\",\"scopes\":\"namespaces:read\",\"settings\":{\"type\":\"workload\",\"issuerUri\":\"https://issuer.com\",\"conditions\":[{\"type\":\"value\",\"claim\":\"sub\",\"value\":\"repo:acme/api\"}]}}")
 				.exchange()
 				.assertThat()
 				.apply(log())
@@ -573,7 +575,8 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.settings())
 						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
 						.returns("https://issuer.com", NamespaceApplicationSettings.WorkloadSettings::issuerUri)
-						.returns(null, NamespaceApplicationSettings.WorkloadSettings::subjectPattern)
+						.returns(List.of(new ClaimConditionDefinition.Value("sub", "repo:acme/api")),
+								NamespaceApplicationSettings.WorkloadSettings::conditions)
 				)
 				.satisfies(it -> assertThat(it.createdAt())
 						.isCloseTo(OffsetDateTime.now().minusHours(15), within(1, ChronoUnit.HOURS))
@@ -581,6 +584,294 @@ public class ApplicationsControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.updatedAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create workload application with claim conditions")
+	void createWorkloadApplicationWithConditions() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[
+							{"type":"value","claim":"team","value":"backend"},
+							{"type":"pattern","claim":"sub","pattern":"repo:acme/.*"}
+						]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+				.bodyJson()
+				.convertTo(NamespaceApplication.class)
+				.returns(NamespaceClientType.WORKLOAD, NamespaceApplication::type)
+				.satisfies(it -> assertThat(it.settings())
+						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
+						.returns(List.of(
+								new ClaimConditionDefinition.Value("team", "backend"),
+								new ClaimConditionDefinition.Pattern("sub", "repo:acme/.*")
+						), NamespaceApplicationSettings.WorkloadSettings::conditions)
+				);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should update workload application claim conditions")
+	void updateWorkloadApplicationConditions() {
+		mvc.put().uri("/namespaces/{slug}/applications/{id}", "konfigyr", EntityId.from(6).serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[
+							{"type":"value","claim":"team","value":"platform"},
+							{"type":"value","claim":"sub","value":"repo:acme/api"}
+						]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(NamespaceApplication.class)
+				.satisfies(it -> assertThat(it.settings())
+						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
+						.returns(List.of(
+								new ClaimConditionDefinition.Value("team", "platform"),
+								new ClaimConditionDefinition.Value("sub", "repo:acme/api")
+						), NamespaceApplicationSettings.WorkloadSettings::conditions)
+				);
+	}
+
+	@Test
+	@DisplayName("should retrieve workload application with its claim conditions")
+	void retrieveApplicationWithConditions() {
+		mvc.get().uri("/namespaces/{slug}/applications/{id}", "konfigyr", EntityId.from(6).serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(NamespaceApplication.class)
+				.satisfies(it -> assertThat(it.settings())
+						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
+						.returns(List.of(new ClaimConditionDefinition.Pattern("sub", "repo:konfigyr/*:ref:refs/heads/main")),
+								NamespaceApplicationSettings.WorkloadSettings::conditions)
+				);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should ignore the removed subjectPattern property of workload settings")
+	void createWorkloadApplicationIgnoresSubjectPattern() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"subjectPattern":"repo:acme/.*",
+						"conditions":[{"type":"value","claim":"sub","value":"repo:acme/api"}]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.CREATED)
+				.bodyJson()
+				.convertTo(NamespaceApplication.class)
+				.satisfies(it -> assertThat(it.settings())
+						.asInstanceOf(InstanceOfAssertFactories.type(NamespaceApplicationSettings.WorkloadSettings.class))
+						.returns(List.of(new ClaimConditionDefinition.Value("sub", "repo:acme/api")),
+								NamespaceApplicationSettings.WorkloadSettings::conditions)
+				);
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application without settings")
+	void createWorkloadApplicationWithoutSettings() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"New app\",\"type\":\"WORKLOAD\",\"scopes\":\"namespaces\"}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitleContaining("Invalid request content")
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer", "detail")
+								.containsExactly(tuple("settings", "Workload applications require workload settings."))
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to update workload application without a sub condition when the request has another type")
+	void updateWorkloadApplicationWithOtherType() {
+		mvc.put().uri("/namespaces/{slug}/applications/{id}", "konfigyr", EntityId.from(6).serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("AGENT", "\"conditions\":[]"))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("settings.conditions")
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application with a blank claim name")
+	void createWorkloadApplicationWithBlankClaim() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[{"type":"value","claim":" ","value":"backend"}]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application with an invalid condition pattern")
+	void createWorkloadApplicationWithInvalidPattern() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[{"type":"pattern","claim":"sub","pattern":"repo:("}]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application with two conditions on the same claim")
+	void createWorkloadApplicationWithDuplicateClaims() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[
+							{"type":"value","claim":"sub","value":"repo:acme/api"},
+							{"type":"pattern","claim":"sub","pattern":"repo:.*"}
+						]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("settings.conditions")
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application without a condition for the sub claim")
+	void createWorkloadApplicationWithoutSubjectCondition() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[{"type":"value","claim":"team","value":"backend"}]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("settings.conditions")
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application without any conditions")
+	void createWorkloadApplicationWithoutConditions() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", "\"conditions\":[]"))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("settings.conditions")
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create workload application with too many conditions")
+	void createWorkloadApplicationWithTooManyConditions() {
+		final String conditions = IntStream.rangeClosed(1, 21)
+				.mapToObj(index -> "{\"type\":\"value\",\"claim\":\"" + (index == 1 ? "sub" : "claim-" + index) + "\",\"value\":\"value\"}")
+				.collect(Collectors.joining(",", "\"conditions\":[", "]"));
+
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", conditions))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer", "detail")
+								.containsExactly(tuple("settings.conditions", "Workload applications cannot have more than 20 claim conditions."))
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create application that is not a workload with claim conditions")
+	void createNonWorkloadApplicationWithConditions() {
+		mvc.post().uri("/namespaces/{slug}/applications", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("AGENT", """
+						"conditions":[{"type":"value","claim":"team","value":"backend"}]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("errors", errors -> assertThat(errors)
+								.asInstanceOf(InstanceOfAssertFactories.collection(Map.class))
+								.extracting("pointer")
+								.containsExactly("settings.conditions")
+						)
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to change claim conditions when user is not a namespace administrator")
+	void updateApplicationConditionsWithoutMembership() {
+		mvc.put().uri("/namespaces/{slug}/applications/{id}", "john-doe", EntityId.from(3).serialize())
+				.with(authentication(TestPrincipals.jane(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(workload("WORKLOAD", """
+						"conditions":[{"type":"value","claim":"sub","value":"repo:acme/api"}]"""))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(forbidden());
+	}
+
+	private static String workload(String type, String settings) {
+		return """
+				{"name":"Workload app","type":"%s","scopes":"namespaces:read","settings":{"type":"workload","issuerUri":"https://issuer.com",%s}}"""
+				.formatted(type, settings);
 	}
 
 	@Test

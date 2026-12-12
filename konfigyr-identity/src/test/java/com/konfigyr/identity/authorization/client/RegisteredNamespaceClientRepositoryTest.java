@@ -4,8 +4,13 @@ import com.konfigyr.entity.EntityId;
 import com.konfigyr.identity.AbstractIntegrationTest;
 import com.konfigyr.identity.authorization.AuthorizationProperties;
 import com.konfigyr.identity.authorization.NamespaceClientSettingNames;
+import com.konfigyr.security.NamespaceApplicationSettings;
 import com.konfigyr.security.NamespaceClientType;
+import com.konfigyr.security.ClaimConditionDefinition;
+import com.konfigyr.security.PatternClaimCondition;
+import com.konfigyr.security.ValueClaimCondition;
 import org.jooq.DSLContext;
+import org.jooq.JSONB;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,8 +23,10 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Consumer;
 
+import static com.konfigyr.data.tables.OauthApplications.OAUTH_APPLICATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -151,11 +158,46 @@ class RegisteredNamespaceClientRepositoryTest extends AbstractIntegrationTest im
 				.satisfies(it -> assertThat(it.getClientSettings())
 						.returns("https://token.actions.githubusercontent.com",
 								settings -> settings.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI))
-						.returns("repo:konfigyr/*:ref:refs/heads/main",
-								settings -> settings.getSetting(NamespaceClientSettingNames.WORKLOAD_SUBJECT_PATTERN))
+						.returns(List.of(new PatternClaimCondition("sub", "repo:konfigyr/*:ref:refs/heads/main")),
+								settings -> settings.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS))
 				)
 				.satisfies(assertRedirectUris())
 				.satisfies(assertLogoutRedirectUris());
+	}
+
+	@Test
+	@DisplayName("should map the claim conditions of a workload client into the client settings")
+	void retrieveWorkloadClientWithClaimConditions() {
+		final var id = 900L;
+		final var settings = new NamespaceApplicationSettings.WorkloadSettings(
+				"https://login.microsoftonline.com/tenant/v2.0",
+				List.of(
+						new ClaimConditionDefinition.Value("tid", "72f988bf"),
+						new ClaimConditionDefinition.Pattern("oid", "a1b2.*")
+				)
+		);
+
+		context.insertInto(OAUTH_APPLICATIONS)
+				.set(OAUTH_APPLICATIONS.ID, id)
+				.set(OAUTH_APPLICATIONS.NAMESPACE_ID, 2L)
+				.set(OAUTH_APPLICATIONS.TYPE, "WORKLOAD")
+				.set(OAUTH_APPLICATIONS.NAME, "Conditions workload app")
+				.set(OAUTH_APPLICATIONS.CLIENT_ID, "kfg-AQMAAAAAAAAAAgAAAABqJToWpdAysv7lni7oCvpjfb0")
+				.set(OAUTH_APPLICATIONS.SCOPES, "namespaces")
+				.set(OAUTH_APPLICATIONS.SETTINGS, JSONB.valueOf(jsonMapper.writeValueAsString(settings)))
+				.execute();
+
+		try {
+			assertThat(repository.findById(EntityId.from(id).serialize()))
+					.isNotNull()
+					.satisfies(it -> assertThat(it.getClientSettings())
+							.returns(settings.issuerUri(),
+									s -> s.getSetting(NamespaceClientSettingNames.WORKLOAD_ISSUER_URI))
+							.returns(List.of(new ValueClaimCondition("tid", "72f988bf"), new PatternClaimCondition("oid", "a1b2.*")),
+									s -> s.getSetting(NamespaceClientSettingNames.WORKLOAD_CONDITIONS)));
+		} finally {
+			context.deleteFrom(OAUTH_APPLICATIONS).where(OAUTH_APPLICATIONS.ID.eq(id)).execute();
+		}
 	}
 
 	static Consumer<RegisteredClient> assertClientSettings(long namespace, NamespaceClientType type) {

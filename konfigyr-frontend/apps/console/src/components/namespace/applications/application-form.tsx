@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormattedMessage } from 'react-intl';
 import { createFormHook, createFormHookContexts } from '@tanstack/react-form';
@@ -28,8 +28,16 @@ import {
   CreateNamespaceApplicationLabel,
   UpdateNamespaceApplicationLabel,
 } from '@konfigyr/components/namespace/applications/messages';
+import {
+  ClaimConditionsField,
+  emptyCondition,
+  toClaimCondition,
+  toConditionFormValue,
+  validateConditions,
+} from '@konfigyr/components/namespace/conditions/claim-conditions-field';
 import { ApplicationScopesField } from './application-scopes-field';
 
+import type { ConditionFormValue } from '@konfigyr/components/namespace/conditions/claim-conditions-field';
 import type {
   AgentApplicationSettings,
   CreateNamespaceApplication,
@@ -76,12 +84,6 @@ export const issuerUriSchema = z.string().superRefine((val, ctx) => {
   }
 });
 
-export const subjectPatternSchema = z.string().superRefine((val, ctx) => {
-  if (val && !val.trim()) {
-    ctx.addIssue({ code: 'custom', message: 'Subject pattern cannot be blank or whitespace' });
-  }
-});
-
 const baseApplicationSchema = z.object({
   name: z.string()
     .nonempty({ message: 'Application name can not be blank' })
@@ -94,7 +96,11 @@ const baseApplicationSchema = z.object({
   scopes: z.array(z.string()),
   redirectUris: z.array(z.string()),
   issuerUri: z.string(),
-  subjectPattern: z.string(),
+  conditions: z.array(z.object({
+    type: z.enum(['value', 'pattern']),
+    claim: z.string(),
+    value: z.string(),
+  })),
 });
 
 export function createApplicationSchema(type: NamespaceApplicationType) {
@@ -125,11 +131,50 @@ export function createApplicationSchema(type: NamespaceApplicationType) {
           ctx.addIssue({ code: 'custom', message: 'Issuer URI must be a valid URL', path: ['issuerUri'] });
         }
       }
-      if (data.subjectPattern && !data.subjectPattern.trim()) {
-        ctx.addIssue({ code: 'custom', message: 'Subject pattern cannot be blank or whitespace', path: ['subjectPattern'] });
-      }
+      validateApplicationConditions(data.conditions, ctx);
     }
   });
+}
+
+/** The claim that every workload application must have a condition for. */
+const SUBJECT_CLAIM = 'sub';
+
+/**
+ * Adds an issue to the validation context for every condition rule that a workload application violates.
+ * On top of the rules of every condition, an application needs a condition for the subject claim and can't
+ * have two conditions for the same claim.
+ */
+function validateApplicationConditions(conditions: Array<ConditionFormValue>, ctx: z.RefinementCtx) {
+  if (conditions.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'At least one claim condition is required', path: ['conditions'] });
+    return;
+  }
+
+  validateConditions(conditions, ctx);
+
+  const claims = new Set<string>();
+
+  conditions.forEach(({ claim }, index) => {
+    const name = claim.trim();
+
+    if (name && claims.has(name)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Claim is already used by another condition',
+        path: ['conditions', index, 'claim'],
+      });
+    }
+
+    claims.add(name);
+  });
+
+  if (!claims.has(SUBJECT_CLAIM)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `A condition for the '${SUBJECT_CLAIM}' claim is required`,
+      path: ['conditions'],
+    });
+  }
 }
 
 // ─── Extended form hook ───────────────────────────────────────────────────────
@@ -281,18 +326,27 @@ function ApplicationIssuerUriField() {
   );
 }
 
-function ApplicationSubjectPatternField() {
+function ApplicationConditionsFormField() {
+  const field = useFieldContext<Array<ConditionFormValue>>();
+  const form = useFormContext();
+
   return (
-    <FormControl
-      label={<FormattedMessage
-        defaultMessage="Subject pattern"
-        description="Label for the workload subject pattern field"
+    <ClaimConditionsField
+      form={form}
+      field={field}
+      conditions={field.state.value}
+      legend={<FormattedMessage
+        defaultMessage="Claim conditions"
+        description="Label for the claim conditions field group of a workload application"
       />}
       description={<FormattedMessage
-        defaultMessage="Optional pattern to restrict which token subjects are accepted."
-        description="Help text for the workload subject pattern field"
+        defaultMessage="All conditions must be satisfied by the claims of the incoming token. A condition for the sub claim is required."
+        description="Help text for the claim conditions field of a workload application"
       />}
-      render={<FormInput placeholder="repo:owner/name:ref:refs/heads/main" />}
+      emptyMessage={<FormattedMessage
+        defaultMessage="No claim conditions defined yet. A workload application requires at least one condition, including one for the sub claim."
+        description="Empty state shown in the claim conditions field when no conditions have been added"
+      />}
     />
   );
 }
@@ -312,7 +366,7 @@ const { useAppForm: useApplicationForm } = createFormHook({
     ScopesField: ApplicationScopesFormField,
     RedirectUrisField: ApplicationRedirectUrisField,
     IssuerUriField: ApplicationIssuerUriField,
-    SubjectPatternField: ApplicationSubjectPatternField,
+    ConditionsField: ApplicationConditionsFormField,
   },
   formComponents: {
     Submit: SubmitButton,
@@ -349,7 +403,7 @@ const buildPayload = (
     expiresAt: string;
     redirectUris: Array<string>;
     issuerUri: string;
-    subjectPattern: string;
+    conditions: Array<ConditionFormValue>;
   },
 ): CreateNamespaceApplication => {
   const base = {
@@ -367,7 +421,7 @@ const buildPayload = (
       settings: {
         type: 'workload',
         issuerUri: value.issuerUri,
-        subjectPattern: value.subjectPattern || undefined,
+        conditions: value.conditions.map(toClaimCondition),
       },
     };
   }
@@ -383,6 +437,7 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
   handleSubmit: (namespaceApplication: CreateNamespaceApplication) => void | Promise<void>;
 }) {
   const errorNotification = useErrorNotification();
+  const pending = useRef(false);
 
   const schema = useMemo(() => createApplicationSchema(type), [type]);
 
@@ -395,7 +450,9 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
       expiresAt: extractApplicationExpiryDate(namespaceApplication?.expiresAt),
       redirectUris: agentSettings?.redirectUris ?? [''],
       issuerUri: workloadSettings?.issuerUri ?? '',
-      subjectPattern: workloadSettings?.subjectPattern ?? '',
+      conditions: namespaceApplication
+        ? (workloadSettings?.conditions ?? []).map(toConditionFormValue)
+        : [emptyCondition(SUBJECT_CLAIM)],
     };
   }, [namespaceApplication]);
 
@@ -405,10 +462,18 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
       onSubmit: schema,
     },
     onSubmit: async ({ value }) => {
+      if (pending.current) {
+        return;
+      }
+
+      pending.current = true;
+
       try {
         await handleSubmit(buildPayload(type, value));
       } catch (error) {
         return errorNotification(error);
+      } finally {
+        pending.current = false;
       }
     },
   });
@@ -439,9 +504,9 @@ export function NamespaceApplicationForm({ namespace, namespaceApplication, type
               children={(field) => <field.IssuerUriField />}
             />
             <form.AppField
-              name="subjectPattern"
-              validators={{ onBlur: subjectPatternSchema }}
-              children={(field) => <field.SubjectPatternField />}
+              name="conditions"
+              mode="array"
+              children={(field) => <field.ConditionsField />}
             />
           </>
         )}

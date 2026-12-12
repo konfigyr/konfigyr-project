@@ -1,15 +1,21 @@
 package com.konfigyr.identity.authorization.issuer;
 
+import com.konfigyr.security.ClaimCondition;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -27,6 +33,13 @@ import java.util.Set;
  *                resolves the endpoint via OIDC discovery ({@code /.well-known/openid-configuration})
  * @param allowedAudiences set of accepted {@code aud} claim values; an empty set
  *                          disables audience validation for this issuer
+ * @param conditions conditions that the claims of subject tokens must satisfy in addition to the
+ *                   conditions of the OAuth2 client; they don't replace the conditions of the client,
+ *                   which every client of this issuer must still define
+ * @param maxTokenAge maximum age of a subject token, measured from its {@code iat} claim; when {@code null}
+ *                    the age of subject tokens is not limited
+ * @param allowedAlgorithms JWS algorithms that subject tokens may be signed with; never empty, the
+ *                          built-in issuers and issuers without a setting use {@code RS256}
  * @author Vladimir Spasic
  * @since 1.0.0
  */
@@ -36,7 +49,10 @@ public record TrustedIssuerRegistration(
 		String issuerUri,
 		String name,
 		@Nullable String jwksUri,
-		Set<String> allowedAudiences
+		Set<String> allowedAudiences,
+		List<ClaimCondition> conditions,
+		@Nullable Duration maxTokenAge,
+		Set<SignatureAlgorithm> allowedAlgorithms
 ) implements Serializable {
 
 	@Serial
@@ -47,6 +63,11 @@ public record TrustedIssuerRegistration(
 		Assert.hasText(issuerUri, "Trusted issuer URI must not be blank");
 		Assert.hasText(name, "Trusted issuer name must not be blank");
 		allowedAudiences = Set.copyOf(allowedAudiences);
+		conditions = List.copyOf(conditions);
+		Assert.isTrue(maxTokenAge == null || maxTokenAge.isPositive(),
+				"Trusted issuer maximum token age must be positive");
+		Assert.notEmpty(allowedAlgorithms, "Trusted issuer allowed algorithms must not be empty");
+		allowedAlgorithms = Set.copyOf(allowedAlgorithms);
 	}
 
 	/**
@@ -72,7 +93,10 @@ public record TrustedIssuerRegistration(
 				.issuerUri(registration.issuerUri())
 				.name(registration.name())
 				.jwksUri(registration.jwksUri())
-				.allowedAudiences(registration.allowedAudiences());
+				.allowedAudiences(registration.allowedAudiences())
+				.conditions(registration.conditions())
+				.maxTokenAge(registration.maxTokenAge())
+				.allowedAlgorithms(registration.allowedAlgorithms());
 	}
 
 	/**
@@ -89,6 +113,9 @@ public record TrustedIssuerRegistration(
 		@Nullable private String name;
 		@Nullable private String jwksUri;
 		private final Set<String> allowedAudiences = new HashSet<>();
+		private final List<ClaimCondition> conditions = new ArrayList<>();
+		@Nullable private Duration maxTokenAge;
+		private final Set<SignatureAlgorithm> allowedAlgorithms = EnumSet.noneOf(SignatureAlgorithm.class);
 
 		private Builder(String id) {
 			Assert.hasText(id, "Trusted issuer registration identifier must not be blank");
@@ -168,13 +195,71 @@ public record TrustedIssuerRegistration(
 		}
 
 		/**
+		 * Adds a single condition that the claims of subject tokens must satisfy. May be called
+		 * multiple times to accumulate more than one condition.
+		 *
+		 * @param condition the condition to be added, must not be {@code null}
+		 * @return this builder
+		 */
+		public Builder condition(ClaimCondition condition) {
+			Assert.notNull(condition, "Trusted issuer condition must not be null");
+			this.conditions.add(condition);
+			return this;
+		}
+
+		/**
+		 * Adds all the given conditions that the claims of subject tokens must satisfy.
+		 *
+		 * @param conditions the conditions to be added, or {@code null} to add none
+		 * @return this builder
+		 */
+		public Builder conditions(@Nullable Collection<? extends ClaimCondition> conditions) {
+			if (conditions != null) {
+				conditions.forEach(this::condition);
+			}
+			return this;
+		}
+
+		/**
+		 * Sets the maximum age of subject tokens, measured from their {@code iat} claim.
+		 * <p>
+		 * When not set or set to {@code null}, the age of subject tokens is not limited.
+		 *
+		 * @param maxTokenAge the maximum token age, must be positive, or {@code null} for no limit
+		 * @return this builder
+		 */
+		public Builder maxTokenAge(@Nullable Duration maxTokenAge) {
+			this.maxTokenAge = maxTokenAge;
+			return this;
+		}
+
+		/**
+		 * Replaces the JWS algorithms that subject tokens may be signed with.
+		 * <p>
+		 * When none is specified, only {@link SignatureAlgorithm#RS256} is allowed.
+		 *
+		 * @param allowedAlgorithms the allowed algorithms, or {@code null} to clear
+		 * @return this builder
+		 */
+		public Builder allowedAlgorithms(@Nullable Collection<SignatureAlgorithm> allowedAlgorithms) {
+			this.allowedAlgorithms.clear();
+			if (allowedAlgorithms != null) {
+				this.allowedAlgorithms.addAll(allowedAlgorithms);
+			}
+			return this;
+		}
+
+		/**
 		 * Builds and returns the {@link TrustedIssuerRegistration}.
 		 *
 		 * @return the registration
-		 * @throws IllegalArgumentException if {@code issuerUri} or {@code name} are not set or blank
+		 * @throws IllegalArgumentException if {@code issuerUri} or {@code name} are not set or blank, or if the
+		 *         maximum token age is not positive
 		 */
 		public TrustedIssuerRegistration build() {
-			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences);
+			return new TrustedIssuerRegistration(id, issuerUri, name, jwksUri, allowedAudiences,
+					conditions, maxTokenAge,
+					allowedAlgorithms.isEmpty() ? EnumSet.of(SignatureAlgorithm.RS256) : allowedAlgorithms);
 		}
 
 	}

@@ -101,7 +101,7 @@ class ServiceManifestsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ServiceEvent.Released.class)
-				.matching(ServiceEvent.Released::get, service);
+				.matchingValue(ServiceEvent.Released::get, service);
 	}
 
 	@Test
@@ -158,7 +158,7 @@ class ServiceManifestsTest extends AbstractIntegrationTest {
 
 		events.assertThat()
 				.contains(ServiceEvent.ReleaseFailed.class)
-				.matching(ServiceEvent.ReleaseFailed::errors, completed.errors());
+				.matchingValue(ServiceEvent.ReleaseFailed::errors, completed.errors());
 	}
 
 	@Test

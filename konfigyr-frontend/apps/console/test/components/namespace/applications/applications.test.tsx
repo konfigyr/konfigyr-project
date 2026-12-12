@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { HttpResponse, http } from 'msw/http';
+import { server } from '@konfigyr/test/helpers/server';
 import { renderComponentWithRouter } from '@konfigyr/test/helpers/router';
 import { applications, namespaces } from '@konfigyr/test/helpers/mocks';
 import { cleanup, waitFor } from '@testing-library/react';
@@ -73,5 +75,28 @@ describe('components | namespace | applications | <NamespaceApplications/>', () 
     );
 
     expect(getByText('Workload Identity')).toBeInTheDocument();
+  });
+
+  test('should request the page from the pageable and render the pagination', async () => {
+    const requested = vi.fn();
+
+    server.use(
+      http.get('http://localhost/api/namespaces/:slug/applications', ({ request }) => {
+        requested(Object.fromEntries(new URL(request.url).searchParams));
+
+        return HttpResponse.json({
+          data: [applications.konfigyr],
+          metadata: { size: 5, number: 2, total: 12, pages: 3 },
+        });
+      }),
+    );
+
+    const result = renderComponentWithRouter(
+      <NamespaceApplications namespace={namespaces.konfigyr} pageable={{ page: 2, size: 5 }} />,
+    );
+
+    expect(await result.findByText('konfigyr test')).toBeInTheDocument();
+    expect(requested).toHaveBeenCalledWith({ page: '2', size: '5' });
+    expect(result.getByRole('link', { name: '3' })).toBeInTheDocument();
   });
 });

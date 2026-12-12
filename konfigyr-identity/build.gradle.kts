@@ -10,11 +10,11 @@ val extension = the<KonfigyrBuildExtension>()
 dependencies {
     implementation(project(":konfigyr-core"))
     implementation(project(":konfigyr-data"))
+    implementation(project(":konfigyr-http"))
     implementation(project(":konfigyr-mail"))
 
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-mail")
-    implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-authorization-server")
@@ -28,13 +28,9 @@ dependencies {
 
     implementation("org.springframework.retry:spring-retry")
 
-    implementation("org.apache.httpcomponents.client5:httpclient5")
-
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.thymeleaf.extras:thymeleaf-extras-springsecurity6")
     implementation("nz.net.ultraq.thymeleaf:thymeleaf-layout-dialect")
-
-    implementation("com.konfigyr:konfigyr-crypto-jose")
 
     implementation(libs.bouncy.castle.provider)
 
@@ -86,6 +82,12 @@ tasks.named("processResources") { dependsOn("rollup") }
 tasks.named<BootBuildImage>("bootBuildImage") {
     imageName.set(extension.dockerImageTag)
     imagePlatform.set(extension.dockerImagePlatform)
+    builder.set(extension.dockerImageBuilder)
+    buildpacks.set(listOf(
+        "urn:cnb:builder:paketo-buildpacks/java",
+        "docker.io/paketobuildpacks/health-checker"
+    ))
+    environment.put("BP_HEALTH_CHECKER_ENABLED", "true")
 
     docker {
         publishRegistry {

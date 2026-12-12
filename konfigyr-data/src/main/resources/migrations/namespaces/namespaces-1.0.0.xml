@@ -581,8 +581,16 @@
 				<constraints nullable="true" />
 			</column>
 
-			<column name="custom_claims" type="jsonb">
+			<column name="claim_conditions" type="jsonb" remarks="Claim conditions that subject tokens must satisfy, as a JSON array of conditions.">
 				<constraints nullable="true" />
+			</column>
+
+			<column name="max_token_age" type="bigint" remarks="Maximum age of a subject token in seconds, measured from its iat claim. No limit when null.">
+				<constraints nullable="true" />
+			</column>
+
+			<column name="allowed_algorithms" type="jsonb" defaultValue="[&quot;RS256&quot;]" remarks="JWS signature algorithms that subject tokens of this issuer may be signed with.">
+				<constraints nullable="false" />
 			</column>
 
 			<column name="created_at" type="timestamptz" defaultValue="NOW()">

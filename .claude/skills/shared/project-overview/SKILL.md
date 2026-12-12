@@ -49,6 +49,8 @@ provider. Google and SAML are not implemented.
 Key responsibilities:
 - Delegates authentication to external providers; never stores credentials itself
 - Maps external user identities to local `Account` records
+- Stores OAuth2 authorizations as a principal reference (`ACCOUNT` or `CLIENT`) that is resolved again on read, never a
+  serialized authentication (see `spring-security-oauth2`)
 - Issues PS256-signed JWT access tokens and ID tokens (ES256 is only used to *verify* tokens from
   trusted external issuers, never for Konfigyr-issued tokens)
 - Exposes standard OIDC endpoints: JWKS (`/oauth/jwks`), discovery (`.well-known`), userinfo
@@ -135,6 +137,33 @@ Two deliberate exceptions to "modules communicate via events, never direct depen
 - `Dashboards` (`namespace/dashboard`) reads `VAULT_CHANGE_REQUESTS`/`VAULT_PROPERTIES` (owned by `vault`)
   and `ARTIFACTS` (owned by `artifactory`) directly via jOOQ to build a cross-module summary, rather than
   calling those modules' service interfaces.
+
+## HTTP Module: Outbound Requests (`konfigyr-http`)
+
+`konfigyr-http` is a Gradle module (not a business domain) that is used by both `konfigyr-api` and
+`konfigyr-identity`. It owns the HTTP client dependencies (`api` scope) and all outbound HTTP configuration.
+
+- The imperative HTTP client must be the **Apache HTTP client**. `HttpAutoConfiguration` fails application startup
+  when another client factory is configured (e.g. `spring.http.clients.imperative.factory=jdk`). `RestClient` and
+  `RestTemplate` built from Spring Boot builders share the client.
+  Clients created with `RestClient.create()` or `RestClient.builder()` directly are **not** covered.
+- Outbound policies (`OutboundPolicy`, `OutboundPolicyValidator`) protect against SSRF. Properties are bound to
+  `HttpProperties` under `konfigyr.http.outbound`: `presets`, `schemas` (default `https` only),
+  `allowed-addresses` and `blocked-addresses`. Defaults permit only external HTTPS addresses.
+- Pool properties are bound under `konfigyr.http.pool`: `max-connections` (25) and `max-connections-per-route` (5),
+  which match the Apache defaults, and the optional `time-to-live`, `validate-after-inactivity` and
+  `evict-idle-after` durations. The values are validated (limits 1–1000, per-route not above total, durations
+  within 1s–24h) and out-of-bounds values fail startup. Each injected `RestClient.Builder` still gets its own pool with these settings.
+- Address policy is enforced by the client's DNS resolver (`InetAddressFilter`) on every connection, so it covers
+  redirects and DNS rebinding. A filtered host fails with `FilteredHostException`, an unchecked exception.
+- Scheme policy is enforced by an Apache `ExecChainHandler` registered before the connect step, so it also
+  covers every redirect hop. A rejected request fails with a `ProtocolException`, which `RestClient` surfaces as a
+  `ResourceAccessException`.
+- Use `OutboundPolicyValidator` for save-time checks of user supplied URLs. It resolves the host, so it is a
+  point-in-time check and does not replace the connection-time enforcement.
+- `DefaultNamespaceManager` validates the `issuerUri` and `jwksUri` of a trusted issuer definition on create and
+  update (also for presets) and throws the unchecked `BindingResultException` (`hateoas`), which is returned
+  as a `400` with field errors. JWKS keys are fetched through the policed `RestClient` of the identity registry.
 
 ## KMS Domain: Key Hierarchy and Lifecycle
 
@@ -309,8 +338,199 @@ CLAUDE.md's top-level domain table.
 | `Namespace` | Aggregate root — `id`, `slug`, `name`, `description`, `avatar`, `createdAt`, `updatedAt`. No status/lifecycle field. |
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
-| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences`, `customClaims` (name → expected value assertions). Created via `NamespaceTrustedIssuerDefinition`. |
+| `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `claimConditions` (list of `ClaimCondition`, enforced by the IdP during token exchange, see *Trusted Issuer Claim Conditions*), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*), `allowedAlgorithms` (non-empty set of Spring `SignatureAlgorithm`, default `RS256`, see *Trusted Issuer Signature Algorithms*). Created via `NamespaceTrustedIssuerDefinition`. |
 | `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
+
+### Trusted Issuer Audiences
+
+Every namespace trusted issuer must have at least one allowed audience. `TrustedIssuersController` rejects a missing,
+empty or blank `allowedAudiences` with a 400 on create and update, and `NamespaceTrustedIssuerDefinition` asserts it.
+`NamespaceTrustedIssuerRepository` (`konfigyr-identity`) fails closed for stored issuers without an audience: the
+lookup throws `invalid_client`. A token whose `aud` matches none of the allowed audiences is reported as
+`invalid_request`.
+
+### Trusted Issuer Token Age
+
+A trusted issuer may limit the age of the subject tokens it accepts through the nullable `maxTokenAge`, stored in seconds
+in `namespace_trusted_issuers.max_token_age`. `null` means no limit, which is the default for existing issuers. The REST API accepts and returns it as an ISO-8601 duration (for example `PT24H`) and
+rejects a non-positive value with a 400.
+
+`NimbusTrustedIssuerRegistry.buildDecoder` adds a `TokenAgeValidator` only when the registration has a `maxTokenAge`.
+The registration is read on each lookup, so a change applies without a restart. The validator measures the age from `iat`:
+
+- A token without `iat` is rejected.
+- A token whose `iat` lies more than 60 seconds in the future is rejected, up to 60 seconds is tolerated.
+- A token older than `maxTokenAge` is rejected.
+
+A failure is reported as `invalid_request`, like every other subject token validation failure, and never includes the
+maximum age or the timestamps of the token. Azure caches managed identity tokens for about 24 hours, Google for about an
+hour and AWS for minutes, so choose the limit per issuer accordingly.
+
+### Trusted Issuer Signature Algorithms
+
+A trusted issuer lists the JWS algorithms its subject tokens may be signed with in `allowedAlgorithms`, stored as a jsonb
+array in `namespace_trusted_issuers.allowed_algorithms` (not null, default `["RS256"]`). Only the values of Spring's
+`SignatureAlgorithm` are accepted (RS, PS and ES with 256, 384 or 512 bits), so `none`, HMAC algorithms and unknown names
+can't be stored. The REST API accepts and returns it as an array of algorithm names, for example `["RS256","ES384"]`.
+It is required on create and update: a missing or empty array, a `null` element and an unsupported name are rejected with a 400.
+
+`NimbusTrustedIssuerRegistry.buildDecoder` passes the algorithms to the JWT decoder, so only keys that match one of
+them can verify a token. A token signed with any other algorithm, including `none` and HMAC, is rejected as
+`invalid_request`. The registration is read on each lookup, so a change applies without a restart. AWS, for example, can sign
+with `ES384`, so such an issuer needs it added explicitly.
+
+### Trusted Issuer Claim Conditions
+
+A trusted issuer restricts the subject tokens it accepts with a list of `ClaimConditionDefinition`s, the same type that workload
+applications use (see *Workload Client Claim Conditions*). They are stored as a jsonb array in
+`namespace_trusted_issuers.claim_conditions` and all of them must be satisfied. The REST API accepts and returns them as
+`claimConditions`, for example `{"claimConditions":[{"type":"value","claim":"environment","value":"production"}]}`, with at
+most 20 conditions. The registered claims `iss`, `exp`, `nbf` and `iat` (`ClaimCondition.RESERVED_CLAIMS`) can't be used:
+the JWT decoder converts them to non-text types and the default validators already verify them. `aud` stays allowed, but
+`allowedAudiences` is the intended way to constrain audiences.
+
+Unlike an application, an issuer may have several conditions on the same claim. To require several values of one claim use
+a `CompositeClaimCondition` with the `all` operator, and to accept one of several values use the `any` operator.
+
+An invalid condition is rejected by Bean Validation of the `ClaimConditionDefinition`, as a 400 whose error points to the
+field, for example `claimConditions[1].pattern`. The definition is the only JSON form of a condition, the `ClaimCondition`
+classes are created from it with `toCondition()`.
+
+`konfigyr-identity` reads the definitions and creates the conditions of the `TrustedIssuerRegistration` and
+`NimbusTrustedIssuerRegistry.buildDecoder` validates them with the conditions of the client in one
+`ClaimConditionValidator`. A failure is reported as `invalid_request` with the description
+`Invalid subject_token: Subject token claim '{claim}' does not satisfy the required condition`.
+It names the claim and never includes the expected value. An issuer without conditions is not affected.
+The conditions of the issuer do **not** count for the rule that every workload client needs a condition of its own.
+
+### Trusted Issuer Presets
+
+Registering a trusted issuer for a cloud provider means knowing its issuer, key URL and the audience to use. A preset
+(`com.konfigyr.namespace.preset`) lets an admin enter only the provider-specific values, for example the Azure tenant,
+and creates a regular trusted issuer from them. It is a shortcut for the normal create, so the usual rules still
+apply, such as the required audience. Presets live in the API so that on-premise installs get them too.
+
+A preset declares its inputs as `TrustedIssuerPreset.Input`s. An input that is a condition on a claim names that `claim`
+and the `conditionTypes` (`value`, `pattern`) that its value can become, so the console can offer the right controls. An
+input without a claim, such as the audience, is used by the preset for something else. The apply request sends a
+`{value, type}` per input and `TrustedIssuerPresets` rejects a type that the input does not allow with a 400.
+`InputValue.toClaimConditionDefinition(claim)` creates the value or pattern `ClaimConditionDefinition` for the supplied value.
+
+A preset is only available when the properties it needs are set (`TrustedIssuerPresetProperties`). Otherwise it is
+not listed and applying it responds with a 404. The endpoints are in `TrustedIssuersController`. The behavior of a
+preset, such as what it validates and which issuer it creates, is in its own class, for example
+`AzureTrustedIssuerPreset`. Adding a provider means adding a `TrustedIssuerPreset` and its properties.
+
+For Azure, the Konfigyr app registration must issue v2.0 tokens. That is configured in Azure and not by Konfigyr.
+
+The GitHub Actions preset (`GitHubTrustedIssuerPreset`) needs no configuration. It limits the issuer to workflows of the
+entered owner through the `repository_owner` claim, and a restriction to one repository is a condition of the workload client.
+The GitLab preset (`GitLabTrustedIssuerPreset`) needs no configuration either. Its inputs are the instance URL, the namespace
+path and the audience, and it limits the issuer to pipelines of that group through the `namespace_path` claim. It is the only
+preset whose claim input also allows a `pattern`, which lets one issuer cover several groups or subgroups. A pattern is
+only checked for being a valid regular expression. The GitHub and Azure inputs stay exact values: the GitHub audience is
+derived from the owner, so it can't be a pattern.
+
+The console creates trusted issuers at `/namespace/$namespace/trusted-issuers/create`, where the search params are the
+chosen step: none for the selection, `manual=true` for the full form, or `preset=<id>` for a preset. The preset cards and the
+preset form come only from `GET .../presets`, so a new provider needs no frontend change. The only input type the console
+validates is `GUID`, and only for an exact value; any other type is a plain text input checked by the API. An input that
+allows both condition types gets a type selector. The API reports an invalid preset input as a
+400 without a pointer, which the console shows next to the preset's only input. The trusted issuer and application lists
+are paged through the `page` and `size` search params. Editing at `.../trusted-issuers/$id` uses the manual form for every
+issuer, including one that was created from a preset, and the maximum token age is entered in minutes (the API stores an
+ISO-8601 duration). Deleting a trusted issuer is not in the console yet.
+
+The trusted issuer form and the workload application form share one conditions editor
+(`components/namespace/conditions/claim-conditions-field.tsx`). A row is an exact value, a pattern, or an `all` or `any`
+row with a list of entries. The editor enforces no rule about which claims must be present: the application form adds the
+required `sub` condition, the duplicate claim rule and the at least one condition rule, while the issuer form allows any
+number of conditions, even none.
+
+#### Trusted Issuer Consent
+
+A preset that implements `ConsentingTrustedIssuerPreset<C, P>` can create its issuer through a consent flow of
+its provider. `C` is the consent (`TrustedIssuerConsent`: `namespace`, `account`, `name`) that is stored while the
+customer is at the provider, and `P` is the type of the parameters that the provider sends back. The preset has
+three steps: `prepare` creates the consent, `start` returns the consent page URI for the state, and `complete`
+turns the returned parameters into a `NamespaceTrustedIssuerDefinition`.
+
+`ConsentingTrustedIssuerController` runs the flow around those steps:
+
+- `POST /namespaces/{slug}/trusted-issuers/presets/{preset}/consent` (`isAdmin` and `WRITE_NAMESPACES`, user
+  accounts only) takes the issuer `name`, stores the consent in the `TokenStore` (type
+  `trusted-issuer-consent:{preset}`, 10 minutes, single use) and returns the `consentUri`.
+- The provider redirects to a fixed console page, which sends `{state, parameters}` to
+  `POST /trusted-issuers/presets/{preset}/consent` with the user's token. The path has no namespace, because the
+  redirect URI must be fixed. The namespace comes from the consent.
+- The callback reads the state without using it up, checks that the payload is the consent type `C` of the
+  preset, that the caller started the flow and is still a namespace admin. Only then it redeems the state, so a
+  leaked state can't be used up by another account. The redeem and the issuer creation share one transaction, so a
+  failed attempt keeps the state usable. Any state problem responds with a 400. It converts `parameters` to `P`, calls `complete` and creates an active issuer (409 if it already
+  exists). It returns the issuer with the namespace slug.
+- A preset that does not implement the interface responds with a 404. `TrustedIssuersController` adds a `consent`
+  link to the descriptor of every preset that does.
+- Nothing is stored before the consent is granted, so an abandoned flow leaves only an unused state token.
+
+The Azure preset supports the flow through `ConsentingAzureTrustedIssuerPreset`. Azure accepts tokens for the
+Konfigyr application only after its service principal exists in the customer tenant, and the admin consent creates
+it. `TrustedIssuerPresets` registers it instead of the plain Azure preset when
+`konfigyr.namespace.presets.azure.consent-redirect-uri` is set; that URI must be registered on the Konfigyr Azure
+application. The consent page is `konfigyr.namespace.presets.azure.consent-endpoint` (default
+`https://login.microsoftonline.com/organizations/adminconsent`), so the admin picks the tenant there, and Microsoft
+Entra ID returns the `tenant` or an `error`. Only standard OAuth 2.0 error codes are repeated in the 400 message;
+any other value is reported as an unknown error. Without the redirect URI, the customer runs
+`az ad sp create --id <clientId>` and uses the plain preset.
+
+The console offers the flow on the preset step of `/namespace/$namespace/trusted-issuers/create` when the preset
+has a `consent` link: a name field and a "Continue to {provider}" button, with the preset form in a collapsed
+section as a fallback. Before the redirect it stores the namespace slug in `sessionStorage`
+(`rememberConsentNamespace`), because the provider does not send it back. The redirect URI is the console page
+`/trusted-issuers/presets/$preset/consent`. It reads the raw query string, shows a provider `error` without calling
+the API, and otherwise posts `state` and the other parameters once (`useCompleteTrustedIssuerConsent`). On success it
+replaces the history entry with the namespace's trusted issuer list. A 400, 403, 404 or 409 gets its own message,
+with links back to the stored namespace when it is known.
+
+### Workload Client Claim Conditions
+
+`NamespaceApplicationSettings.WorkloadSettings` (`konfigyr-core`) binds a `WORKLOAD` client to its trusted issuer
+(`issuerUri`) and to a list of `ClaimCondition`s on the claims of the subject token. All the conditions must be satisfied.
+The former `subjectPattern` setting was removed: a restriction on the subject is a `PatternClaimCondition` on `sub`.
+
+The applications API (`ApplicationsController`) accepts and returns the `conditions` as part of `settings`. The rules
+for them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
+
+`ClaimCondition` (`com.konfigyr.security`) is a small interface: `claim()` is the claim path and `matches(Collection<String>)`
+tests the text values that the claim carries. `ValueClaimCondition` (exact, case-sensitive), `PatternClaimCondition`
+(regular expression that must match the whole value, case-sensitive unless `(?i)` is used) and `CompositeClaimCondition`
+are registered for JSON (`type`: `value`, `pattern` or `composite`), so only they can be stored or submitted by clients.
+The reserved claims (`iss`, `exp`, `nbf`, `iat`) can't be used.
+
+`CompositeClaimCondition` combines value and pattern conditions on one claim with the `all` or `any` operator. It is flat:
+it holds 1 to 20 conditions, each of them must apply to the claim of the composite, and it can't contain another composite.
+With `all` an array claim must satisfy every condition through one of its elements, which is how a token must carry
+all of several values. With `any` one satisfied condition is enough.
+
+`ClaimConditionValidator<T extends ClaimAccessor & OAuth2Token>` is an `OAuth2TokenValidator` that resolves each path and
+tests the value:
+
+- The path is first looked up as a claim name, so names with dots, such as URLs, work as they are. Otherwise it is
+  resolved through nested claims, where each claim name along the path may contain dots,
+  for example `https://sts.amazonaws.com/.principal_tags.team`.
+- A claim that the token doesn't carry never satisfies its condition.
+- The resolved claim is converted to the text values that it carries, once, by the validator: a string, number,
+  boolean, URI or URL claim carries its text, an array claim carries the text of its scalar elements and any other value
+  is ignored. A claim without such a value never satisfies a condition.
+- A value or pattern condition on an array claim is satisfied when one of its values matches.
+- A failure is an `invalid_request` error that names the claim and never includes the expected value.
+
+`RegisteredNamespaceClientRepository` stores `conditions()` in the client settings under
+`NamespaceClientSettingNames.WORKLOAD_CONDITIONS`. `TrustedIssuerRegistry.get(RegisteredClient)` reads the namespace,
+issuer URI and conditions from the client, and `NimbusTrustedIssuerRegistry` adds the client conditions and the issuer
+conditions to the decoder. It fails with `invalid_client` when the client has no condition, whatever the issuer defines.
+
+There are no built-in issuers. A workload client is trusted only through an active issuer that its namespace registered,
+so an issuer URI without one, including GitHub Actions and GitLab, fails with `invalid_client`.
 
 ### NamespaceClientType: Three OAuth2 Client Shapes
 
@@ -428,6 +648,17 @@ GET/POST /namespaces/{slug}/trusted-issuers
 GET      /namespaces/{slug}/trusted-issuers/{id}
 PUT      /namespaces/{slug}/trusted-issuers/{id}
 DELETE   /namespaces/{slug}/trusted-issuers/{id}
+GET      /namespaces/{slug}/trusted-issuers/presets        available presets
+GET      /namespaces/{slug}/trusted-issuers/presets/{id}   one preset
+POST     /namespaces/{slug}/trusted-issuers/presets/{id}   create an issuer from a preset
+```
+
+`ConsentingTrustedIssuerController` — `WRITE_NAMESPACES`, user accounts only; the callback checks the admin role
+against the namespace of the stored consent:
+
+```
+POST     /namespaces/{slug}/trusted-issuers/presets/{id}/consent   start the consent of a consenting preset
+POST     /trusted-issuers/presets/{id}/consent                     complete the consent, creates the issuer
 ```
 
 `DashboardController`:
@@ -497,6 +728,18 @@ POST   /namespaces/{namespace}/services/{service}/changes/{number}/merge        
 `submit` → `review`/approve → `merge`), and `IMMUTABLE` (no changes permitted at all). Note the workflow
 direction: it's the direct **apply** step that's skipped for `PROTECTED` profiles — `merge` is what makes
 an approved change request authoritative, and is always required to actually apply a submitted change.
+
+### Config Endpoint
+
+```
+GET    /configs/{service}/{profiles}[/{label}]    READ_PROFILES, Basic or Bearer
+```
+
+`VaultEnvironmentController` serves the Spring Cloud Config compatible environment. The route has no namespace,
+so it comes from the principal's `NamespacedPrincipal.getNamespaceId()`. Basic clients are namespace
+applications (`client_id` and secret). Bearer clients present a Konfigyr JWT with a `kfg-` subject and the
+`namespace` claim, for example a workload token. Both need `READ_PROFILES`, and user-account tokens are refused
+with 403 by `PrincipalTypeAuthorizationManager`. A service slug that exists only in another namespace returns 404.
 
 ### Audit Endpoints
 
@@ -580,6 +823,7 @@ pathless `_authenticated` layout; `/auth/*`, `/api/$`, and `/error` do not.
 /namespace/$namespace/groups[/create|/$groupId[/edit]]     RBAC groups
 /namespace/$namespace/invitations                          Pending invitations
 /namespace/$namespace/applications[/create|/$id]           OAuth2 client applications
+/namespace/$namespace/trusted-issuers[/create|/$id]         Workload identity trusted issuers (list, create from a preset or manually, edit)
 /namespace/$namespace/audit                                Audit log
 /namespace/$namespace/kms[/create|/$keyset]                Keysets
 /namespace/$namespace/services/$service                    Service detail/settings/create-profile

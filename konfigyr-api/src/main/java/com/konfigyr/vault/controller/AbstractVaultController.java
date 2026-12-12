@@ -1,5 +1,6 @@
 package com.konfigyr.vault.controller;
 
+import com.konfigyr.entity.EntityId;
 import com.konfigyr.namespace.*;
 import com.konfigyr.vault.Profile;
 import com.konfigyr.vault.ProfileManager;
@@ -22,6 +23,12 @@ abstract class AbstractVaultController {
 	Namespace lookupNamespace(String namespaceSlug) {
 		return namespaces.findBySlug(namespaceSlug).orElseThrow(
 				() -> new NamespaceNotFoundException(namespaceSlug)
+		);
+	}
+
+	Namespace lookupNamespace(EntityId namespaceId) {
+		return namespaces.findById(namespaceId).orElseThrow(
+				() -> new NamespaceNotFoundException(namespaceId)
 		);
 	}
 

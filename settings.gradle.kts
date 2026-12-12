@@ -20,6 +20,7 @@ include(
     "konfigyr-core",
     "konfigyr-data",
     "konfigyr-frontend",
+    "konfigyr-http",
     "konfigyr-identity",
     "konfigyr-jooq-extensions",
     "konfigyr-mail",

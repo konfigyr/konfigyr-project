@@ -3,7 +3,9 @@ package com.konfigyr.namespace;
 import com.konfigyr.data.PageableExecutor;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.hateoas.BindingResultException;
 import com.konfigyr.security.NamespaceClientId;
+import com.konfigyr.security.NamespaceClientType;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.support.Slug;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,8 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.DirectFieldBindingResult;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -64,6 +68,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 			.sortField("date", OAUTH_APPLICATIONS.UPDATED_AT)
 			.build();
 
+	private static final NamespaceApplicationValidator applicationValidator = new NamespaceApplicationValidator();
+
 	static final PageableExecutor trustedIssuersExecutor = PageableExecutor.builder()
 			.defaultSortField(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT.desc())
 			.sortField("name", NAMESPACE_TRUSTED_ISSUERS.NAME)
@@ -74,6 +80,7 @@ class DefaultNamespaceManager implements NamespaceManager {
 	private final PasswordEncoder passwordEncoder;
 	private final ApplicationEventPublisher publisher;
 	private final NamespaceConverters converters;
+	private final NamespaceTrustedIssuerValidator trustedIssuerValidator;
 
 	@NonNull
 	@Override
@@ -304,6 +311,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 			log.debug("Attempting to create namespace OAuth application from: {}", definition);
 		}
 
+		validateApplication(definition.type(), definition);
+
 		final NamespaceClientId clientId = NamespaceApplicationDefinition.generateClientId(definition);
 		final String clientSecret = clientId.type().requiresSecret() ?
 				NamespaceApplicationDefinition.generateClientSecret(clientId) : null;
@@ -353,6 +362,15 @@ class DefaultNamespaceManager implements NamespaceManager {
 		if (log.isDebugEnabled()) {
 			log.debug("Attempting to update namespace OAuth application with: [id={}, definition={}]", id, definition);
 		}
+
+		// the type of an application can't be changed, so the definition is validated against the stored type
+		final NamespaceClientType type = context.select(OAUTH_APPLICATIONS.TYPE)
+				.from(OAUTH_APPLICATIONS)
+				.where(OAUTH_APPLICATIONS.ID.eq(id.get()))
+				.fetchOptional(it -> it.get(OAUTH_APPLICATIONS.TYPE, converters.clientType()))
+				.orElseThrow(() -> new NamespaceApplicationNotFoundException(id));
+
+		validateApplication(type, definition);
 
 		final Record record = SettableRecord.of(context, OAUTH_APPLICATIONS)
 				.set(OAUTH_APPLICATIONS.NAME, definition.name())
@@ -474,6 +492,8 @@ class DefaultNamespaceManager implements NamespaceManager {
 			log.debug("Attempting to create namespace trusted issuer from: {}", definition);
 		}
 
+		validateTrustedIssuer(definition);
+
 		final NamespaceTrustedIssuer issuer;
 
 		try {
@@ -486,15 +506,19 @@ class DefaultNamespaceManager implements NamespaceManager {
 									.set(NAMESPACE_TRUSTED_ISSUERS.DESCRIPTION, definition.description())
 									.set(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI, definition.issuerUri())
 									.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
-									.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, true)
+									.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, definition.active() == null || definition.active())
 									.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, definition.allowedAudiences(), converters.stringList())
-									.set(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, definition.customClaims(), converters.stringMap())
+									.set(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, definition.claimConditions(), converters.claimConditions())
+									.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
+									.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, definition.allowedAlgorithms(), converters.algorithms())
 									.set(NAMESPACE_TRUSTED_ISSUERS.CREATED_AT, OffsetDateTime.now())
 									.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
 									.get()
 					)
 					.returning(NAMESPACE_TRUSTED_ISSUERS.fields())
 					.fetchOne(this::toTrustedIssuer);
+		} catch (DuplicateKeyException ex) {
+			throw new NamespaceTrustedIssuerExistsException(definition, ex);
 		} catch (DataIntegrityViolationException ex) {
 			throw new NamespaceNotFoundException(namespace.id());
 		}
@@ -520,20 +544,34 @@ class DefaultNamespaceManager implements NamespaceManager {
 			log.debug("Attempting to update namespace trusted issuer with: [id={}, definition={}]", id, definition);
 		}
 
-		final NamespaceTrustedIssuer issuer = context.update(NAMESPACE_TRUSTED_ISSUERS)
-				.set(NAMESPACE_TRUSTED_ISSUERS.NAME, definition.name())
-				.set(NAMESPACE_TRUSTED_ISSUERS.DESCRIPTION, definition.description())
-				.set(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI, definition.issuerUri())
-				.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
-				.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList().to(definition.allowedAudiences()))
-				.set(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, converters.stringMap().to(definition.customClaims()))
-				.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
-				.where(DSL.and(
-						NAMESPACE_TRUSTED_ISSUERS.ID.eq(id.get()),
-						NAMESPACE_TRUSTED_ISSUERS.NAMESPACE_ID.eq(namespace.id().get())
-				))
-				.returning(NAMESPACE_TRUSTED_ISSUERS.fields())
-				.fetchOne(this::toTrustedIssuer);
+		validateTrustedIssuer(definition);
+
+		final NamespaceTrustedIssuer issuer;
+
+		try {
+			issuer = context.update(NAMESPACE_TRUSTED_ISSUERS)
+					.set(NAMESPACE_TRUSTED_ISSUERS.NAME, definition.name())
+					.set(NAMESPACE_TRUSTED_ISSUERS.DESCRIPTION, definition.description())
+					.set(NAMESPACE_TRUSTED_ISSUERS.ISSUER_URI, definition.issuerUri())
+					.set(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI, definition.jwksUri())
+					.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList().to(definition.allowedAudiences()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, converters.claimConditions().to(definition.claimConditions()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds().to(definition.maxTokenAge()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, converters.algorithms().to(definition.allowedAlgorithms()))
+					.set(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE, DSL.coalesce(
+							DSL.val(definition.active(), NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE.getDataType()),
+							NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE
+					))
+					.set(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT, OffsetDateTime.now())
+					.where(DSL.and(
+							NAMESPACE_TRUSTED_ISSUERS.ID.eq(id.get()),
+							NAMESPACE_TRUSTED_ISSUERS.NAMESPACE_ID.eq(namespace.id().get())
+					))
+					.returning(NAMESPACE_TRUSTED_ISSUERS.fields())
+					.fetchOne(this::toTrustedIssuer);
+		} catch (DuplicateKeyException ex) {
+			throw new NamespaceTrustedIssuerExistsException(definition, ex);
+		}
 
 		if (issuer == null) {
 			throw new NamespaceTrustedIssuerNotFoundException(id);
@@ -557,6 +595,17 @@ class DefaultNamespaceManager implements NamespaceManager {
 		publisher.publishEvent(new NamespaceEvent.TrustedIssuerRemoved(namespace, issuer));
 	}
 
+	private void validateTrustedIssuer(
+			@NonNull NamespaceTrustedIssuerDefinition definition
+	) {
+		final BindingResult errors = new DirectFieldBindingResult(definition, "definition");
+		trustedIssuerValidator.validate(definition, errors);
+
+		if (errors.hasErrors()) {
+			throw new BindingResultException(errors);
+		}
+	}
+
 	@NonNull
 	private SelectWhereStep<Record> createTrustedIssuersQuery() {
 		return context.select(NAMESPACE_TRUSTED_ISSUERS.fields())
@@ -574,7 +623,9 @@ class DefaultNamespaceManager implements NamespaceManager {
 				.jwksUri(record.get(NAMESPACE_TRUSTED_ISSUERS.JWKS_URI))
 				.active(record.get(NAMESPACE_TRUSTED_ISSUERS.IS_ACTIVE))
 				.allowedAudiences(record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_AUDIENCES, converters.stringList()))
-				.customClaims(record.get(NAMESPACE_TRUSTED_ISSUERS.CUSTOM_CLAIMS, converters.stringMap()))
+				.claimConditions(record.get(NAMESPACE_TRUSTED_ISSUERS.CLAIM_CONDITIONS, converters.claimConditions()))
+				.maxTokenAge(record.get(NAMESPACE_TRUSTED_ISSUERS.MAX_TOKEN_AGE, converters.seconds()))
+				.allowedAlgorithms(record.get(NAMESPACE_TRUSTED_ISSUERS.ALLOWED_ALGORITHMS, converters.algorithms()))
 				.createdAt(record.get(NAMESPACE_TRUSTED_ISSUERS.CREATED_AT))
 				.updatedAt(record.get(NAMESPACE_TRUSTED_ISSUERS.UPDATED_AT))
 				.build();
@@ -650,6 +701,18 @@ class DefaultNamespaceManager implements NamespaceManager {
 				.from(OAUTH_APPLICATIONS)
 				.innerJoin(NAMESPACES)
 				.on(NAMESPACES.ID.eq(OAUTH_APPLICATIONS.NAMESPACE_ID));
+	}
+
+	private void validateApplication(
+			@NonNull NamespaceClientType type,
+			@NonNull NamespaceApplicationDefinition definition
+	) {
+		final BindingResult errors = new DirectFieldBindingResult(definition, "definition");
+		applicationValidator.validate(type, definition, errors);
+
+		if (errors.hasErrors()) {
+			throw new BindingResultException(errors);
+		}
 	}
 
 	@NonNull

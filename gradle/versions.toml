@@ -1,29 +1,31 @@
 [versions]
-spring-boot          = "4.1.1"
-spring-cloud         = "2025.1.2"
-spring-modulith      = "2.1.0"
-jmolecules           = "2025.0.2"
+spring-boot          = "4.2.0"
+spring-cloud         = "2026.0.0"
+spring-modulith      = "2.2.0"
+jmolecules           = "2026.0.0"
 konfigyr-crypto      = "1.0.0"
-jooq                 = "3.21.7"
-lombok               = "9.5.0"
-bouncy-castle        = "1.84"
-jsoup                = "1.23.1"
-greenmail            = "2.1.9"
-wiremock             = "4.2.2"
+jooq                 = "3.21.10"
+lombok               = "9.8.3"
+bouncy-castle        = "1.87"
+jsoup                = "1.24.1"
+greenmail            = "2.1.17"
+wiremock             = "4.4.3"
 commons-compress     = "1.28.0"
-guava                = "33.6.0-jre"
-commonmark           = "0.30.0"
-owasp-sanitizer      = "20260313.1"
-jgit                 = "7.7.0.202606012155-r"
-slugify              = "4.0.0"
-icu4j                = "78.3"
+guava                = "33.8.0-jre"
+archunit             = "1.5.1"
+commonmark           = "0.33.0"
+owasp-sanitizer      = "20261110.1"
+jgit                 = "7.8.1.202611041320-r"
+slugify              = "4.0.1"
+icu4j                = "79.1"
 hypersistence-tsid   = "2.1.4"
 tink                 = "1.22.0"
-konfigyr-artifactory = "1.0.0-RC5"
+konfigyr-artifactory = "1.0.0-RC6"
 konfigyr-mail        = "1.1.0"
 bmuschko-docker      = "10.0.0"
 studer-jooq          = "10.2.1"
-mcp                  = "2.0.0"
+mcp                  = "2.2.0"
+re2j                 = "1.9"
 
 [libraries]
 spring-boot-bom          = { group = "org.springframework.boot",                        name = "spring-boot-dependencies",           version.ref = "spring-boot" }
@@ -40,6 +42,7 @@ greenmail                = { group = "com.icegreen",                            
 wiremock                 = { group = "org.wiremock.integrations",                       name = "wiremock-spring-boot",               version.ref = "wiremock" }
 commons-compress         = { group = "org.apache.commons",                              name = "commons-compress",                   version.ref = "commons-compress" }
 guava                    = { group = "com.google.guava",                                name = "guava",                              version.ref = "guava" }
+archunit                 = { group = "com.tngtech.archunit",                            name = "archunit",                           version.ref = "archunit" }
 commonmark-core          = { group = "org.commonmark",                                  name = "commonmark",                         version.ref = "commonmark" }
 commonmark-autolink      = { group = "org.commonmark",                                  name = "commonmark-ext-autolink",            version.ref = "commonmark" }
 commonmark-strikethrough = { group = "org.commonmark",                                  name = "commonmark-ext-gfm-strikethrough",   version.ref = "commonmark" }
@@ -53,6 +56,7 @@ tink                     = { group = "com.google.crypto.tink",                  
 konfigyr-artifactory     = { group = "com.konfigyr",                                    name = "konfigyr-artifactory",               version.ref = "konfigyr-artifactory" }
 konfigyr-mail-test       = { group = "com.konfigyr",                                    name = "konfigyr-mail-test",                 version.ref = "konfigyr-mail" }
 mcp-sdk                  = { group = "io.modelcontextprotocol.sdk",                     name = "mcp",                                version.ref = "mcp" }
+re2j                     = { group = "com.google.re2j",                                 name = "re2j",                               version.ref = "re2j" }
 
 [plugins]
 spring-boot     = { id = "org.springframework.boot",        version.ref = "spring-boot" }

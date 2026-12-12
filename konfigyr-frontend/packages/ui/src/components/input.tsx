@@ -1,8 +1,8 @@
 'use client';
 
-import * as React from 'react';
 import { Input as InputPrimitive } from '@base-ui/react/input';
 import { cn } from '@konfigyr/ui/lib/utils';
+import type * as React from 'react';
 
 export function Input({ className, type = 'text', ...props }: React.ComponentProps<typeof InputPrimitive>) {
   return (

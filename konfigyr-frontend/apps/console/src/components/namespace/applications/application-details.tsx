@@ -101,6 +101,7 @@ function CopyableUri({ value }: { value: string }) {
 export function ApplicationDetails ({ namespace, application }: ApplicationDetailsProps) {
   const agentSettings = application.settings as AgentApplicationSettings | null;
   const workloadSettings = application.settings as WorkloadApplicationSettings | null;
+  const conditions = workloadSettings?.conditions ?? [];
 
   return (
     <Card className="border">
@@ -196,18 +197,48 @@ export function ApplicationDetails ({ namespace, application }: ApplicationDetai
                 description="Description for the issuer URI in workload application details"
               />}
             />
-            {workloadSettings.subjectPattern && (
-              <FieldGroup
-                value={workloadSettings.subjectPattern}
-                label={<FormattedMessage
-                  defaultMessage="Subject pattern"
-                  description="Label for the subject pattern in workload application details"
-                />}
-                description={<FormattedMessage
-                  defaultMessage="The pattern used to restrict which token subjects are accepted."
-                  description="Description for the subject pattern in workload application details"
-                />}
-              />
+            {conditions.length > 0 && (
+              <Field>
+                <FieldLabel>
+                  <FormattedMessage
+                    defaultMessage="Claim conditions"
+                    description="Label for the claim conditions in workload application details"
+                  />
+                </FieldLabel>
+                <ul className="grid gap-1 text-sm ml-4 list-disc">
+                  {conditions.map((condition) => (
+                    <li key={condition.claim} className="list-disc">
+                      <div className="flex flex-wrap items-center gap-2 ">
+                        <code className="rounded bg-muted px-1.5 py-0.5">{condition.claim}</code>
+                        <span className="text-muted-foreground">
+                          {condition.type === 'value' && (
+                            <FormattedMessage defaultMessage="equals" description="Claim condition type that matches an exact value" />
+                          )}
+                          {condition.type === 'pattern' && (
+                            <FormattedMessage defaultMessage="matches" description="Claim condition type that matches a pattern" />
+                          )}
+                          {condition.type === 'composite' && (condition.operator === 'all'
+                            ? <FormattedMessage defaultMessage="matches all of" description="Claim condition type that requires every entry to be satisfied" />
+                            : <FormattedMessage defaultMessage="matches any of" description="Claim condition type that requires one entry to be satisfied" />)}
+                        </span>
+                        <code className="rounded bg-muted px-1.5 py-0.5 break-all">
+                          {condition.type === 'value' && condition.value}
+                          {condition.type === 'pattern' && condition.pattern}
+                          {condition.type === 'composite' && condition.conditions
+                            .map(entry => entry.type === 'value' ? entry.value : `/${entry.pattern}/`)
+                            .join(', ')}
+                        </code>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <FieldDescription>
+                  <FormattedMessage
+                    defaultMessage="All of these conditions must be satisfied by the claims of the incoming token."
+                    description="Description for the claim conditions in workload application details"
+                  />
+                </FieldDescription>
+              </Field>
             )}
           </>
         )}

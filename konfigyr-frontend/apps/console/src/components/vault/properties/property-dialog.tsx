@@ -67,6 +67,7 @@ import type {
   ConfigurationProperty,
   ConfigurationPropertyValue,
   PropertyDescriptor,
+  PropertyJsonSchema,
   ServiceCatalog,
   ServiceCatalogProperty,
 } from '@konfigyr/hooks/types';
@@ -205,14 +206,31 @@ function PropertyDescriptorInput({ catalog, onChange, debounceMs }: {
           .split(/\s*\.\s*/)
           .filter(Boolean);
 
-        if (potentialObjectKeys.length === 1) {
-          const candidateProperties = possibleValueSchema.properties;
+        // the segments following the key are used to walk down the nested object properties, while the
+        // last segment narrows down the matching properties. For instance, `acme.property.key.fo` should
+        // only match the `foo` property and `acme.property.key.foo.ba` should only match `foo.bar`.
+        if (potentialObjectKeys.length > 0) {
+          const [key, ...path] = potentialObjectKeys;
+          const prefix = (path.pop() ?? '').toLowerCase();
+          let parent: PropertyJsonSchema | undefined = possibleValueSchema;
 
-          Object.keys(candidateProperties).forEach(it => sliced.push({
-            ...candidate,
-            name: candidate.name + '.' + potentialObjectKeys[0] + '.' + it,
-            schema: candidateProperties[it],
-          }));
+          for (const segment of path) {
+            parent = parent?.properties?.[segment];
+          }
+
+          const parentProperties = parent?.properties;
+
+          if (typeof parentProperties === 'object') {
+            const parentName = [candidate.name, key, ...path].join('.');
+
+            Object.keys(parentProperties)
+              .filter(it => it.toLowerCase().startsWith(prefix))
+              .forEach(it => sliced.push({
+                ...candidate,
+                name: parentName + '.' + it,
+                schema: parentProperties[it],
+              }));
+          }
         }
       }
     } else {
@@ -221,12 +239,15 @@ function PropertyDescriptorInput({ catalog, onChange, debounceMs }: {
 
     // no matching descriptor found, try to add the current property name to the list
     // to allow the user to add this unknown property to the changeset with the
-    // default JSON Schema set to `string`.
+    // default JSON Schema set to `string`. An object schema can not be added, so it is only
+    // used as the value schema when it is not an object.
     if (sliced.length === 0 && name.length > 0) {
+      const valueSchema = candidate?.schema.additionalProperties;
+
       sliced.push({
         name: name.trim(),
         typeName: candidate?.typeName || 'java.lang.String',
-        schema: candidate?.schema.additionalProperties || { type: 'string' },
+        schema: valueSchema && valueSchema.type !== 'object' ? valueSchema : { type: 'string' },
         description: candidate?.description,
         deprecation: candidate?.deprecation,
         defaultValue: candidate?.defaultValue,

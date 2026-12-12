@@ -42,6 +42,67 @@ There are two distinct token personas. Code that reads JWT claims must account f
 >
 > The claim is added whenever the *registered client's* `ClientSettings` carries a `NamespaceClientSettingNames.NAMESPACE` setting (`TokenCustomizer.customize(...)`, `konfigyr-identity`) — independent of grant or authentication type, and independent of `NamespaceClientType`. It's still absent from every user token issued today only because no currently provisioned registered client that can authorize a Konfigyr account is namespace-owned: the frontend's own client isn't one, and none of `SERVICE_ACCOUNT`, `AGENT`, or `WORKLOAD` currently has a client provisioned that authenticates a real member. If that ever changes for any of these types, the resulting token would carry the `namespace` claim despite being a user token by grant shape.
 
+### Stored authorizations: principal references
+
+`konfigyr-identity` never persists a serialized `Authentication`. An `oauth_authorizations` row keeps a reference to
+the principal it was granted for, and the principal is resolved again every time the authorization is read.
+
+| Column | Value |
+|--------|-------|
+| `principal_type` | `ACCOUNT` or `CLIENT` (`PrincipalType`) |
+| `principal_id` | The serialized account `EntityId` for `ACCOUNT`, the registered client id for `CLIENT` |
+| `principal_name` | The Authorization Server principal name: the account id, or the subject token's `sub` for token exchange |
+
+The type follows the grant: `client_credentials` and token exchange are granted for the client itself (`CLIENT`),
+every other grant is granted for the account of the stored authentication (`ACCOUNT`). Any other principal is
+rejected when the authorization is saved.
+
+On read, `PrincipalResolver` resolves the reference to an `AccountIdentity` (through `AccountIdentityService`) or
+to a `RegisteredClient`. A missing client, or an account that does not exist or is not enabled, makes the
+authorization read as not found, so nothing is issued from it. Account lookups are cached by the
+`AccountIdentityService`, so a suspended account stops resolving once its cache entry expires.
+
+The authentication handed to Spring Authorization Server is a `ResolvedPrincipalAuthentication`: the resolved
+principal and the `FactorGrantedAuthority` factors of the login, nothing else. The factors are the only part of
+the login that is stored, as plain maps under the `konfigyr.authentication-factors` attribute. Because the
+reloaded authentication is not the original token type, code that customizes tokens must not branch on the
+`Authentication` class. `TokenCustomizer` adds the client `name` claim for the `client_credentials` and token
+exchange grants, and reads account claims from an `AccountIdentity` principal.
+
+### Workload token exchange: subject token validation
+
+For `WORKLOAD` clients (RFC 8693), `konfigyr-identity` verifies the external `subject_token` through the
+`TrustedIssuer` that `TrustedIssuerRegistry.get(RegisteredClient)` resolves for the client. The signature, `iss`,
+timestamps, optional `aud` and the claim conditions of the issuer and of the client are all checked. The signature must use one of the issuer's `allowedAlgorithms` (default `RS256`), anything else,
+including `none` and HMAC, is rejected as `invalid_request`. A token must carry every value of a composite `all` condition.
+When the issuer has a `maxTokenAge`, `TokenAgeValidator` also rejects a token without `iat`, with an `iat` more than
+60 seconds in the future or older than that age, as `invalid_request`.
+
+The claim conditions are the `conditions` of the client's `WorkloadSettings` plus the `claimConditions` of the issuer,
+which the registration exposes as `conditions`. They are enforced by `ClaimConditionValidator` inside the decoder. A
+client with no condition of its own fails with `invalid_client`, even when the issuer has conditions.
+
+Namespace admins manage the client conditions through `POST`/`PUT /namespaces/{slug}/applications`. The rules for
+them are in `NamespaceApplicationValidator`, which `DefaultNamespaceManager` runs on every create and update.
+
+Any subject token validation failure, claim condition failures included, is returned as
+`invalid_request` (RFC 8693 section 2.2.2), not `invalid_grant`. The error description names the failed claim and
+never includes its expected value.
+
+Namespace issuers must carry at least one allowed audience. A stored namespace issuer without any is rejected
+at lookup with `invalid_client` (fail closed).
+
+Namespace admins can also create an issuer from a preset through `TrustedIssuersController` (`.../trusted-issuers/presets`).
+Presets use the same checks as the other issuer endpoints: `isAdmin`, `READ_NAMESPACES` to read and `WRITE_NAMESPACES`
+to apply. See *Trusted Issuer Presets* in `project-overview`.
+
+The consent flow of a preset has two endpoints in `ConsentingTrustedIssuerController`, both requiring
+`WRITE_NAMESPACES` and a `USER_ACCOUNT` principal. `POST /namespaces/{slug}/trusted-issuers/presets/{id}/consent`
+also requires `isAdmin(#slug)`. `POST /trusted-issuers/presets/{id}/consent` has no namespace in its path, so the
+controller checks `AccessService.hasAccess(authentication, slug, ADMIN)` for the namespace of the stored consent
+and responds with a 403 when it fails. The state is redeemed only after this check passes. See *Trusted Issuer Consent*
+in `project-overview`.
+
 ---
 
 ## @RequiresScope Annotation
@@ -362,6 +423,18 @@ Treat every failure to resolve a namespace this way as an authorization failure 
 claim isn't entitled to act on any namespace, regardless of the reason. `AccessDeniedException`'s detail
 message is replaced app-wide by a generic message (see `problem-detail.properties`), so it's safe to
 describe the failure reason in the exception message without leaking it to the client.
+
+### Config Endpoint: Basic and Bearer Clients
+
+`/configs/**` has its own `SecurityFilterChain` (`WebSecurityConfiguration`, order 1) that authenticates
+either HTTP Basic (namespace application `client_id` and secret) or a Bearer JWT, such as a token a
+`WORKLOAD` client got through token exchange. The route carries no namespace, so the controller resolves it
+from `NamespacedPrincipal.getNamespaceId()` for both: the Basic principal (`NamespaceApplicationPrincipal`) loads
+the id from the application row, the JWT principal reads the `namespace` claim.
+
+The chain requires `READ_PROFILES` and a `PrincipalType.OAUTH_CLIENT` principal, enforced by
+`PrincipalTypeAuthorizationManager` (`security.access`), so a user-account token gets 403. A token whose
+principal has no namespace id also gets 403, from the controller.
 
 ### Accessing Token Claims
 
