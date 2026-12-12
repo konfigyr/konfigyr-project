@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@konfigyr/ui": "*",
-    "@uiw/react-md-editor": "^4.1.1",
+    "@uiw/react-md-editor": "^4.2.6",
     "react-intl": "^10.2.2",
     "unified": "^11.0.5",
     "rehype-parse": "^9.0.1",
