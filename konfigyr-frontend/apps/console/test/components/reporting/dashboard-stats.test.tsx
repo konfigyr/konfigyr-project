@@ -9,7 +9,7 @@ import { DashboardStats } from '@konfigyr/components/reporting/dashboard-stats';
 describe('components | reporting | <DashboardStats/>', () => {
   afterEach(() => cleanup());
 
-  test('should render all 5 stat tiles with the members limit', async () => {
+  test('should render all 5 stat tiles with the services and members limits', async () => {
     const { getByText, getByRole, queryByText } = renderComponentWithRouter(
       <DashboardStats namespace={namespaces.konfigyr} />,
     );
@@ -18,7 +18,7 @@ describe('components | reporting | <DashboardStats/>', () => {
       expect(getByText('Active services')).toBeInTheDocument();
     });
 
-    expect(getByText('4')).toBeInTheDocument();
+    expect(getByText('4 / 10')).toBeInTheDocument();
     expect(getByText('128')).toBeInTheDocument();
     expect(getByText('3')).toBeInTheDocument();
     expect(getByText('12 / 25')).toBeInTheDocument();
@@ -36,7 +36,7 @@ describe('components | reporting | <DashboardStats/>', () => {
       .toHaveAttribute('href', '/namespace/konfigyr/members');
   });
 
-  test('should render the members tile without a limit for unlimited plans', async () => {
+  test('should render the services and members tiles without a limit for unlimited plans', async () => {
     const { getByText, getByRole, queryByText } = renderComponentWithRouter(
       <DashboardStats namespace={namespaces.johnDoe} />,
     );
@@ -45,6 +45,7 @@ describe('components | reporting | <DashboardStats/>', () => {
       expect(getByText('5')).toBeInTheDocument();
     });
 
+    expect(getByText('9')).toBeInTheDocument();
     expect(queryByText(/\//)).not.toBeInTheDocument();
     expect(getByRole('link', { name: /Manage members/ }))
       .toHaveAttribute('href', '/namespace/john-doe/members');
@@ -71,7 +72,7 @@ describe('components | reporting | <DashboardStats/>', () => {
   test('should use singular grammar when there is exactly one active service', async () => {
     server.use(
       http.get('http://localhost/api/namespaces/:slug/dashboard', () => (
-        HttpResponse.json({ ...dashboard.konfigyrSummary, activeServices: 1 })
+        HttpResponse.json({ ...dashboard.konfigyrSummary, services: { count: 1, limit: null } })
       )),
     );
 

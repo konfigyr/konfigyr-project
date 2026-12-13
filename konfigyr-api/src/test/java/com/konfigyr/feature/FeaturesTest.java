@@ -88,6 +88,9 @@ class FeaturesTest {
 
 		assertThat(values.get(NamespaceFeatures.MEMBERS_COUNT))
 				.hasValue(FeatureValue.unlimited());
+
+		assertThat(values.get(NamespaceFeatures.SERVICES_COUNT))
+				.hasValue(FeatureValue.unlimited());
 	}
 
 }

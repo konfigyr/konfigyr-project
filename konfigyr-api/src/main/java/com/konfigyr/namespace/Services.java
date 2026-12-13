@@ -65,6 +65,8 @@ public interface Services {
 	 * @param definition definition used to create the service, can't be {@literal null}
 	 * @return created service, never {@literal null}
 	 * @throws ServiceExistsException when there is already a {@link Service} with the same slug
+	 * @throws ServiceLimitReachedException when the {@link NamespaceFeatures#SERVICES_COUNT} of the
+	 * {@link Namespace} does not allow another {@link Service}
 	 * @throws NamespaceNotFoundException when a {@link Namespace} does not exist
 	 */
 	@DomainEventPublisher(publishes = "namespaces.service-created")

@@ -2,6 +2,7 @@ package com.konfigyr.namespace;
 
 import com.konfigyr.entity.EntityEvent;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.support.Slug;
 import com.konfigyr.test.AbstractIntegrationTest;
@@ -14,8 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class ServicesTest extends AbstractIntegrationTest {
 
@@ -129,6 +134,8 @@ class ServicesTest extends AbstractIntegrationTest {
 	@Transactional
 	@DisplayName("should create service from definition")
 	void shouldCreateService(AssertablePublishedEvents events) {
+		doReturn(Optional.of(FeatureValue.unlimited())).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
 		final var definition = ServiceDefinition.builder()
 				.namespace(2)
 				.slug("konfigyr-registry")
@@ -178,6 +185,8 @@ class ServicesTest extends AbstractIntegrationTest {
 	@Test
 	@DisplayName("should fail to create service for already used slug")
 	void shouldCreateServiceWithUsedSlug(AssertablePublishedEvents events) {
+		doReturn(Optional.of(FeatureValue.unlimited())).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
 		final var definition = ServiceDefinition.builder()
 				.namespace(2)
 				.slug("konfigyr-id")
@@ -190,6 +199,94 @@ class ServicesTest extends AbstractIntegrationTest {
 
 		assertThat(events.eventOfTypeWasPublished(ServiceEvent.class))
 				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create service when the service count is below the limit")
+	void shouldCreateServiceBelowLimit() {
+		// namespace owns services 2 and 3, see data/services.sql
+		doReturn(Optional.of(FeatureValue.limited(3))).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
+		assertThat(services.create(definition(2, "konfigyr-registry")))
+				.returns("konfigyr-registry", Service::slug);
+
+		assertThat(services.find(namespace(2), SearchQuery.builder().build()))
+				.hasSize(3);
+	}
+
+	@Test
+	@DisplayName("should fail to create service when the service count has reached the limit")
+	void shouldNotCreateServiceAtLimit(AssertablePublishedEvents events) {
+		doReturn(Optional.of(FeatureValue.limited(2))).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
+		assertThatExceptionOfType(ServiceLimitReachedException.class)
+				.isThrownBy(() -> services.create(definition(2, "konfigyr-registry")))
+				.returns(ServiceLimitReachedException.ErrorCode.LIMIT_REACHED, ServiceLimitReachedException::getCode)
+				.withNoCause();
+
+		assertThat(services.find(namespace(2), SearchQuery.builder().build()))
+				.hasSize(2);
+
+		assertThat(events.eventOfTypeWasPublished(ServiceEvent.class))
+				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create service when the service limit is unlimited")
+	void shouldCreateServiceWithUnlimitedLimit() {
+		doReturn(Optional.of(FeatureValue.unlimited())).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
+		assertThat(services.create(definition(2, "konfigyr-registry")))
+				.returns("konfigyr-registry", Service::slug);
+	}
+
+	@Test
+	@DisplayName("should fail to create service when the plan does not contain the service limit")
+	void shouldNotCreateServiceWithoutLimitInPlan(AssertablePublishedEvents events) {
+		doReturn(Optional.empty()).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
+		assertThatExceptionOfType(ServiceLimitReachedException.class)
+				.isThrownBy(() -> services.create(definition(2, "konfigyr-registry")))
+				.returns(ServiceLimitReachedException.ErrorCode.NOT_ALLOWED, ServiceLimitReachedException::getCode)
+				.withNoCause();
+
+		assertThat(services.find(namespace(2), SearchQuery.builder().build()))
+				.hasSize(2);
+
+		assertThat(events.eventOfTypeWasPublished(ServiceEvent.class))
+				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should update and delete services when the namespace is over the service limit")
+	void shouldUpdateAndDeleteServicesOverLimit() {
+		doReturn(Optional.of(FeatureValue.limited(1))).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+
+		assertThat(services.update(EntityId.from(3), definition(2, "konfigyr-rest-api")))
+				.returns("konfigyr-rest-api", Service::slug);
+
+		services.delete(EntityId.from(3));
+
+		assertThat(services.get(EntityId.from(3)))
+				.isEmpty();
+
+		verifyNoInteractions(features);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not share the service limit between namespaces")
+	void shouldNotShareServiceLimitBetweenNamespaces() {
+		doReturn(Optional.of(FeatureValue.limited(2))).when(features).get("konfigyr", NamespaceFeatures.SERVICES_COUNT);
+		doReturn(Optional.of(FeatureValue.limited(2))).when(features).get("john-doe", NamespaceFeatures.SERVICES_COUNT);
+
+		assertThat(services.create(definition(1, "john-doe-registry")))
+				.returns(EntityId.from(1), Service::namespace);
+
+		verify(features).get("john-doe", NamespaceFeatures.SERVICES_COUNT);
 	}
 
 	@Test
@@ -414,6 +511,18 @@ class ServicesTest extends AbstractIntegrationTest {
 
 		assertThat(events.ofType(NamespaceEvent.class))
 				.isEmpty();
+	}
+
+	private Namespace namespace(long id) {
+		return namespaces.findById(EntityId.from(id)).orElseThrow();
+	}
+
+	private static ServiceDefinition definition(long namespace, String slug) {
+		return ServiceDefinition.builder()
+				.namespace(namespace)
+				.slug(slug)
+				.name(slug)
+				.build();
 	}
 
 }

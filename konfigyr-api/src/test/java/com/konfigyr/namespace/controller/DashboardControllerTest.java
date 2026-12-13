@@ -33,6 +33,8 @@ class DashboardControllerTest extends AbstractControllerTest {
 	void shouldReturnDashboardSummary() {
 		given(features.get("konfigyr", NamespaceFeatures.MEMBERS_COUNT))
 				.willReturn(Optional.of(FeatureValue.limited(10)));
+		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(5)));
 
 		insertActiveProperty(1, "dashboard-test.logging.level");
 		insertActiveProperty(1, "dashboard-test.server.port");
@@ -47,14 +49,17 @@ class DashboardControllerTest extends AbstractControllerTest {
 				.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
 				.bodyJson()
 				.convertTo(DashboardSummary.class)
-				// namespace owns services 2 and 3, see data/services.sql
-				.returns(2L, DashboardSummary::activeServices)
 				// change requests 2, 3 and 4 are OPEN for service 2, see data/vault.sql
 				.returns(3L, DashboardSummary::openChangeRequests)
 				// the configuration properties should be aggregated accross profiles or services
 				.returns(3L, DashboardSummary::activeConfigurations)
 				// artifacts 2 through 12 and 14 are owned by namespace_id 2, see data/artifactory.sql
 				.returns(12L, DashboardSummary::artifactsOwned)
+				.satisfies(summary -> assertThat(summary.services())
+						// namespace owns services 2 and 3, see data/services.sql
+						.returns(2L, DashboardSummary.Services::count)
+						.returns(5L, DashboardSummary.Services::limit)
+				)
 				.satisfies(summary -> assertThat(summary.members())
 						// namespace has 2 members: john (ADMIN) and jane (USER), see data/namespace-members.sql
 						.returns(2L, DashboardSummary.Members::count)
@@ -63,9 +68,11 @@ class DashboardControllerTest extends AbstractControllerTest {
 	}
 
 	@Test
-	@DisplayName("should return a null member limit when the namespace has an unlimited member plan")
-	void shouldReturnNullMemberLimitForUnlimitedPlan() {
+	@DisplayName("should return null limits when the namespace has an unlimited plan")
+	void shouldReturnNullLimitsForUnlimitedPlan() {
 		given(features.get("konfigyr", NamespaceFeatures.MEMBERS_COUNT))
+				.willReturn(Optional.of(FeatureValue.unlimited()));
+		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
 				.willReturn(Optional.of(FeatureValue.unlimited()));
 
 		mvc.get().uri("/namespaces/{slug}/dashboard", "konfigyr")
@@ -76,6 +83,10 @@ class DashboardControllerTest extends AbstractControllerTest {
 				.hasStatusOk()
 				.bodyJson()
 				.convertTo(DashboardSummary.class)
+				.satisfies(summary -> assertThat(summary.services())
+						.returns(2L, DashboardSummary.Services::count)
+						.returns(null, DashboardSummary.Services::limit)
+				)
 				.satisfies(summary -> assertThat(summary.members())
 						.returns(2L, DashboardSummary.Members::count)
 						.returns(null, DashboardSummary.Members::limit)
@@ -139,7 +150,10 @@ class DashboardControllerTest extends AbstractControllerTest {
 				.hasStatusOk()
 				.bodyJson()
 				.convertTo(DashboardSummary.class)
-				.returns(0L, DashboardSummary::activeServices)
+				.satisfies(summary -> assertThat(summary.services())
+						.returns(0L, DashboardSummary.Services::count)
+						.returns(null, DashboardSummary.Services::limit)
+				)
 				.returns(0L, DashboardSummary::openChangeRequests)
 				.returns(0L, DashboardSummary::activeConfigurations)
 				// artifacts 16 and 17 are owned by namespace_id 3, see data/artifact-ownership-transfers.sql

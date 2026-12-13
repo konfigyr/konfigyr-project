@@ -12,6 +12,7 @@ final class BetaFeatureValuesProvider implements FeatureValuesProvider {
 
 	private static final FeatureValues BETA_FEATURES = FeatureValues.builder()
 			.add("namespace.members_count", FeatureValue.unlimited())
+			.add("namespace.services_count", FeatureValue.unlimited())
 			.build();
 
 	@NonNull

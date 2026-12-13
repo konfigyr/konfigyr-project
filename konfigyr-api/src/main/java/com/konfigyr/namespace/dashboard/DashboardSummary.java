@@ -11,7 +11,7 @@ import java.io.Serializable;
  * Rolled-up counts for a namespace, powering the namespace overview page with a single request
  * instead of one call per module.
  *
- * @param activeServices number of services managed by the namespace
+ * @param services service count and, when the namespace's plan enforces one, the service limit
  * @param members member count and, when the namespace's plan enforces one, the member limit
  * @param openChangeRequests number of open change requests across all the namespace's services
  * @param activeConfigurations number of currently active configuration properties across all the namespace's services
@@ -22,7 +22,7 @@ import java.io.Serializable;
 @NullMarked
 @ValueObject
 public record DashboardSummary(
-		long activeServices,
+		Services services,
 		Members members,
 		long openChangeRequests,
 		long activeConfigurations,
@@ -31,6 +31,18 @@ public record DashboardSummary(
 
 	@Serial
 	private static final long serialVersionUID = 3050927164630017341L;
+
+	/**
+	 * Service count and, when the namespace's plan enforces one, the service limit.
+	 *
+	 * @param count number of services currently managed by the namespace
+	 * @param limit maximum number of services allowed by the namespace's plan, or {@literal null} when unlimited
+	 */
+	public record Services(long count, @Nullable Long limit) implements Serializable {
+
+		@Serial
+		private static final long serialVersionUID = 5492176038215570419L;
+	}
 
 	/**
 	 * Member count and, when the namespace's plan enforces one, the member limit.

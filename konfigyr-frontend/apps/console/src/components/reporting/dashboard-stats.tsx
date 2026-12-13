@@ -46,7 +46,7 @@ export function DashboardStats({ namespace }: { namespace: Namespace }) {
               description="Title of the active services stat tile on the namespace dashboard"
             />
           )}
-          counter={data.activeServices}
+          counter={data.services.limit === null ? data.services.count : `${data.services.count} / ${data.services.limit}`}
           footer={(
             <FormattedMessage
               defaultMessage="Deployed here"
@@ -66,7 +66,7 @@ export function DashboardStats({ namespace }: { namespace: Namespace }) {
             <FormattedMessage
               defaultMessage="{count, plural, =0 {No services created} one {Across # service} other {Across # services}}"
               description="Footer label of the active configurations stat tile on the namespace dashboard"
-              values={{ count: data.activeServices }}
+              values={{ count: data.services.count }}
             />
           )}
         />
