@@ -3,8 +3,10 @@ package com.konfigyr.audit;
 import com.konfigyr.data.CursorPage;
 import com.konfigyr.data.CursorPageable;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.queue.QueuedTaskState;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.test.AbstractIntegrationTest;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,12 +16,17 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
+import static com.konfigyr.data.tables.Namespaces.NAMESPACES;
+import static com.konfigyr.data.tables.WorkerQueue.WORKER_QUEUE;
 import static org.assertj.core.api.Assertions.*;
 
 class AuditEventRepositoryTest extends AbstractIntegrationTest {
 
 	@Autowired
 	AuditEventRepository repository;
+
+	@Autowired
+	DSLContext context;
 
 	@Test
 	@Transactional
@@ -172,6 +179,99 @@ class AuditEventRepositoryTest extends AbstractIntegrationTest {
 
 		assertThat(repository.find(query, secondPage.previousPageable()).content())
 				.isEqualTo(firstPage.content());
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should schedule one retention purge task for every namespace")
+	void shouldSchedulePurgeForEveryNamespace() {
+		repository.schedulePurge();
+
+		assertThat(context.select(WORKER_QUEUE.ENTITY_ID).from(WORKER_QUEUE)
+				.where(WORKER_QUEUE.QUEUE_NAME.eq(AuditRetentionPurger.QUEUE_NAME))
+				.fetch(WORKER_QUEUE.ENTITY_ID))
+				.isNotEmpty()
+				.containsExactlyInAnyOrderElementsOf(context.select(NAMESPACES.ID).from(NAMESPACES).fetch(NAMESPACES.ID));
+
+		assertThat(context.select(WORKER_QUEUE.STATUS).from(WORKER_QUEUE).fetch(WORKER_QUEUE.STATUS))
+				.containsOnly(QueuedTaskState.PENDING.name());
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not schedule a second retention purge task for a namespace that is already scheduled")
+	void shouldNotDuplicateScheduledPurge() {
+		repository.schedulePurge();
+		final int count = context.fetchCount(WORKER_QUEUE);
+
+		repository.schedulePurge();
+
+		assertThat(context.fetchCount(WORKER_QUEUE)).isEqualTo(count);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should reschedule the retention purge task of a namespace that is being purged")
+	void shouldRescheduleRunningPurge() {
+		repository.schedulePurge();
+
+		context.update(WORKER_QUEUE)
+				.set(WORKER_QUEUE.STATUS, QueuedTaskState.RUNNING.name())
+				.execute();
+
+		repository.schedulePurge();
+
+		assertThat(context.select(WORKER_QUEUE.STATUS, WORKER_QUEUE.NEEDS_RESCHEDULE).from(WORKER_QUEUE).fetch())
+				.isNotEmpty()
+				.allSatisfy(record -> {
+					assertThat(record.get(WORKER_QUEUE.STATUS)).isEqualTo(QueuedTaskState.RUNNING.name());
+					assertThat(record.get(WORKER_QUEUE.NEEDS_RESCHEDULE)).isTrue();
+				});
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should purge audit events of a namespace that are older than the given timestamp")
+	void shouldPurgeExpiredEvents() {
+		final var konfigyr = SearchQuery.builder()
+				.criteria(AuditRecord.NAMESPACE_ID_CRITERIA, EntityId.from(2))
+				.build();
+
+		final var johnDoe = SearchQuery.builder()
+				.criteria(AuditRecord.NAMESPACE_ID_CRITERIA, EntityId.from(1))
+				.build();
+
+		// four events of the namespace are older than 12 days, see data/audit.sql
+		assertThat(repository.purge(EntityId.from(2), OffsetDateTime.now().minusDays(12), 100))
+				.isEqualTo(4);
+
+		assertThat(repository.find(konfigyr, CursorPageable.unpaged()).content())
+				.hasSize(7)
+				.allSatisfy(record -> assertThat(record.createdAt()).isAfter(OffsetDateTime.now().minusDays(12)));
+
+		assertThat(repository.find(johnDoe, CursorPageable.unpaged()).content())
+				.hasSize(1);
+
+		assertThat(repository.purge(EntityId.from(2), OffsetDateTime.now().minusDays(12), 100))
+				.isZero();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should purge no more audit events than the batch limit")
+	void shouldPurgeExpiredEventsInBatches() {
+		final var query = SearchQuery.builder()
+				.criteria(AuditRecord.NAMESPACE_ID_CRITERIA, EntityId.from(2))
+				.build();
+
+		assertThat(repository.purge(EntityId.from(2), OffsetDateTime.now().minusDays(12), 3))
+				.isEqualTo(3);
+
+		assertThat(repository.find(query, CursorPageable.unpaged()).content())
+				.hasSize(8);
+
+		assertThat(repository.purge(EntityId.from(2), OffsetDateTime.now().minusDays(12), 3))
+				.isEqualTo(1);
 	}
 
 	@Test

@@ -1,5 +1,6 @@
 package com.konfigyr.feature;
 
+import com.konfigyr.audit.AuditFeatures;
 import com.konfigyr.namespace.NamespaceFeatures;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +92,9 @@ class FeaturesTest {
 
 		assertThat(values.get(NamespaceFeatures.SERVICES_COUNT))
 				.hasValue(FeatureValue.unlimited());
+
+		assertThat(values.get(AuditFeatures.AUDIT_RETENTION))
+				.hasValue(FeatureValue.limited(180));
 	}
 
 }
