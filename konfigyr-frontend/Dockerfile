@@ -12,6 +12,7 @@ RUN npm ci --omit=dev
 FROM node:26-alpine AS build-env
 COPY . /app/
 COPY --from=development-dependencies-env /app/node_modules /app/node_modules
+COPY --from=development-dependencies-env /app/apps/console/node_modules /app/apps/console/node_modules
 WORKDIR /app
 RUN npm run build
 
