@@ -4,6 +4,8 @@ import com.konfigyr.artifactory.*;
 import com.konfigyr.data.PageableExecutor;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.Features;
+import com.konfigyr.feature.LimitedFeatureValue;
 import com.konfigyr.namespace.catalog.ServiceCatalogSource;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.support.Slug;
@@ -42,6 +44,7 @@ class DefaultServices implements Services {
 
 	private final DSLContext context;
 	private final NamespaceManager namespaces;
+	private final Features features;
 	private final ServiceCatalogSource catalogSource;
 	private final ApplicationEventPublisher publisher;
 
@@ -103,9 +106,10 @@ class DefaultServices implements Services {
 			log.debug("Attempting to create service from: {}", definition);
 		}
 
-		if (!namespaces.exists(definition.namespace())) {
-			throw new NamespaceNotFoundException(definition.namespace());
-		}
+		final Namespace namespace = namespaces.findById(definition.namespace())
+				.orElseThrow(() -> new NamespaceNotFoundException(definition.namespace()));
+
+		assertServiceCount(namespace);
 
 		final Service service;
 
@@ -228,6 +232,27 @@ class DefaultServices implements Services {
 				.ifPresentOrElse(this::delete, () -> {
 					throw new ServiceNotFoundException(namespace.slug(), slug);
 				});
+	}
+
+	private void assertServiceCount(Namespace namespace) {
+		log.debug("Checking if Namespace({}) can create additional services", namespace.slug());
+
+		final LimitedFeatureValue feature = features.get(namespace.slug(), NamespaceFeatures.SERVICES_COUNT)
+				.orElseThrow(() -> new ServiceLimitReachedException(
+						ServiceLimitReachedException.ErrorCode.NOT_ALLOWED, namespace.slug()
+				));
+
+		if (feature.isUnlimited()) {
+			return;
+		}
+
+		final int count = context.fetchCount(SERVICES, SERVICES.NAMESPACE_ID.eq(namespace.id().get()));
+
+		if (count >= feature.get()) {
+			throw new ServiceLimitReachedException(
+					ServiceLimitReachedException.ErrorCode.LIMIT_REACHED, namespace.slug()
+			);
+		}
 	}
 
 	@NonNull

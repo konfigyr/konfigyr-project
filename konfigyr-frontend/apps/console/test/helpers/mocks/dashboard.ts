@@ -1,7 +1,10 @@
 import type { DashboardSummary } from '@konfigyr/hooks/types';
 
 export const konfigyrSummary: DashboardSummary = {
-  activeServices: 4,
+  services: {
+    count: 4,
+    limit: 10,
+  },
   members: {
     count: 12,
     limit: 25,
@@ -12,7 +15,10 @@ export const konfigyrSummary: DashboardSummary = {
 };
 
 export const johnDoeSummary: DashboardSummary = {
-  activeServices: 9,
+  services: {
+    count: 9,
+    limit: null,
+  },
   members: {
     count: 5,
     limit: null,

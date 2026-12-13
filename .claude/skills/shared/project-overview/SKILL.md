@@ -339,7 +339,7 @@ CLAUDE.md's top-level domain table.
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
 | `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `claimConditions` (list of `ClaimCondition`, enforced by the IdP during token exchange, see *Trusted Issuer Claim Conditions*), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*), `allowedAlgorithms` (non-empty set of Spring `SignatureAlgorithm`, default `RS256`, see *Trusted Issuer Signature Algorithms*). Created via `NamespaceTrustedIssuerDefinition`. |
-| `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). |
+| `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). `MEMBERS_COUNT` is enforced when inviting, `SERVICES_COUNT` when creating a service (see *Service Limit*). |
 
 ### Trusted Issuer Audiences
 
@@ -547,6 +547,21 @@ no DB lookup needed):
 `true`. (Note: `NamespaceApplication`'s own field Javadoc says `WORKLOAD` also carries a secret — that's
 stale relative to `requiresSecret()`'s actual behavior and the class's own class-level Javadoc.)
 
+### Service Limit
+
+`DefaultServices.create` enforces `NamespaceFeatures.SERVICES_COUNT` before the insert, in the `service-create`
+transaction. It resolves the namespace through `NamespaceManager.findById`, because `Features.get` takes the slug,
+and then reads the value:
+
+- No value in the plan fails with `ServiceLimitReachedException` (`NOT_ALLOWED`), the upgrade hint.
+- An unlimited value never blocks.
+- A service count at or above the limit fails with `ServiceLimitReachedException` (`LIMIT_REACHED`).
+
+Both codes respond with a 400 and the `code` problem property, and have their own title and detail in
+`problem-detail.properties`. `update` and `delete` do not check the limit, so a namespace that is over its limit can
+still change or remove services. The count and the insert are not atomic, so concurrent creates can exceed the limit
+by one, as with the member limit. `BetaFeatureValuesProvider` returns an unlimited value for `SERVICES_COUNT`.
+
 ### Service Catalog, Manifest & Dashboard Subsystems
 
 Three subpackages under `namespace/` back functionality that isn't a simple CRUD entity:
@@ -560,7 +575,7 @@ Three subpackages under `namespace/` back functionality that isn't a simple CRUD
   artifacts → complete protocol behind the `POST /releases/{service}...` REST contract (documented below),
   built on the SDK's `ServiceRelease` (`PENDING → RELEASED/FAILED`, see the Artifactory SDK table above).
 - **`namespace/dashboard`** — `Dashboards`/`DashboardSummary` back `GET /namespaces/{slug}/dashboard`, a
-  read-only cross-module aggregation (services count, member count/limit, open change requests, active
+  read-only cross-module aggregation (service count/limit, member count/limit, open change requests, active
   properties, owned artifacts) computed via direct jOOQ reads spanning `namespace`, `membership`, `vault`,
   and `artifactory` tables — a documented exception to event-only cross-module communication.
 
@@ -673,7 +688,7 @@ double-checking if this is intentional when touching this controller:
 
 ```
 GET/HEAD /namespaces/{namespace}/services[/{slug}]        isMember
-POST     /namespaces/{namespace}/services                 isMember
+POST     /namespaces/{namespace}/services                 isMember   (400 when the services limit is reached)
 PUT      /namespaces/{namespace}/services/{slug}           isMember
 DELETE   /namespaces/{namespace}/services/{slug}            isAdmin
 GET      /namespaces/{namespace}/services/{slug}/manifest        isMember

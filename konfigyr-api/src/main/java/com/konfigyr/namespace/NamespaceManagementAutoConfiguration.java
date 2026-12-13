@@ -63,8 +63,8 @@ public class NamespaceManagementAutoConfiguration implements FeatureDefinitionCo
 
 	@Bean
 	@ConditionalOnMissingBean(Services.class)
-	Services defaultNamespaceServices(NamespaceManager namespaces, ServiceCatalogSource catalogSource) {
-		return new DefaultServices(context, namespaces, catalogSource, applicationEventPublisher);
+	Services defaultNamespaceServices(NamespaceManager namespaces, Features features, ServiceCatalogSource catalogSource) {
+		return new DefaultServices(context, namespaces, features, catalogSource, applicationEventPublisher);
 	}
 
 	@Bean

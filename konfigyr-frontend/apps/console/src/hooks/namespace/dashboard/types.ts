@@ -1,5 +1,8 @@
 export interface DashboardSummary {
-  activeServices: number;
+  services: {
+    count: number;
+    limit: number | null;
+  };
   members: {
     count: number;
     limit: number | null;

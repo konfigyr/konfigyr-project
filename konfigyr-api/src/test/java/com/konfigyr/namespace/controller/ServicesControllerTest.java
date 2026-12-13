@@ -2,11 +2,13 @@ package com.konfigyr.namespace.controller;
 
 import com.konfigyr.artifactory.*;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.hateoas.CollectionModel;
 import com.konfigyr.hateoas.Link;
 import com.konfigyr.hateoas.LinkRelation;
 import com.konfigyr.hateoas.PagedModel;
 import com.konfigyr.namespace.Namespace;
+import com.konfigyr.namespace.NamespaceFeatures;
 import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.namespace.Service;
 import com.konfigyr.namespace.ServiceCatalog;
@@ -29,9 +31,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 class ServicesControllerTest extends AbstractControllerTest {
@@ -224,6 +228,9 @@ class ServicesControllerTest extends AbstractControllerTest {
 	@Transactional
 	@DisplayName("should create namespace service")
 	void createService() {
+		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
+				.willReturn(Optional.of(FeatureValue.unlimited()));
+
 		mvc.post().uri("/namespaces/konfigyr/services")
 				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -272,6 +279,9 @@ class ServicesControllerTest extends AbstractControllerTest {
 	@Test
 	@DisplayName("should fail to create namespace service with existing URL slug")
 	void createServiceExistingSlug() {
+		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
+				.willReturn(Optional.of(FeatureValue.unlimited()));
+
 		mvc.post().uri("/namespaces/konfigyr/services")
 				.with(authentication(TestPrincipals.jane(), OAuthScope.READ_NAMESPACES))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -282,6 +292,45 @@ class ServicesControllerTest extends AbstractControllerTest {
 				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
 						.hasTitle("Service already exists")
 						.hasDetailContaining("A service with the same name or identifier already exists")
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create namespace service when the service limit is reached")
+	void createServiceLimitReached() {
+		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(2)));
+
+		mvc.post().uri("/namespaces/konfigyr/services")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"slug\":\"konfigyr-registry\", \"name\":\"Konfigyr Registry\"}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Service limit reached")
+						.hasDetailContaining("maximum allowed number of services")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("LIMIT_REACHED"))
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create namespace service when the plan has no service limit")
+	void createServiceNotAllowed() {
+		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
+				.willReturn(Optional.empty());
+
+		mvc.post().uri("/namespaces/konfigyr/services")
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"slug\":\"konfigyr-registry\", \"name\":\"Konfigyr Registry\"}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Creating services is not allowed")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("NOT_ALLOWED"))
 				));
 	}
 

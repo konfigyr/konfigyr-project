@@ -1,5 +1,6 @@
 package com.konfigyr.namespace.dashboard;
 
+import com.konfigyr.feature.FeatureDefinition;
 import com.konfigyr.feature.Features;
 import com.konfigyr.feature.LimitedFeatureValue;
 import com.konfigyr.namespace.Namespace;
@@ -9,6 +10,7 @@ import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Transactional;
 
 import static com.konfigyr.data.tables.Artifacts.ARTIFACTS;
@@ -47,7 +49,7 @@ public class Dashboards {
 		final long id = namespace.id().get();
 
 		return new DashboardSummary(
-				countServices(id),
+				serviceSummary(namespace),
 				memberSummary(namespace),
 				countOpenChangeRequests(id),
 				countActiveProperties(id),
@@ -55,19 +57,24 @@ public class Dashboards {
 		);
 	}
 
-	private long countServices(long namespaceId) {
-		return selectCount(SERVICES, SERVICES.NAMESPACE_ID.eq(namespaceId));
+	private DashboardSummary.Services serviceSummary(Namespace namespace) {
+		final long count = selectCount(SERVICES, SERVICES.NAMESPACE_ID.eq(namespace.id().get()));
+
+		return new DashboardSummary.Services(count, limit(namespace, NamespaceFeatures.SERVICES_COUNT));
 	}
 
 	private DashboardSummary.Members memberSummary(Namespace namespace) {
 		final long count = selectCount(NAMESPACE_MEMBERS, NAMESPACE_MEMBERS.NAMESPACE_ID.eq(namespace.id().get()));
 
-		final Long limit = features.get(namespace.slug(), NamespaceFeatures.MEMBERS_COUNT)
+		return new DashboardSummary.Members(count, limit(namespace, NamespaceFeatures.MEMBERS_COUNT));
+	}
+
+	@Nullable
+	private Long limit(Namespace namespace, FeatureDefinition<LimitedFeatureValue> definition) {
+		return features.get(namespace.slug(), definition)
 				.filter(LimitedFeatureValue::isLimited)
 				.map(LimitedFeatureValue::get)
 				.orElse(null);
-
-		return new DashboardSummary.Members(count, limit);
 	}
 
 	private long countOpenChangeRequests(long namespaceId) {
