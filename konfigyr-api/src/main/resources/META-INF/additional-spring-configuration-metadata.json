@@ -36,6 +36,27 @@
       "sourceType": "com.konfigyr.audit.AuditEventRepository"
     },
     {
+      "name": "konfigyr.audit.retention.purge-cron",
+      "type": "java.lang.String",
+      "defaultValue": "0 30 2 * * *",
+      "description": "Specifies the cron interval of the task that schedules the purge of audit records that are older than the audit retention of a namespace. Set it to '-' to disable the task. Defaults to every day at 02:30.",
+      "sourceType": "com.konfigyr.audit.AuditEventRepository"
+    },
+    {
+      "name": "konfigyr.audit.retention.purge-batch-size",
+      "type": "java.lang.Integer",
+      "defaultValue": 1000,
+      "description": "Specifies how many expired audit records are deleted in one transaction when a namespace is purged.",
+      "sourceType": "com.konfigyr.audit.AuditAutoConfiguration"
+    },
+    {
+      "name": "konfigyr.audit.retention.purge-timeout",
+      "type": "java.time.Duration",
+      "defaultValue": "PT10M",
+      "description": "Specifies the maximum time that the purge of the expired audit records of one namespace can take. The purge stops after this time and the remaining records are deleted by the next purge.",
+      "sourceType": "com.konfigyr.audit.AuditAutoConfiguration"
+    },
+    {
       "name": "konfigyr.vault.change-history.partitioning-cron",
       "type": "java.lang.String",
       "defaultValue": "0 0 0 * * *",

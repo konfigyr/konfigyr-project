@@ -6,6 +6,7 @@ import com.konfigyr.artifactory.*;
 import com.konfigyr.data.CursorPage;
 import com.konfigyr.data.CursorPageable;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.kms.KeysetManagementEvent;
 import com.konfigyr.membership.InvitationEvent;
 import com.konfigyr.namespace.*;
@@ -32,6 +33,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,6 +81,17 @@ class AuditEventListenerTest extends AbstractIntegrationTest {
 				.returns(PrincipalType.SYSTEM.name(), Actor::type)
 				.returns("Konfigyr", Actor::name)
 				.isEqualTo(AuditEventListener.SYSTEM_ACTOR);
+	}
+
+	@Test
+	@DisplayName("should persist audit records regardless of the audit retention")
+	void shouldAuditWithShortRetention() {
+		doReturn(Optional.of(FeatureValue.limited(1))).when(features).get(anyString(), eq(AuditFeatures.AUDIT_RETENTION));
+
+		listener.on(new AccountEvent.Updated(EntityId.from(502)));
+
+		assertAuditRecord("account", EntityId.from(502))
+				.returns("account.updated", AuditRecord::eventType);
 	}
 
 	@Test

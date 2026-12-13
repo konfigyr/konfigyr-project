@@ -65,9 +65,9 @@ Key responsibilities:
 | **vault** | Config management | Profile, ProfilePolicy, PropertyChange(s), ChangeRequest, ChangeHistory |
 | **artifactory** | Metadata registry | ArtifactDefinition, VersionedArtifact, PropertyDefinition, ArtifactKey/ArtifactCoordinates, Owner, ArtifactVisibility (see dedicated section below) |
 | **kms** | Encryption | KeysetMetadata, KeyMetadata |
-| **audit** | Event logging | AuditEvent, AuditRecord |
+| **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
-| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`) |
+| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `AuditFeatures.AUDIT_RETENTION`) |
 
 ## Key Design Decisions
 
@@ -764,6 +764,26 @@ under a namespace, scoped `READ_NAMESPACES` (not a `READ_AUDIT` scope, which doe
 ```
 GET    /namespaces/{slug}/audit    @RequiresScope(READ_NAMESPACES), @PreAuthorize("isMember(#slug)")
 ```
+
+### Audit Retention
+
+`AuditFeatures.AUDIT_RETENTION` (`audit.retention`, a `LimitedFeatureValue`) is the number of days that the audit
+records of a namespace are kept. `BetaFeatureValuesProvider` returns 180 days. An unlimited or a missing value keeps
+the records forever.
+
+Retention is enforced by deleting records, not by filtering reads, so the audit listing and the dashboard activity
+card show whatever has not been purged yet. A purged record can't come back when the retention is raised later.
+
+- `AuditEventRepository.schedulePurge` (cron `konfigyr.audit.retention.purge-cron`, default `0 30 2 * * *`, `-` disables
+  it) adds one `audit.retention-purge` worker queue task per namespace, keyed by the namespace id. A namespace whose
+  task is already pending is not added twice, and one whose task is running is purged again afterwards.
+- `AuditRetentionPurger` is the queue processor. It resolves the cutoff from the namespace slug and calls
+  `AuditEventRepository.purge` until a batch comes back short. `konfigyr.audit.retention.purge-batch-size` (default 1000,
+  at least 1) sets the batch size. Each batch is its own transaction. The same `konfigyr.audit.retention.purge-timeout`
+  (default `PT10M`) is the queue task timeout and the deadline of the loop, which stops after it and leaves the rest for
+  the next purge. The queue does not interrupt a task that times out, so the loop has to stop itself.
+- Records are deleted per namespace, because a monthly partition holds the events of every namespace. Dropping a partition
+  is only possible when all namespaces have a bounded retention, which is not the case today.
 
 ### Artifactory / Publications Endpoints
 

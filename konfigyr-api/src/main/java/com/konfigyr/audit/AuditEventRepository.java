@@ -6,6 +6,7 @@ import com.konfigyr.data.Routines;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.data.converter.JsonbConverter;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.queue.QueuedTaskState;
 import com.konfigyr.support.SearchQuery;
 import lombok.extern.slf4j.Slf4j;
 import org.jmolecules.ddd.annotation.Repository;
@@ -22,6 +23,8 @@ import java.time.OffsetDateTime;
 import java.util.*;
 
 import static com.konfigyr.data.tables.AuditEvents.AUDIT_EVENTS;
+import static com.konfigyr.data.tables.Namespaces.NAMESPACES;
+import static com.konfigyr.data.tables.WorkerQueue.WORKER_QUEUE;
 
 /**
  * Repository for persisting and querying the Konfigyr audit log.
@@ -33,6 +36,8 @@ import static com.konfigyr.data.tables.AuditEvents.AUDIT_EVENTS;
  * Read operations support cursor-based, bidirectional pagination using an opaque
  * {@link AuditCursorToken} that encodes the last-seen record position. Filter criteria
  * are expressed via {@link SearchQuery} using the constants defined on {@link AuditRecord}.
+ * <p>
+ * Records that are older than the audit retention of a namespace are deleted in batches by {@link #purge}.
  * <p>
  * The underlying storage is a time-partitioned table (monthly partitions). Event details
  * are serialized as JSONB and deserialized back to a {@code Map} on read; serialization
@@ -165,6 +170,75 @@ public class AuditEventRepository {
 
 		return CursorPage.of(content, nextPageable, previousPageable)
 				.map(this::toAuditRecord);
+	}
+
+	/**
+	 * Deletes one batch of audit records of the namespace that were created before the given timestamp.
+	 * <p>
+	 * The batch is deleted in its own transaction. Callers should repeat the call until it returns
+	 * fewer records than the requested limit.
+	 *
+	 * @param namespace the namespace identifier, must not be {@literal null}
+	 * @param before the timestamp before which records are deleted, must not be {@literal null}
+	 * @param limit the maximum number of records to delete
+	 * @return the number of deleted records
+	 */
+	@Transactional(label = "audit.purge-events")
+	public int purge(EntityId namespace, OffsetDateTime before, int limit) {
+		return context.deleteFrom(AUDIT_EVENTS)
+				.where(DSL.row(AUDIT_EVENTS.ID, AUDIT_EVENTS.CREATED_AT).in(
+						context.select(AUDIT_EVENTS.ID, AUDIT_EVENTS.CREATED_AT)
+								.from(AUDIT_EVENTS)
+								.where(DSL.and(
+										AUDIT_EVENTS.NAMESPACE_ID.eq(namespace.get()),
+										AUDIT_EVENTS.CREATED_AT.lessThan(before)
+								))
+								.limit(limit)
+				))
+				.execute();
+	}
+
+	/**
+	 * Schedules the purge of expired audit records for every namespace.
+	 * <p>
+	 * A namespace that already has a pending purge is not scheduled again. A namespace that is being purged
+	 * is purged once more when that purge completes.
+	 * <p>
+	 * To change the execution interval, set the {@code konfigyr.audit.retention.purge-cron}
+	 * configuration property to a valid cron expression. To disable this task, set it to {@code '-'}.
+	 *
+	 * @see org.springframework.scheduling.support.CronExpression
+	 * @see org.springframework.scheduling.config.ScheduledTaskRegistrar#CRON_DISABLED
+	 */
+	@Transactional(label = "audit.schedule-retention-purge")
+	@Scheduled(cron = "${konfigyr.audit.retention.purge-cron:0 30 2 * * *}")
+	void schedulePurge() {
+		final OffsetDateTime timestamp = OffsetDateTime.now();
+
+		final long rows = context.insertInto(WORKER_QUEUE,
+						WORKER_QUEUE.QUEUE_NAME,
+						WORKER_QUEUE.ENTITY_ID,
+						WORKER_QUEUE.STATUS,
+						WORKER_QUEUE.SCHEDULED_AT,
+						WORKER_QUEUE.CREATED_AT
+				)
+				.select(
+						DSL.select(
+								DSL.val(AuditRetentionPurger.QUEUE_NAME),
+								NAMESPACES.ID,
+								DSL.val(QueuedTaskState.PENDING.name()),
+								DSL.val(timestamp),
+								DSL.val(timestamp)
+						).from(NAMESPACES)
+				)
+				.onDuplicateKeyUpdate()
+				.set(WORKER_QUEUE.STATUS, DSL.when(WORKER_QUEUE.STATUS.eq(QueuedTaskState.RUNNING.name()), QueuedTaskState.RUNNING.name())
+						.otherwise(QueuedTaskState.PENDING.name()))
+				.set(WORKER_QUEUE.SCHEDULED_AT, timestamp)
+				.set(WORKER_QUEUE.NEEDS_RESCHEDULE, true)
+				.execute();
+
+		log.info("Scheduled {} audit retention purge task(s)", rows);
 	}
 
 	@Transactional(label = "audit.create-partition")
