@@ -1,6 +1,7 @@
 package com.konfigyr.vault.controller;
 
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.hateoas.Link;
 import com.konfigyr.hateoas.LinkRelation;
 import com.konfigyr.hateoas.PagedModel;
@@ -10,6 +11,7 @@ import com.konfigyr.test.TestPrincipals;
 import com.konfigyr.vault.Profile;
 import com.konfigyr.vault.ProfileNotFoundException;
 import com.konfigyr.vault.ProfilePolicy;
+import com.konfigyr.vault.VaultFeatures;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,10 +24,12 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 class VaultProfileControllerTest extends AbstractControllerTest {
@@ -342,6 +346,46 @@ class VaultProfileControllerTest extends AbstractControllerTest {
 				.assertThat()
 				.apply(log())
 				.satisfies(serviceNotFound("unknown-service"));
+	}
+
+	@Test
+	@DisplayName("should fail to create service profile when the profile limit is reached")
+	void createProfileLimitReached() {
+		given(features.get("konfigyr", VaultFeatures.PROFILES_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(4)));
+
+		mvc.post().uri("/namespaces/{slug}/services/{service}/profiles", "konfigyr", "konfigyr-id")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_PROFILES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"slug\":\"integration\", \"name\":\"Integration\", \"policy\":\"PROTECTED\"}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Profile limit reached")
+						.hasDetailContaining("maximum allowed number of profiles")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("LIMIT_REACHED"))
+				));
+	}
+
+	@Test
+	@DisplayName("should fail to create service profile when the plan has no profile limit")
+	void createProfileNotAllowed() {
+		given(features.get("konfigyr", VaultFeatures.PROFILES_COUNT))
+				.willReturn(Optional.empty());
+
+		mvc.post().uri("/namespaces/{slug}/services/{service}/profiles", "konfigyr", "konfigyr-id")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_PROFILES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"slug\":\"integration\", \"name\":\"Integration\", \"policy\":\"PROTECTED\"}")
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Creating profiles is not allowed")
+						.hasDetailContaining("upgrade the plan")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("NOT_ALLOWED"))
+				));
 	}
 
 	@Test

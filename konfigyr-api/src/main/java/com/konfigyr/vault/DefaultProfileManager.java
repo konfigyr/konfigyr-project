@@ -3,6 +3,8 @@ package com.konfigyr.vault;
 import com.konfigyr.data.PageableExecutor;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.Features;
+import com.konfigyr.feature.LimitedFeatureValue;
 import com.konfigyr.namespace.*;
 import com.konfigyr.support.SearchQuery;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +60,8 @@ class DefaultProfileManager implements ProfileManager {
 
 	private final DSLContext context;
 	private final ApplicationEventPublisher publisher;
+	private final Features features;
+	private final NamespaceManager namespaces;
 
 	@Override
 	@Transactional(label = "vault.profile-search", readOnly = true)
@@ -114,7 +118,7 @@ class DefaultProfileManager implements ProfileManager {
 			log.debug("Attempting to create profile from: {}", definition);
 		}
 
-		assertServiceExists(definition.service());
+		assertProfileCount(definition.service());
 
 		final Profile profile;
 
@@ -212,10 +216,38 @@ class DefaultProfileManager implements ProfileManager {
 				.from(VAULT_PROFILES);
 	}
 
-	private void assertServiceExists(EntityId service) {
-		if (!context.fetchExists(SERVICES, SERVICES.ID.eq(service.get()))) {
+	private void assertProfileCount(EntityId service) {
+		final Namespace namespace = lookupNamespace(service);
+
+		log.debug("Checking if Service({}) of Namespace({}) can create additional profiles", service, namespace.slug());
+
+		final LimitedFeatureValue feature = features.get(namespace.slug(), VaultFeatures.PROFILES_COUNT)
+				.orElseThrow(() -> new ProfileLimitReachedException(
+						ProfileLimitReachedException.ErrorCode.NOT_ALLOWED, service
+				));
+
+		if (feature.isUnlimited()) {
+			return;
+		}
+
+		final int count = context.fetchCount(VAULT_PROFILES, VAULT_PROFILES.SERVICE_ID.eq(service.get()));
+
+		if (count >= feature.get()) {
+			throw new ProfileLimitReachedException(ProfileLimitReachedException.ErrorCode.LIMIT_REACHED, service);
+		}
+	}
+
+	private Namespace lookupNamespace(EntityId service) {
+		final Long namespace = context.select(SERVICES.NAMESPACE_ID)
+				.from(SERVICES)
+				.where(SERVICES.ID.eq(service.get()))
+				.fetchOne(SERVICES.NAMESPACE_ID);
+
+		if (namespace == null) {
 			throw new ServiceNotFoundException(service);
 		}
+
+		return namespaces.findById(EntityId.from(namespace)).orElseThrow();
 	}
 
 	static Profile toProfile(Record record) {

@@ -2,6 +2,7 @@ package com.konfigyr.vault;
 
 import com.konfigyr.entity.EntityEvent;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.namespace.ServiceNotFoundException;
 import com.konfigyr.namespace.Services;
 import com.konfigyr.support.SearchQuery;
@@ -15,8 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 
 class ProfileManagerTest extends AbstractIntegrationTest {
 
@@ -200,6 +203,85 @@ class ProfileManagerTest extends AbstractIntegrationTest {
 
 	@Test
 	@Transactional
+	@DisplayName("should create profile when the profile count is below the limit")
+	void shouldCreateProfileBelowLimit() {
+		// service 2 owns four profiles, see data/vault.sql
+		limit(FeatureValue.limited(5));
+
+		assertThat(profiles.create(definition(2, "integration", ProfilePolicy.PROTECTED)))
+				.returns("integration", Profile::slug);
+	}
+
+	@Test
+	@DisplayName("should fail to create profile when the profile count has reached the limit")
+	void shouldNotCreateProfileAtLimit(AssertablePublishedEvents events) {
+		// service 2 owns four profiles, one of them is immutable, and every policy counts
+		limit(FeatureValue.limited(4));
+
+		assertThatExceptionOfType(ProfileLimitReachedException.class)
+				.isThrownBy(() -> profiles.create(definition(2, "integration", ProfilePolicy.IMMUTABLE)))
+				.returns(ProfileLimitReachedException.ErrorCode.LIMIT_REACHED, ProfileLimitReachedException::getCode);
+
+		assertThat(profiles.exists(services.get(EntityId.from(2)).orElseThrow(), "integration"))
+				.isFalse();
+
+		assertThat(events.eventOfTypeWasPublished(ProfileEvent.class))
+				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create profile when the profile limit is unlimited")
+	void shouldCreateProfileWithUnlimitedLimit() {
+		limit(FeatureValue.unlimited());
+
+		assertThat(profiles.create(definition(2, "integration", ProfilePolicy.UNPROTECTED)))
+				.returns("integration", Profile::slug);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should count profiles of each service separately")
+	void shouldCountProfilesPerService() {
+		// services 2 and 3 belong to the same namespace and only service 2 is at the limit
+		limit(FeatureValue.limited(4));
+
+		assertThat(profiles.create(definition(3, "integration", ProfilePolicy.PROTECTED)))
+				.returns(EntityId.from(3), Profile::service);
+
+		assertThatExceptionOfType(ProfileLimitReachedException.class)
+				.isThrownBy(() -> profiles.create(definition(2, "integration", ProfilePolicy.PROTECTED)))
+				.returns(ProfileLimitReachedException.ErrorCode.LIMIT_REACHED, ProfileLimitReachedException::getCode);
+	}
+
+	@Test
+	@DisplayName("should fail to create profile when the plan does not contain the profile limit")
+	void shouldNotCreateProfileWithoutLimitInPlan(AssertablePublishedEvents events) {
+		doReturn(Optional.empty()).when(features).get("konfigyr", VaultFeatures.PROFILES_COUNT);
+
+		assertThatExceptionOfType(ProfileLimitReachedException.class)
+				.isThrownBy(() -> profiles.create(definition(2, "integration", ProfilePolicy.PROTECTED)))
+				.returns(ProfileLimitReachedException.ErrorCode.NOT_ALLOWED, ProfileLimitReachedException::getCode);
+
+		assertThat(events.eventOfTypeWasPublished(ProfileEvent.class))
+				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should update and delete profiles when the service is over the profile limit")
+	void shouldUpdateAndDeleteProfilesOverLimit() {
+		limit(FeatureValue.limited(2));
+
+		assertThatNoException().isThrownBy(() -> profiles.update(
+				EntityId.from(1), definition(2, "development", ProfilePolicy.PROTECTED)
+		));
+
+		assertThatNoException().isThrownBy(() -> profiles.delete(EntityId.from(1)));
+	}
+
+	@Test
+	@Transactional
 	@DisplayName("should update profile")
 	void shouldUpdateProfile(AssertablePublishedEvents events) {
 		final var definition = ProfileDefinition.builder()
@@ -322,6 +404,18 @@ class ProfileManagerTest extends AbstractIntegrationTest {
 
 		assertThat(events.ofType(ProfileEvent.class))
 				.isEmpty();
+	}
+
+	private void limit(FeatureValue value) {
+		doReturn(Optional.of(value)).when(features).get("konfigyr", VaultFeatures.PROFILES_COUNT);
+	}
+
+	private static ProfileDefinition definition(long service, String slug, ProfilePolicy policy) {
+		return ProfileDefinition.builder()
+				.service(service)
+				.slug(slug)
+				.policy(policy)
+				.build();
 	}
 
 }

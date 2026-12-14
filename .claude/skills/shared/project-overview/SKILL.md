@@ -68,7 +68,7 @@ Key responsibilities:
 | **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
 | **dashboard** | Namespace overview | Dashboards, DashboardSummary (see *Service Catalog, Manifest & Dashboard Subsystems*) |
-| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT`, `AuditFeatures.AUDIT_RETENTION`, `VaultFeatures.CHANGE_HISTORY_RETENTION`) |
+| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT`, `AuditFeatures.AUDIT_RETENTION`, `VaultFeatures.CHANGE_HISTORY_RETENTION`, `VaultFeatures.PROFILES_COUNT`) |
 
 ## Key Design Decisions
 
@@ -789,6 +789,7 @@ Scopes are `READ_PROFILES`/`WRITE_PROFILES`, not `READ_VAULT`.
 
 ```
 GET    /namespaces/{namespace}/services/{service}/profiles                          @RequiresScope(READ_PROFILES)
+POST   /namespaces/{namespace}/services/{service}/profiles                          @RequiresScope(WRITE_PROFILES)  (400 when the profiles limit is reached)
 GET    /namespaces/{namespace}/services/{service}/profiles/{profileName}            @RequiresScope(READ_PROFILES)
 POST   /namespaces/{namespace}/services/{service}/profiles/{profileName}/submit     @RequiresScope(WRITE_PROFILES)
 POST   /namespaces/{namespace}/services/{service}/profiles/{profileName}/apply      (UNPROTECTED profiles only)
@@ -841,6 +842,23 @@ card show whatever has not been purged yet. A purged record can't come back when
   the next purge. The queue does not interrupt a task that times out, so the loop has to stop itself.
 - Records are deleted per namespace, because a monthly partition holds the events of every namespace. Dropping a partition
   is only possible when all namespaces have a bounded retention, which is not the case today.
+
+### Profile Limit
+
+`DefaultProfileManager.create` enforces `VaultFeatures.PROFILES_COUNT` (`vault.profiles_count`, a `LimitedFeatureValue`) before
+the insert. The limit applies to each service on its own, so the profiles of one service never count for another one of the
+same namespace. The service is checked first, an unknown service still fails with `ServiceNotFoundException`. The namespace
+slug is resolved from the service, because `Features.get` takes the slug:
+
+- No value in the plan fails with `ProfileLimitReachedException` (`NOT_ALLOWED`), the upgrade hint.
+- An unlimited value never blocks.
+- A profile count of the service at or above the limit fails with `ProfileLimitReachedException` (`LIMIT_REACHED`).
+
+Both codes respond with a 400 and the `code` problem property, and have their own title and detail in
+`problem-detail.properties`. Every profile of the service counts, whatever its `ProfilePolicy` is, so an `IMMUTABLE` profile holds
+its slot and only `delete` frees one. `update`, `delete` and applying changes do not check the limit, so a service that is over
+its limit keeps working. The count and the insert are not atomic, so concurrent creates can exceed the limit by one.
+`BetaFeatureValuesProvider` returns an unlimited value.
 
 ### Vault History Retention
 
