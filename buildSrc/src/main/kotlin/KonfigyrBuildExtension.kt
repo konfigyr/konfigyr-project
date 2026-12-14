@@ -36,5 +36,5 @@ abstract class KonfigyrBuildExtension @Inject constructor(
 
 	/** Explicitly specify the Buildpack builder image  */
 	val dockerImageBuilder: Provider<String> = providers.environmentVariable("DOCKER_IMAGE_BUILDER")
-		.orElse("docker.io/paketobuildpacks/builder-noble-java-tiny:0.0.200")
+		.orElse("docker.io/paketobuildpacks/builder-noble-java-tiny:0.0.230")
 }
