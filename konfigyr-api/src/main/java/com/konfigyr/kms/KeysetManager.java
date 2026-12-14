@@ -82,6 +82,7 @@ public interface KeysetManager {
 	 * @param namespace The namespace that would own the keyset, can't be {@literal null}.
 	 * @param definition The definition of the Keyset to be created, can't be {@literal null}.
 	 * @return The newly created Keyset metadata, never {@literal null}.
+	 * @throws KeysetLimitReachedException when the namespace can not have more keysets under its plan.
 	 */
 	@DomainEventPublisher(publishes = "kms.keyset-created")
 	KeysetMetadata create(Namespace namespace, KeysetMetadataDefinition definition);

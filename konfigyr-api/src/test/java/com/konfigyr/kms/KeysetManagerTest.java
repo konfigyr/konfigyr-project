@@ -4,11 +4,13 @@ import com.konfigyr.crypto.CryptoException;
 import com.konfigyr.crypto.KeyStatus;
 import com.konfigyr.crypto.KeysetStore;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.io.ByteArray;
 import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.test.AbstractIntegrationTest;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,9 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.Set;
 
+import static com.konfigyr.data.tables.Keysets.KEYSETS;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 
 class KeysetManagerTest extends AbstractIntegrationTest {
 
@@ -39,6 +44,9 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 	@Autowired
 	KeysetStore store;
+
+	@Autowired
+	DSLContext context;
 
 	@Test
 	@DisplayName("should search for keysets by namespace")
@@ -317,6 +325,135 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		assertThat(events.eventOfTypeWasPublished(KeysetManagementEvent.class))
 				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create keyset metadata when the keyset count is below the limit")
+	void createKeysetBelowLimit() {
+		// the namespace owns 4 keysets, one of them is destroyed
+		limitKeysets("konfigyr", 5);
+
+		assertThat(manager.create(namespaceFor("konfigyr"), definition("limited-keyset")))
+				.returns("limited-keyset", KeysetMetadata::name);
+
+		assertThat(manager.find(namespaceFor("konfigyr"), SearchQuery.builder().build()).getTotalElements())
+				.isEqualTo(5);
+	}
+
+	@Test
+	@DisplayName("should fail to create keyset metadata when the keyset count has reached the limit")
+	void createKeysetAtLimit(AssertablePublishedEvents events) {
+		// the destroyed keyset of the namespace counts as well
+		limitKeysets("konfigyr", 4);
+
+		final int keysets = context.fetchCount(KEYSETS);
+
+		assertThatExceptionOfType(KeysetLimitReachedException.class)
+				.isThrownBy(() -> manager.create(namespaceFor("konfigyr"), definition("limited-keyset")))
+				.returns(KeysetLimitReachedException.ErrorCode.LIMIT_REACHED, KeysetLimitReachedException::getCode)
+				.returns(HttpStatus.BAD_REQUEST, KeysetLimitReachedException::getStatusCode)
+				.satisfies(ex -> assertThat(ex.getBody().getProperties())
+						.containsEntry("code", "LIMIT_REACHED")
+				)
+				.withNoCause();
+
+		assertThat(manager.find(namespaceFor("konfigyr"), SearchQuery.builder().build()).getTotalElements())
+				.isEqualTo(4);
+
+		assertThat(context.fetchCount(KEYSETS))
+				.isEqualTo(keysets);
+
+		assertThat(events.eventOfTypeWasPublished(KeysetManagementEvent.class))
+				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create keyset metadata when the keyset limit is unlimited")
+	void createKeysetWithUnlimitedLimit() {
+		doReturn(Optional.of(FeatureValue.unlimited())).when(features).get("konfigyr", KmsFeatures.KEYSETS_COUNT);
+
+		assertThat(manager.create(namespaceFor("konfigyr"), definition("limited-keyset")))
+				.returns("limited-keyset", KeysetMetadata::name);
+	}
+
+	@Test
+	@DisplayName("should fail to create keyset metadata when the plan has no keyset limit")
+	void createKeysetWithoutPlanValue(AssertablePublishedEvents events) {
+		doReturn(Optional.empty()).when(features).get("konfigyr", KmsFeatures.KEYSETS_COUNT);
+
+		assertThatExceptionOfType(KeysetLimitReachedException.class)
+				.isThrownBy(() -> manager.create(namespaceFor("konfigyr"), definition("limited-keyset")))
+				.returns(KeysetLimitReachedException.ErrorCode.NOT_ALLOWED, KeysetLimitReachedException::getCode)
+				.returns(HttpStatus.BAD_REQUEST, KeysetLimitReachedException::getStatusCode);
+
+		assertThat(events.eventOfTypeWasPublished(KeysetManagementEvent.class))
+				.isFalse();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create keyset metadata after a keyset was deleted from a namespace at the limit")
+	void createKeysetAfterDeleteAtLimit() {
+		final var namespace = namespaceFor("konfigyr");
+		limitKeysets("konfigyr", 4);
+
+		assertThatNoException()
+				.isThrownBy(() -> manager.delete(namespace, EntityId.from(2)));
+
+		assertThat(manager.create(namespace, definition("limited-keyset")))
+				.returns("limited-keyset", KeysetMetadata::name);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should create keyset metadata after a destroyed keyset was deleted from a namespace at the limit")
+	void createKeysetAfterDeletingDestroyedKeysetAtLimit() {
+		final var namespace = namespaceFor("konfigyr");
+		limitKeysets("konfigyr", 4);
+
+		assertThatExceptionOfType(KeysetLimitReachedException.class)
+				.isThrownBy(() -> manager.create(namespace, definition("limited-keyset")));
+
+		// keyset 5 is the destroyed keyset of the namespace
+		assertThatNoException()
+				.isThrownBy(() -> manager.delete(namespace, EntityId.from(5)));
+
+		assertThat(manager.create(namespace, definition("limited-keyset")))
+				.returns("limited-keyset", KeysetMetadata::name);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should rotate keyset metadata when the keyset count has reached the limit")
+	void rotateKeysetAtLimit() {
+		limitKeysets("john-doe", 2);
+
+		assertThat(manager.rotate(namespaceFor("john-doe"), EntityId.from(1)))
+				.returns(KeysetMetadataState.ACTIVE, KeysetMetadata::state);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should transition keyset metadata when the keyset count has reached the limit")
+	void transitionKeysetAtLimit() {
+		limitKeysets("john-doe", 2);
+
+		assertThat(manager.transition(namespaceFor("john-doe"), KeyOperation.compromise(EntityId.from(1), "106475")))
+				.returns(KeysetMetadataState.INACTIVE, KeysetMetadata::state);
+	}
+
+	@Test
+	@DisplayName("should perform keyset operations when the keyset count has reached the limit")
+	void keysetOperationsAtLimit() {
+		limitKeysets("john-doe", 2);
+
+		final var operations = manager.operations(namespaceFor("john-doe"), EntityId.from(1));
+		final var data = ByteArray.fromString("data");
+
+		assertThat(operations.decrypt(operations.encrypt(data)))
+				.isEqualTo(data);
 	}
 
 	@Test
@@ -682,6 +819,18 @@ class KeysetManagerTest extends AbstractIntegrationTest {
 
 		assertThat(events.eventOfTypeWasPublished(KeysetManagementEvent.Rotated.class))
 				.isFalse();
+	}
+
+	static KeysetMetadataDefinition definition(String name) {
+		return KeysetMetadataDefinition.builder()
+				.algorithm(KeysetMetadataAlgorithm.AES128_GCM)
+				.name(name)
+				.rotationInterval(Duration.ofDays(180))
+				.build();
+	}
+
+	void limitKeysets(String namespace, long limit) {
+		doReturn(Optional.of(FeatureValue.limited(limit))).when(features).get(namespace, KmsFeatures.KEYSETS_COUNT);
 	}
 
 	Namespace namespaceFor(String slug) {

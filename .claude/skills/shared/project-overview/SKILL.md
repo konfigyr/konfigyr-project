@@ -68,7 +68,7 @@ Key responsibilities:
 | **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
 | **dashboard** | Namespace overview | Dashboards, DashboardSummary (see *Service Catalog, Manifest & Dashboard Subsystems*) |
-| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `AuditFeatures.AUDIT_RETENTION`) |
+| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `AuditFeatures.AUDIT_RETENTION`) |
 
 ## Key Design Decisions
 
@@ -135,8 +135,8 @@ Two deliberate exceptions to "modules communicate via events, never direct depen
 
 - `DefaultNamespaceManager.create()` inserts the initial administrator directly into the `NAMESPACE_MEMBERS`
   table (owned by `membership`) rather than calling `Memberships` — see the Data Flow example below.
-- `Dashboards` (`dashboard`) reads `VAULT_CHANGE_REQUESTS`/`VAULT_PROPERTIES` (owned by `vault`)
-  and `ARTIFACTS` (owned by `artifactory`) directly via jOOQ to build a cross-module summary, rather than
+- `Dashboards` (`dashboard`) reads `VAULT_CHANGE_REQUESTS`/`VAULT_PROPERTIES` (owned by `vault`),
+  `ARTIFACTS` (owned by `artifactory`) and `KMS_KEYSET_METADATA` (owned by `kms`) directly via jOOQ to build a cross-module summary, rather than
   calling those modules' service interfaces.
 
 ## HTTP Module: Outbound Requests (`konfigyr-http`)
@@ -230,6 +230,22 @@ ENABLED → DISABLED → PENDING_DESTRUCTION → DESTROYED
   `KeysetTaskAutoConfiguration.KeysetDestructionTask`, configurable via
   `konfigyr.crypto.tasks.keyset-destruction.interval`)
 - `DESTROYED` — key material deleted (`data()` set to null); record retained for audit
+
+### Keyset Limit
+
+`DefaultKeysetManager.create` enforces `KmsFeatures.KEYSETS_COUNT` (`kms.keysets_count`, a `LimitedFeatureValue`) before
+the keyset is generated, so a rejected request creates no key material and publishes no event:
+
+- No value in the plan fails with `KeysetLimitReachedException` (`NOT_ALLOWED`).
+- An unlimited value never blocks.
+- A keyset count at or above the limit fails with `KeysetLimitReachedException` (`LIMIT_REACHED`).
+
+Both codes respond with a 400 and the `code` problem property, and have their own title and detail in
+`problem-detail.properties`. Every row of `kms_keyset_metadata` of the namespace counts, whatever the state of the keyset
+is, so a `DESTROYED` keyset still holds its slot. Only `delete` frees a slot. Rotation, key transitions (deactivate,
+reactivate, compromise, restore, destroy), `delete`, `update` and the keyset operations (encrypt, decrypt, sign, verify)
+do not check the limit, so a namespace at its limit can still handle a compromised key. The count and the insert are not
+atomic, so concurrent creates can exceed the limit by one. `BetaFeatureValuesProvider` returns an unlimited value.
 
 ### Business Rules (invariants to never violate)
 
@@ -581,8 +597,8 @@ Two subpackages under `namespace/` back functionality that isn't a simple CRUD e
   artifacts → complete protocol behind the `POST /releases/{service}...` REST contract (documented below),
   built on the SDK's `ServiceRelease` (`PENDING → RELEASED/FAILED`, see the Artifactory SDK table above).
 - **`dashboard`** (its own module, so it can depend on `namespace` and other modules without a cycle) — `Dashboards`/`DashboardSummary` back `GET /namespaces/{slug}/dashboard`, a
-  read-only cross-module aggregation (service count/limit, member count/limit, open change requests, active
-  properties, owned artifacts) computed via direct jOOQ reads spanning `namespace`, `membership`, `vault`,
+  read-only cross-module aggregation (service count/limit, member count/limit, keyset count/limit, open change requests, active
+  properties, owned artifacts) computed via direct jOOQ reads spanning `namespace`, `membership`, `kms`, `vault`,
   and `artifactory` tables — a documented exception to event-only cross-module communication.
 
 ### NamespaceOwnerResolver
@@ -809,7 +825,7 @@ DELETE   /namespaces/{namespace}/artifacts/{groupId}/{artifactId}/{version}     
 ```
 GET      /namespaces/{namespace}/kms                              isMember, @RequiresScope(READ_NAMESPACES)
 GET      /namespaces/{namespace}/kms/{id}                         isMember
-POST     /namespaces/{namespace}/kms                              isAdmin,  @RequiresScope(WRITE_NAMESPACES)
+POST     /namespaces/{namespace}/kms                              isAdmin,  @RequiresScope(WRITE_NAMESPACES)   (400 when the keysets limit is reached)
 PUT      /namespaces/{namespace}/kms/{id}/rotate                  isAdmin,  @RequiresScope(WRITE_NAMESPACES)
 DELETE   /namespaces/{namespace}/kms/{id}                         isAdmin,  @RequiresScope(WRITE_NAMESPACES)
 PUT      /namespaces/{namespace}/kms/{id}/keys/{key}/{deactivate|reactivate|compromised|restore}

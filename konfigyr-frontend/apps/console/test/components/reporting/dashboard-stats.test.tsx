@@ -9,7 +9,7 @@ import { DashboardStats } from '@konfigyr/components/reporting/dashboard-stats';
 describe('components | reporting | <DashboardStats/>', () => {
   afterEach(() => cleanup());
 
-  test('should render all 5 stat tiles with the services and members limits', async () => {
+  test('should render all 6 stat tiles with the services, keysets and members limits', async () => {
     const { getByText, getByRole, queryByText } = renderComponentWithRouter(
       <DashboardStats namespace={namespaces.konfigyr} />,
     );
@@ -22,6 +22,8 @@ describe('components | reporting | <DashboardStats/>', () => {
     expect(getByText('128')).toBeInTheDocument();
     expect(getByText('3')).toBeInTheDocument();
     expect(getByText('12 / 25')).toBeInTheDocument();
+    expect(getByText('2 / 5')).toBeInTheDocument();
+    expect(getByText('KMS keysets')).toBeInTheDocument();
     expect(getByText('7')).toBeInTheDocument();
     expect(getByText('Artifacts owned')).toBeInTheDocument();
     expect(queryByText('12')).not.toBeInTheDocument();
@@ -32,11 +34,13 @@ describe('components | reporting | <DashboardStats/>', () => {
 
     expect(getByRole('link', { name: /Browse artifacts/ }))
       .toHaveAttribute('href', '/namespace/konfigyr/artifactory/registry');
+    expect(getByRole('link', { name: /Manage keysets/ }))
+      .toHaveAttribute('href', '/namespace/konfigyr/kms');
     expect(getByRole('link', { name: /Manage members/ }))
       .toHaveAttribute('href', '/namespace/konfigyr/members');
   });
 
-  test('should render the services and members tiles without a limit for unlimited plans', async () => {
+  test('should render the services, keysets and members tiles without a limit for unlimited plans', async () => {
     const { getByText, getByRole, queryByText } = renderComponentWithRouter(
       <DashboardStats namespace={namespaces.johnDoe} />,
     );
@@ -46,6 +50,7 @@ describe('components | reporting | <DashboardStats/>', () => {
     });
 
     expect(getByText('9')).toBeInTheDocument();
+    expect(getByText('3')).toBeInTheDocument();
     expect(queryByText(/\//)).not.toBeInTheDocument();
     expect(getByRole('link', { name: /Manage members/ }))
       .toHaveAttribute('href', '/namespace/john-doe/members');

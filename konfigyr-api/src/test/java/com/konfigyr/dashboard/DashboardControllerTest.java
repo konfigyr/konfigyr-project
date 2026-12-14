@@ -1,6 +1,7 @@
 package com.konfigyr.dashboard;
 
 import com.konfigyr.feature.FeatureValue;
+import com.konfigyr.kms.KmsFeatures;
 import com.konfigyr.namespace.NamespaceFeatures;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.test.AbstractControllerTest;
@@ -34,6 +35,8 @@ class DashboardControllerTest extends AbstractControllerTest {
 				.willReturn(Optional.of(FeatureValue.limited(10)));
 		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
 				.willReturn(Optional.of(FeatureValue.limited(5)));
+		given(features.get("konfigyr", KmsFeatures.KEYSETS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(8)));
 
 		insertActiveProperty(1, "dashboard-test.logging.level");
 		insertActiveProperty(1, "dashboard-test.server.port");
@@ -63,6 +66,11 @@ class DashboardControllerTest extends AbstractControllerTest {
 						// namespace has 2 members: john (ADMIN) and jane (USER), see data/namespace-members.sql
 						.returns(2L, DashboardSummary.Members::count)
 						.returns(10L, DashboardSummary.Members::limit)
+				)
+				.satisfies(summary -> assertThat(summary.keysets())
+						// namespace owns 4 keysets, including the destroyed one, see data/kms.sql
+						.returns(4L, DashboardSummary.Keysets::count)
+						.returns(8L, DashboardSummary.Keysets::limit)
 				);
 	}
 
@@ -72,6 +80,8 @@ class DashboardControllerTest extends AbstractControllerTest {
 		given(features.get("konfigyr", NamespaceFeatures.MEMBERS_COUNT))
 				.willReturn(Optional.of(FeatureValue.unlimited()));
 		given(features.get("konfigyr", NamespaceFeatures.SERVICES_COUNT))
+				.willReturn(Optional.of(FeatureValue.unlimited()));
+		given(features.get("konfigyr", KmsFeatures.KEYSETS_COUNT))
 				.willReturn(Optional.of(FeatureValue.unlimited()));
 
 		mvc.get().uri("/namespaces/{slug}/dashboard", "konfigyr")
@@ -89,6 +99,10 @@ class DashboardControllerTest extends AbstractControllerTest {
 				.satisfies(summary -> assertThat(summary.members())
 						.returns(2L, DashboardSummary.Members::count)
 						.returns(null, DashboardSummary.Members::limit)
+				)
+				.satisfies(summary -> assertThat(summary.keysets())
+						.returns(4L, DashboardSummary.Keysets::count)
+						.returns(null, DashboardSummary.Keysets::limit)
 				);
 	}
 
@@ -159,6 +173,9 @@ class DashboardControllerTest extends AbstractControllerTest {
 				.returns(2L, DashboardSummary::artifactsOwned)
 				.satisfies(summary -> assertThat(summary.members())
 						.returns(1L, DashboardSummary.Members::count)
+				)
+				.satisfies(summary -> assertThat(summary.keysets())
+						.returns(0L, DashboardSummary.Keysets::count)
 				);
 	}
 

@@ -3,6 +3,7 @@ package com.konfigyr.kms.controller;
 import com.konfigyr.crypto.CryptoException;
 import com.konfigyr.crypto.KeyStatus;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.hateoas.Link;
 import com.konfigyr.hateoas.LinkRelation;
 import com.konfigyr.hateoas.PagedModel;
@@ -26,10 +27,12 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 class KmsControllerTest extends AbstractControllerTest {
@@ -316,6 +319,30 @@ class KmsControllerTest extends AbstractControllerTest {
 				.satisfies(it -> assertThat(it.updatedAt())
 						.isCloseTo(OffsetDateTime.now(), within(5, ChronoUnit.MINUTES))
 				);
+	}
+
+	@Test
+	@DisplayName("should fail to create keyset metadata when the keyset limit has been reached")
+	void createKeysetAtLimit() {
+		given(features.get("konfigyr", KmsFeatures.KEYSETS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(4)));
+
+		final var json = JsonNodeFactory.instance.objectNode()
+				.put("name", "new keyset")
+				.put("algorithm", "AES256_GCM");
+
+		mvc.post().uri("/namespaces/{slug}/kms", "konfigyr")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(json.toPrettyString())
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Keyset limit reached")
+						.hasDetailContaining("maximum allowed number of keysets")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("LIMIT_REACHED"))
+				));
 	}
 
 	@Test

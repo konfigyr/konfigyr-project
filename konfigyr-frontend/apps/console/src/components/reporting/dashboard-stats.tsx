@@ -87,7 +87,7 @@ export function DashboardStats({ namespace }: { namespace: Namespace }) {
           )}
         />
       </StatsCard>
-      <StatsCard size={2}>
+      <StatsCard size={3}>
         <CounterStat
           title={(
             <FormattedMessage
@@ -107,6 +107,28 @@ export function DashboardStats({ namespace }: { namespace: Namespace }) {
                 description="Link label in the artifacts owned stat tile on the namespace dashboard"
               />
               <ChevronRightIcon/>
+            </Link>
+          )}
+        />
+        <CounterStat
+          title={(
+            <FormattedMessage
+              defaultMessage="KMS keysets"
+              description="Title of the KMS keysets stat tile on the namespace dashboard"
+            />
+          )}
+          counter={data.keysets.limit === null ? data.keysets.count : `${data.keysets.count} / ${data.keysets.limit}`}
+          cta={(
+            <Link
+              to="/namespace/$namespace/kms"
+              params={{ namespace: namespace.slug }}
+              className="flex items-center justify-between gap-1"
+            >
+              <FormattedMessage
+                defaultMessage="Manage keysets"
+                description="Link label in the KMS keysets stat tile on the namespace dashboard"
+              />
+              <ChevronRightIcon />
             </Link>
           )}
         />
