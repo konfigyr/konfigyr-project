@@ -1,11 +1,15 @@
 package com.konfigyr.security;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.konfigyr.feature.Features;
+import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.security.access.PrincipalTypeAuthorizationManager;
 import com.konfigyr.security.basic.NamespaceApplicationDetailsService;
 import com.konfigyr.security.oauth.AuthenticatedPrincipalAuthenticationToken;
 import com.konfigyr.security.oauth.OAuthProtectedResourceMetadataCustomizer;
 import com.konfigyr.security.oauth.RequestAttributeBearerTokenResolver;
+import com.konfigyr.security.ratelimit.NamespaceRateLimiter;
+import com.konfigyr.security.ratelimit.RateLimitFilter;
 import com.konfigyr.web.WebExceptionHandler;
 import org.jooq.DSLContext;
 import org.jspecify.annotations.NonNull;
@@ -59,9 +63,15 @@ public class WebSecurityConfiguration {
 	}
 
 	@Bean
+	NamespaceRateLimiter namespaceRateLimiter(NamespaceManager namespaces, Features features) {
+		return new NamespaceRateLimiter(namespaces, features);
+	}
+
+	@Bean
 	@Order(1)
 	SecurityFilterChain konfigyrConfigClientSecurityFilterChain(
-			HttpSecurity http, DSLContext dslContext, ObjectProvider<@NonNull PasswordEncoder> passwordEncoder
+			HttpSecurity http, DSLContext dslContext, ObjectProvider<@NonNull PasswordEncoder> passwordEncoder,
+			NamespaceRateLimiter rateLimiter, ProblemDetailsAuthenticationExceptionHandler exceptionHandler
 	) {
 		final var applicationCashingDetailsService = new CachingUserDetailsService(new NamespaceApplicationDetailsService(dslContext));
 		applicationCashingDetailsService.setUserCache(new SpringCacheBasedUserCache(
@@ -100,6 +110,7 @@ public class WebSecurityConfiguration {
 				)
 				.authenticationProvider(provider)
 				.addFilterAfter(new AuthenticatedPrincipalContextFilter(), AuthorizationFilter.class)
+				.addFilterAfter(new RateLimitFilter(rateLimiter, exceptionHandler::write), AuthenticatedPrincipalContextFilter.class)
 				.build();
 	}
 
@@ -108,6 +119,7 @@ public class WebSecurityConfiguration {
 	SecurityFilterChain konfigyrSecurityFilterChain(
 			HttpSecurity http,
 			OAuth2ResourceServerProperties properties,
+			NamespaceRateLimiter rateLimiter,
 			ProblemDetailsAuthenticationExceptionHandler exceptionHandler
 	) {
 		final BearerTokenResolver bearerTokenResolver = new RequestAttributeBearerTokenResolver();
@@ -148,6 +160,7 @@ public class WebSecurityConfiguration {
 						.defaultAccessDeniedHandlerFor(exceptionHandler, AnyRequestMatcher.INSTANCE)
 				)
 				.addFilterAfter(new AuthenticatedPrincipalContextFilter(), AuthorizationFilter.class)
+				.addFilterAfter(new RateLimitFilter(rateLimiter, exceptionHandler::write), AuthenticatedPrincipalContextFilter.class)
 				.build();
 	}
 

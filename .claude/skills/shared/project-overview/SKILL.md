@@ -67,7 +67,7 @@ Key responsibilities:
 | **kms** | Encryption | KeysetMetadata, KeyMetadata |
 | **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
-| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `AuditFeatures.AUDIT_RETENTION`) |
+| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `AuditFeatures.AUDIT_RETENTION`) |
 
 ## Key Design Decisions
 
@@ -339,7 +339,7 @@ CLAUDE.md's top-level domain table.
 | `Service` | Aggregate root **within** the `namespace` bounded context (per its own Javadoc) — a deployable Spring Boot app owned by a namespace: `id`, `namespace`, `slug`, `name`, `description`. Other modules may reference it but don't own it. |
 | `NamespaceApplication` | Persisted OAuth2 client — `id`, `namespace`, `type` (`NamespaceClientType`), `name`, `clientId`, `clientSecret` (nullable), `settings`, `scopes` (`OAuthScopes`), `expiresAt`. Created via the `NamespaceApplicationDefinition` command. |
 | `NamespaceTrustedIssuer` | A trusted OIDC issuer for Workload Identity token exchange — `issuerUri`, `jwksUri` (nullable, falls back to OIDC discovery), `active`, `allowedAudiences` (required, at least one), `claimConditions` (list of `ClaimCondition`, enforced by the IdP during token exchange, see *Trusted Issuer Claim Conditions*), `maxTokenAge` (nullable `Duration`, see *Trusted Issuer Token Age*), `allowedAlgorithms` (non-empty set of Spring `SignatureAlgorithm`, default `RS256`, see *Trusted Issuer Signature Algorithms*). Created via `NamespaceTrustedIssuerDefinition`. |
-| `NamespaceFeatures` | Two `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits). `MEMBERS_COUNT` is enforced when inviting, `SERVICES_COUNT` when creating a service (see *Service Limit*). |
+| `NamespaceFeatures` | Three `FeatureDefinition`s: `MEMBERS_COUNT` and `SERVICES_COUNT`, both `LimitedFeatureValue` (per-namespace limits), and `API_RATE_LIMIT` (`namespace.api_rate_limit`, a `RateLimitFeatureValue`). `MEMBERS_COUNT` is enforced when inviting, `SERVICES_COUNT` when creating a service (see *Service Limit*), `API_RATE_LIMIT` on every request of a machine client (see *API Rate Limit*). |
 
 ### Trusted Issuer Audiences
 
@@ -561,6 +561,24 @@ Both codes respond with a 400 and the `code` problem property, and have their ow
 `problem-detail.properties`. `update` and `delete` do not check the limit, so a namespace that is over its limit can
 still change or remove services. The count and the insert are not atomic, so concurrent creates can exceed the limit
 by one, as with the member limit. `BetaFeatureValuesProvider` returns an unlimited value for `SERVICES_COUNT`.
+
+### API Rate Limit
+
+`RateLimitFilter` (`com.konfigyr.security.ratelimit`, in both security filter chains) limits the API requests of a namespace
+according to `NamespaceFeatures.API_RATE_LIMIT`. It runs after authentication and authorization, so 401 and 403
+responses are never counted. Details of the filter are in `spring-security-oauth2`.
+
+- Only machine clients are limited: a principal that is bound to a namespace, through the `namespace` claim or the
+  Basic application. A user session, an account endpoint and requests without a principal are never limited.
+- `/configs/**` has no limit of its own and shares the bucket of its namespace.
+- The beta plan gives each namespace 1000 requests per minute. A namespace without a value, or an unknown one, gets
+  the same default (`NamespaceRateLimiter.DEFAULT_LIMIT`), so there is no unlimited namespace.
+- Over the limit the API responds with a `429` problem detail, `Retry-After` and the `RateLimit-*` headers, and the
+  request does not reach the controller.
+- The limiter exposes cache metrics for its rate limit and bucket caches (`security.rate-limits`,
+  `security.rate-limit-buckets`).
+- The buckets live in memory of each API instance, so with several instances the effective limit is multiplied by
+  their count. A shared store is not implemented.
 
 ### Service Catalog, Manifest & Dashboard Subsystems
 

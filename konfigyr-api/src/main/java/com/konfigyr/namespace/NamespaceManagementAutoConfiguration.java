@@ -44,6 +44,7 @@ public class NamespaceManagementAutoConfiguration implements FeatureDefinitionCo
 	public void configure(@NonNull Collection<FeatureDefinition<?>> definitions) {
 		definitions.add(NamespaceFeatures.MEMBERS_COUNT);
 		definitions.add(NamespaceFeatures.SERVICES_COUNT);
+		definitions.add(NamespaceFeatures.API_RATE_LIMIT);
 	}
 
 	@Bean
