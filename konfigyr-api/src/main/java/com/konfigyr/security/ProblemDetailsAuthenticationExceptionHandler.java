@@ -45,7 +45,7 @@ final class ProblemDetailsAuthenticationExceptionHandler implements Authenticati
 		write(request, response, ex);
 	}
 
-	private void write(HttpServletRequest request, HttpServletResponse response, Exception cause) throws IOException {
+	void write(HttpServletRequest request, HttpServletResponse response, Exception cause) throws IOException {
 		final ResponseEntity<@NonNull Object> result = delegate.handle(request, response, cause);
 		final Object body = result.getBody();
 

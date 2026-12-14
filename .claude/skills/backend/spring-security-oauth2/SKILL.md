@@ -436,6 +436,13 @@ The chain requires `READ_PROFILES` and a `PrincipalType.OAUTH_CLIENT` principal,
 `PrincipalTypeAuthorizationManager` (`security.access`), so a user-account token gets 403. A token whose
 principal has no namespace id also gets 403, from the controller.
 
+### API Rate Limit per Namespace
+
+API requests of machine clients that are bound to a namespace are rate limited by `RateLimitFilter`
+(`com.konfigyr.security.ratelimit`). The limit comes from the `NamespaceFeatures.API_RATE_LIMIT` feature of the
+namespace, and the filter runs after authentication and authorization in both filter chains. The behavior and its
+caveats are documented in the Javadoc of the types in that package.
+
 ### Accessing Token Claims
 
 Inside secured methods:
