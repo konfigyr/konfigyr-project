@@ -1,5 +1,6 @@
 package com.konfigyr.artifactory.controller;
 
+import com.konfigyr.artifactory.ArtifactoryFeatures;
 import com.konfigyr.artifactory.OwnerNotFoundException;
 import com.konfigyr.artifactory.ownership.GroupIdNotVerifiedException;
 import com.konfigyr.artifactory.transfer.ArtifactOwnershipTransfer;
@@ -7,6 +8,7 @@ import com.konfigyr.artifactory.transfer.ArtifactOwnershipTransferAlreadyResolve
 import com.konfigyr.artifactory.transfer.ArtifactOwnershipTransferNotFoundException;
 import com.konfigyr.artifactory.transfer.TransferState;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;
@@ -16,7 +18,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 /**
@@ -180,6 +185,46 @@ class ArtifactOwnershipTransfersControllerTest extends AbstractControllerTest {
 						.hasTitle("GroupId is not verified")
 						.hasDetailContaining("does not hold an active verification claim")
 				).andThen(hasFailedWithException(GroupIdNotVerifiedException.class)));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to request a transfer when the private artifact limit of the requester would be exceeded")
+	void shouldFailRequestOverPrivateArtifactLimit() {
+		given(features.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(1)));
+
+		mvc.post().uri("/namespaces/{namespace}/artifact-transfers", "konfigyr")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"groupId\":\"com.konfigyr\",\"fromNamespace\":\"ebf\"}")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Transfer exceeds the private artifact limit")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("TRANSFER_LIMIT_REACHED"))
+				));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to accept a transfer when the private artifact limit of the receiver would be exceeded")
+	void shouldFailAcceptOverPrivateArtifactLimit() {
+		final var transfer = request("konfigyr", "john-doe", "com.konfigyr");
+
+		given(features.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(1)));
+
+		mvc.post().uri("/namespaces/{namespace}/artifact-transfers/{id}/accept", "john-doe", transfer.id().serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Transfer exceeds the private artifact limit")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("TRANSFER_LIMIT_REACHED"))
+				));
 	}
 
 	@Test

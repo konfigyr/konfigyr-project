@@ -1,5 +1,6 @@
 package com.konfigyr.artifactory.transfer;
 
+import com.konfigyr.artifactory.ArtifactLimits;
 import com.konfigyr.artifactory.ArtifactoryAutoConfiguration;
 import com.konfigyr.artifactory.ownership.GroupVerifications;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +22,8 @@ public class ArtifactOwnershipTransferAutoConfiguration {
 
 	@Bean
 	@ConditionalOnMissingBean(ArtifactOwnershipTransfers.class)
-	ArtifactOwnershipTransfers defaultArtifactOwnershipTransfers(GroupVerifications groupVerifications) {
-		return new DefaultArtifactOwnershipTransfers(context, groupVerifications, eventPublisher);
+	ArtifactOwnershipTransfers defaultArtifactOwnershipTransfers(GroupVerifications groupVerifications, ArtifactLimits limits) {
+		return new DefaultArtifactOwnershipTransfers(context, groupVerifications, limits, eventPublisher);
 	}
 
 }

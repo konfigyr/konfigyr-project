@@ -1,5 +1,6 @@
 package com.konfigyr.feature;
 
+import com.konfigyr.artifactory.ArtifactoryFeatures;
 import com.konfigyr.audit.AuditFeatures;
 import com.konfigyr.kms.KmsFeatures;
 import com.konfigyr.namespace.NamespaceFeatures;
@@ -101,6 +102,9 @@ class FeaturesTest {
 				.hasValue(FeatureValue.limited(180));
 
 		assertThat(values.get(KmsFeatures.KEYSETS_COUNT))
+				.hasValue(FeatureValue.unlimited());
+
+		assertThat(values.get(ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
 				.hasValue(FeatureValue.unlimited());
 	}
 

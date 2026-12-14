@@ -2,6 +2,7 @@ package com.konfigyr.artifactory.controller;
 
 import com.konfigyr.artifactory.*;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;
@@ -11,7 +12,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 class PublicationsControllerTest extends AbstractControllerTest {
@@ -596,6 +600,27 @@ class PublicationsControllerTest extends AbstractControllerTest {
 				.assertThat()
 				.apply(log())
 				.satisfies(forbidden(OAuthScope.READ_ARTIFACTS));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to change an artifact to private when the private artifact limit has been reached")
+	void shouldFailToChangeVisibilityAtPrivateLimit() {
+		given(features.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(1)));
+
+		mvc.put().uri("/namespaces/{namespace}/artifacts/{groupId}/{artifactId}/visibility", "konfigyr", "com.konfigyr", "konfigyr-api")
+				.with(authentication(TestPrincipals.john(), OAuthScope.PUBLISH_ARTIFACTS))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(new PublicationsController.ChangeVisibilityRequest(ArtifactVisibility.PRIVATE)))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Private artifact limit reached")
+						.hasDetailContaining("make an existing private artifact public")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("LIMIT_REACHED"))
+				));
 	}
 
 }

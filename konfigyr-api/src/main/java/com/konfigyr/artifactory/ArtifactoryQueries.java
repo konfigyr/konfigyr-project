@@ -6,6 +6,7 @@ import com.konfigyr.io.ByteArray;
 import lombok.RequiredArgsConstructor;
 import org.jooq.*;
 import org.jooq.Record;
+import org.jooq.impl.DSL;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +48,13 @@ final class ArtifactoryQueries {
 
 	ArtifactoryConverters converters() {
 		return converters;
+	}
+
+	int countPrivateArtifacts(Owner owner) {
+		return context.fetchCount(ARTIFACTS, DSL.and(
+				ARTIFACTS.NAMESPACE_ID.eq(owner.id().get()),
+				ARTIFACTS.VISIBILITY.eq(ArtifactVisibility.PRIVATE.name())
+		));
 	}
 
 	Page<ArtifactDefinition> definitions(Condition condition, Pageable pageable) {

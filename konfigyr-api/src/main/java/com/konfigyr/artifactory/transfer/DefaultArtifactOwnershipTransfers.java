@@ -1,5 +1,8 @@
 package com.konfigyr.artifactory.transfer;
 
+import com.konfigyr.artifactory.ArtifactLimitReachedException;
+import com.konfigyr.artifactory.ArtifactLimits;
+import com.konfigyr.artifactory.ArtifactVisibility;
 import com.konfigyr.artifactory.ArtifactoryEvent;
 import com.konfigyr.artifactory.Owner;
 import com.konfigyr.artifactory.ownership.GroupIdNotVerifiedException;
@@ -81,6 +84,7 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 
 	private final DSLContext context;
 	private final GroupVerifications groupVerifications;
+	private final ArtifactLimits limits;
 	private final ApplicationEventPublisher eventPublisher;
 
 	@Override
@@ -119,6 +123,8 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 			throw new NoArtifactsToTransferException(groupId, from);
 		}
 
+		assertPrivateCapacity(to, from, groupId);
+
 		try {
 			final ArtifactOwnershipTransfer transfer = context.insertInto(ARTIFACT_OWNERSHIP_TRANSFERS)
 					.set(
@@ -151,6 +157,10 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 	@Override
 	@Transactional(label = "artifact-ownership-transfers.accept")
 	public ArtifactOwnershipTransfer accept(ArtifactOwnershipTransfer transfer) {
+		assertTransition(transfer, TransferState.ACCEPTED);
+
+		assertPrivateCapacity(transfer.to(), transfer.from(), transfer.groupId());
+
 		final ArtifactOwnershipTransfer accepted = resolve(transfer, TransferState.ACCEPTED);
 
 		transferArtifacts(accepted.from(), accepted.to(), accepted.groupId());
@@ -193,11 +203,15 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 		return cancelled;
 	}
 
-	private ArtifactOwnershipTransfer resolve(ArtifactOwnershipTransfer transfer, TransferState state) {
+	private static void assertTransition(ArtifactOwnershipTransfer transfer, TransferState state) {
 		Assert.state(
 				transfer.state().canTransitionTo(state),
 				() -> "Can only transition a pending artifact ownership transfer, but it was in a '%s' state".formatted(transfer.state())
 		);
+	}
+
+	private ArtifactOwnershipTransfer resolve(ArtifactOwnershipTransfer transfer, TransferState state) {
+		assertTransition(transfer, state);
 
 		final ArtifactOwnershipTransfer resolved = transfer.toBuilder()
 				.state(state)
@@ -232,6 +246,23 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 				.where(ARTIFACTS.GROUP_ID.eq(groupId))
 				.and(ARTIFACTS.NAMESPACE_ID.eq(from.id().get()))
 				.execute();
+	}
+
+	private void assertPrivateCapacity(Owner to, Owner from, String groupId) {
+		limits.assertPrivateCapacity(
+				to,
+				countPrivateArtifacts(from, groupId),
+				ArtifactLimitReachedException.ErrorCode.TRANSFER_NOT_ALLOWED,
+				ArtifactLimitReachedException.ErrorCode.TRANSFER_LIMIT_REACHED
+		);
+	}
+
+	private int countPrivateArtifacts(Owner owner, String groupId) {
+		return context.fetchCount(ARTIFACTS, DSL.and(
+				ARTIFACTS.GROUP_ID.eq(groupId),
+				ARTIFACTS.NAMESPACE_ID.eq(owner.id().get()),
+				ARTIFACTS.VISIBILITY.eq(ArtifactVisibility.PRIVATE.name())
+		));
 	}
 
 	private Page<ArtifactOwnershipTransfer> findByCondition(Condition ownerCondition, SearchQuery query) {

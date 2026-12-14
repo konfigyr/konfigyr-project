@@ -68,7 +68,7 @@ Key responsibilities:
 | **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
 | **dashboard** | Namespace overview | Dashboards, DashboardSummary (see *Service Catalog, Manifest & Dashboard Subsystems*) |
-| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `AuditFeatures.AUDIT_RETENTION`) |
+| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT`, `AuditFeatures.AUDIT_RETENTION`) |
 
 ## Key Design Decisions
 
@@ -325,6 +325,34 @@ Domain events — `ArtifactoryEvent` is a sealed hierarchy, every event carries 
 
 All of the above are consumed by `AuditEventListener` and have matching message templates in
 `audit.properties`.
+
+### Private Artifact Limit
+
+`ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT` (`artifactory.private_artifacts_count`, a `LimitedFeatureValue`) limits the
+`PRIVATE` artifacts that a namespace owns. Public artifacts never count. `ArtifactLimits.assertPrivateCapacity(owner, additional)`
+enforces it and counts the `ARTIFACTS` rows of the owner with a `PRIVATE` visibility:
+
+- No value in the plan fails with `ArtifactLimitReachedException` (`NOT_ALLOWED`).
+- An unlimited value never blocks, and neither does `additional` of zero.
+- A count plus `additional` above the limit fails with `ArtifactLimitReachedException` (`LIMIT_REACHED`).
+
+Both codes respond with a 400 and the `code` problem property, and have their own title and detail in
+`problem-detail.properties`. The limit applies where a private artifact comes into existence:
+
+- `DefaultPublications.publish` checks it only when the `groupId`/`artifactId` has no definition yet, because a new
+  definition is always inserted as `PRIVATE`. A build that publishes a new artifact at the limit fails, and nothing is
+  created. A new version of an existing artifact is never checked.
+- `DefaultPublications.changeVisibility` checks it when an artifact changes from `PUBLIC` to `PRIVATE`. Keeping a private
+  artifact private is not checked, and changing to `PUBLIC` frees a slot.
+- `DefaultArtifactOwnershipTransfers.request` and `accept` check it for the private artifacts of the transfer against the
+  receiving namespace. `request` rejects early, and `accept` repeats the check because the counts can change while the
+  transfer is `PENDING`. The check at accept runs after the pending-state guard and before the transition. Both fail with the
+  `TRANSFER_NOT_ALLOWED` or `TRANSFER_LIMIT_REACHED` code, whose detail speaks about the receiving namespace because the
+  sender accepts the transfer. A rejected request creates no transfer, and a rejected accept leaves it `PENDING`. A transfer of public artifacts is never blocked.
+
+Deregistering an artifact frees its slot. A namespace that is already above its limit keeps its artifacts, only new private
+ones are rejected. The count and the write are not atomic, so concurrent requests can exceed the limit by one.
+`BetaFeatureValuesProvider` returns an unlimited value.
 
 ### Metadata Ingestion Flow
 
@@ -811,11 +839,11 @@ card show whatever has not been purged yet. A purged record can't come back when
 
 ```
 GET/HEAD /artifacts/{groupId}/{artifactId}[/{version}]                              @RequiresScope(READ_ARTIFACTS)
-POST     /artifacts/{groupId}/{artifactId}/{version}                                @RequiresScope(PUBLISH_ARTIFACTS)
-PUT      /artifacts/{groupId}/{artifactId}/visibility                               @RequiresScope(PUBLISH_ARTIFACTS)
+POST     /artifacts/{groupId}/{artifactId}/{version}                                @RequiresScope(PUBLISH_ARTIFACTS)  (400 for a new artifact when the private artifact limit is reached)
+PUT      /artifacts/{groupId}/{artifactId}/visibility                               @RequiresScope(PUBLISH_ARTIFACTS)  (400 when the private artifact limit is reached)
 
 GET/HEAD /namespaces/{namespace}/artifacts[/{groupId}[/{artifactId}[/{version}]]]    isMember, @RequiresScope(READ_ARTIFACTS)
-PUT      /namespaces/{namespace}/artifacts/{groupId}/{artifactId}/visibility        isAdmin, @RequiresScope(PUBLISH_ARTIFACTS)
+PUT      /namespaces/{namespace}/artifacts/{groupId}/{artifactId}/visibility        isAdmin, @RequiresScope(PUBLISH_ARTIFACTS)  (400 when the private artifact limit is reached)
 DELETE   /namespaces/{namespace}/artifacts/{groupId}/{artifactId}                   isAdmin, @RequiresScope(PUBLISH_ARTIFACTS)  (deregister)
 DELETE   /namespaces/{namespace}/artifacts/{groupId}/{artifactId}/{version}         isAdmin, @RequiresScope(PUBLISH_ARTIFACTS)  (retract)
 ```
