@@ -16,6 +16,7 @@ final class BetaFeatureValuesProvider implements FeatureValuesProvider {
 			.add("namespace.api_rate_limit", FeatureValue.rateLimit(1000, DurationUnit.MINUTES))
 			.add("audit.retention", FeatureValue.limited(180))
 			.add("kms.keysets_count", FeatureValue.unlimited())
+			.add("vault.change_history_retention", FeatureValue.limited(365))
 			.build();
 
 	@NonNull

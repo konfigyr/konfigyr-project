@@ -1,6 +1,8 @@
 package com.konfigyr.vault;
 
 import com.konfigyr.crypto.KeysetOperationsFactory;
+import com.konfigyr.feature.FeatureDefinition;
+import com.konfigyr.feature.FeatureDefinitionConfigurer;
 import com.konfigyr.namespace.Services;
 import com.konfigyr.vault.changes.ChangeRequestManager;
 import com.konfigyr.vault.state.StateRepositoryFactory;
@@ -17,14 +19,21 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
+import java.util.Collection;
+
 @AutoConfiguration
 @RequiredArgsConstructor
 @EnableConfigurationProperties(VaultProperties.class)
-public class VaultAutoConfiguration {
+public class VaultAutoConfiguration implements FeatureDefinitionConfigurer {
 
 	private final DSLContext context;
 	private final VaultProperties properties;
 	private final ApplicationEventPublisher applicationEventPublisher;
+
+	@Override
+	public void configure(Collection<FeatureDefinition<?>> definitions) {
+		definitions.add(VaultFeatures.CHANGE_HISTORY_RETENTION);
+	}
 
 	@Bean
 	@ConditionalOnMissingBean
