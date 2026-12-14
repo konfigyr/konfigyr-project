@@ -75,6 +75,7 @@ const create = http.post('http://localhost/api/namespaces/:slug/artifact-transfe
     state: 'PENDING',
     requestedAt: '2026-07-13T00:00:00Z',
     resolvedAt: null,
+    privateArtifacts: null,
   };
 
   return HttpResponse.json(response, { status: 201 });
@@ -104,7 +105,7 @@ const accept = http.post('http://localhost/api/namespaces/:slug/artifact-transfe
     }, { status: 409 });
   }
 
-  const updated: ArtifactOwnershipTransfer = { ...transfer, state: 'ACCEPTED', resolvedAt: '2026-07-14T00:00:00Z' };
+  const updated: ArtifactOwnershipTransfer = { ...transfer, state: 'ACCEPTED', resolvedAt: '2026-07-14T00:00:00Z', privateArtifacts: null };
   transfersById.set(updated.id, updated);
 
   return HttpResponse.json(updated);
@@ -118,7 +119,7 @@ const reject = http.post('http://localhost/api/namespaces/:slug/artifact-transfe
     return HttpResponse.json({ status: 404, title: 'Not found', detail: `Could not find transfer '${id}'.` }, { status: 404 });
   }
 
-  const updated: ArtifactOwnershipTransfer = { ...transfer, state: 'REJECTED', resolvedAt: '2026-07-14T00:00:00Z' };
+  const updated: ArtifactOwnershipTransfer = { ...transfer, state: 'REJECTED', resolvedAt: '2026-07-14T00:00:00Z', privateArtifacts: null };
   transfersById.set(updated.id, updated);
 
   return HttpResponse.json(updated);
@@ -132,7 +133,7 @@ const cancel = http.delete('http://localhost/api/namespaces/:slug/artifact-trans
     return HttpResponse.json({ status: 404, title: 'Not found', detail: `Could not find transfer '${id}'.` }, { status: 404 });
   }
 
-  const updated: ArtifactOwnershipTransfer = { ...transfer, state: 'CANCELLED', resolvedAt: '2026-07-14T00:00:00Z' };
+  const updated: ArtifactOwnershipTransfer = { ...transfer, state: 'CANCELLED', resolvedAt: '2026-07-14T00:00:00Z', privateArtifacts: null };
   transfersById.set(updated.id, updated);
 
   return HttpResponse.json(updated);

@@ -15,9 +15,11 @@ import com.konfigyr.support.SearchQuery;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.*;
+import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -82,6 +84,17 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 			.sortField("group", ARTIFACT_OWNERSHIP_TRANSFERS.GROUP_ID)
 			.build();
 
+	private static final Field<Integer> PRIVATE_ARTIFACTS = DSL
+			.when(
+					ARTIFACT_OWNERSHIP_TRANSFERS.STATE.eq(TransferState.PENDING.name()),
+					DSL.field(DSL.selectCount()
+							.from(ARTIFACTS)
+							.where(ARTIFACTS.GROUP_ID.eq(ARTIFACT_OWNERSHIP_TRANSFERS.GROUP_ID))
+							.and(ARTIFACTS.NAMESPACE_ID.eq(ARTIFACT_OWNERSHIP_TRANSFERS.FROM_NAMESPACE_ID))
+							.and(ARTIFACTS.VISIBILITY.eq(ArtifactVisibility.PRIVATE.name())))
+			)
+			.as("private_artifacts");
+
 	private final DSLContext context;
 	private final GroupVerifications groupVerifications;
 	private final ArtifactLimits limits;
@@ -123,7 +136,9 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 			throw new NoArtifactsToTransferException(groupId, from);
 		}
 
-		assertPrivateCapacity(to, from, groupId);
+		final int privateArtifacts = countPrivateArtifacts(from, groupId);
+
+		assertPrivateCapacity(to, privateArtifacts, countReservedPrivateArtifacts(to, from, groupId));
 
 		try {
 			final ArtifactOwnershipTransfer transfer = context.insertInto(ARTIFACT_OWNERSHIP_TRANSFERS)
@@ -138,7 +153,7 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 									.get()
 					)
 					.returning(ARTIFACT_OWNERSHIP_TRANSFERS.fields())
-					.fetchOne(record -> toArtifactOwnershipTransfer(record, from, to));
+					.fetchOne(record -> toArtifactOwnershipTransfer(record, from, to, privateArtifacts));
 
 			Assert.state(transfer != null, () -> "Could not create artifact ownership transfer for: [to=%s, groupId=%s, from=%s]"
 					.formatted(to.slug(), groupId, from.slug()));
@@ -159,7 +174,7 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 	public ArtifactOwnershipTransfer accept(ArtifactOwnershipTransfer transfer) {
 		assertTransition(transfer, TransferState.ACCEPTED);
 
-		assertPrivateCapacity(transfer.to(), transfer.from(), transfer.groupId());
+		assertPrivateCapacity(transfer.to(), countPrivateArtifacts(transfer.from(), transfer.groupId()), 0);
 
 		final ArtifactOwnershipTransfer accepted = resolve(transfer, TransferState.ACCEPTED);
 
@@ -216,6 +231,7 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 		final ArtifactOwnershipTransfer resolved = transfer.toBuilder()
 				.state(state)
 				.resolvedAt(OffsetDateTime.now())
+				.privateArtifacts(null)
 				.build();
 
 		context.update(ARTIFACT_OWNERSHIP_TRANSFERS)
@@ -248,10 +264,11 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 				.execute();
 	}
 
-	private void assertPrivateCapacity(Owner to, Owner from, String groupId) {
+	private void assertPrivateCapacity(Owner to, int additional, int reserved) {
 		limits.assertPrivateCapacity(
 				to,
-				countPrivateArtifacts(from, groupId),
+				additional,
+				reserved,
 				ArtifactLimitReachedException.ErrorCode.TRANSFER_NOT_ALLOWED,
 				ArtifactLimitReachedException.ErrorCode.TRANSFER_LIMIT_REACHED
 		);
@@ -263,6 +280,35 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 				ARTIFACTS.NAMESPACE_ID.eq(owner.id().get()),
 				ARTIFACTS.VISIBILITY.eq(ArtifactVisibility.PRIVATE.name())
 		));
+	}
+
+	/**
+	 * Counts the private artifacts that the {@link TransferState#PENDING} transfers to the given namespace
+	 * would move. The count is evaluated when the transfer is requested, as the artifacts can change later.
+	 * <p>
+	 * A pending transfer for the same {@code from} namespace and {@code groupId} is not counted, so that
+	 * a duplicate request is still reported as already requested.
+	 *
+	 * @param to the namespace that receives the artifacts
+	 * @param from the namespace that requested transfer would move the artifacts from
+	 * @param groupId the {@code groupId} of the requested transfer
+	 * @return the number of reserved private artifacts
+	 */
+	private int countReservedPrivateArtifacts(Owner to, Owner from, String groupId) {
+		return context.fetchCount(
+				context.selectOne()
+						.from(ARTIFACT_OWNERSHIP_TRANSFERS)
+						.innerJoin(ARTIFACTS)
+						.on(ARTIFACTS.GROUP_ID.eq(ARTIFACT_OWNERSHIP_TRANSFERS.GROUP_ID))
+						.and(ARTIFACTS.NAMESPACE_ID.eq(ARTIFACT_OWNERSHIP_TRANSFERS.FROM_NAMESPACE_ID))
+						.where(ARTIFACT_OWNERSHIP_TRANSFERS.TO_NAMESPACE_ID.eq(to.id().get()))
+						.and(ARTIFACT_OWNERSHIP_TRANSFERS.STATE.eq(TransferState.PENDING.name()))
+						.and(DSL.not(DSL.and(
+								ARTIFACT_OWNERSHIP_TRANSFERS.GROUP_ID.eq(groupId),
+								ARTIFACT_OWNERSHIP_TRANSFERS.FROM_NAMESPACE_ID.eq(from.id().get())
+						)))
+						.and(ARTIFACTS.VISIBILITY.eq(ArtifactVisibility.PRIVATE.name()))
+		);
 	}
 
 	private Page<ArtifactOwnershipTransfer> findByCondition(Condition ownerCondition, SearchQuery query) {
@@ -281,7 +327,7 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 
 	private SelectWhereStep<Record> createTransferQuery() {
 		return context.select(ARTIFACT_OWNERSHIP_TRANSFERS.fields())
-				.select(FROM_NAMESPACES.SLUG, TO_NAMESPACES.SLUG)
+				.select(FROM_NAMESPACES.SLUG, TO_NAMESPACES.SLUG, PRIVATE_ARTIFACTS)
 				.from(ARTIFACT_OWNERSHIP_TRANSFERS)
 				.innerJoin(FROM_NAMESPACES).on(FROM_NAMESPACES.ID.eq(ARTIFACT_OWNERSHIP_TRANSFERS.FROM_NAMESPACE_ID))
 				.innerJoin(TO_NAMESPACES).on(TO_NAMESPACES.ID.eq(ARTIFACT_OWNERSHIP_TRANSFERS.TO_NAMESPACE_ID));
@@ -291,11 +337,12 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 		return toArtifactOwnershipTransfer(
 				record,
 				new Owner(EntityId.from(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.FROM_NAMESPACE_ID)), record.get(FROM_NAMESPACES.SLUG)),
-				new Owner(EntityId.from(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.TO_NAMESPACE_ID)), record.get(TO_NAMESPACES.SLUG))
+				new Owner(EntityId.from(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.TO_NAMESPACE_ID)), record.get(TO_NAMESPACES.SLUG)),
+				record.get(PRIVATE_ARTIFACTS)
 		);
 	}
 
-	private static ArtifactOwnershipTransfer toArtifactOwnershipTransfer(Record record, Owner from, Owner to) {
+	private static ArtifactOwnershipTransfer toArtifactOwnershipTransfer(Record record, Owner from, Owner to, @Nullable Integer privateArtifacts) {
 		return ArtifactOwnershipTransfer.builder()
 				.id(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.ID, EntityId.class))
 				.groupId(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.GROUP_ID))
@@ -304,6 +351,7 @@ class DefaultArtifactOwnershipTransfers implements ArtifactOwnershipTransfers {
 				.state(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.STATE, TransferState.class))
 				.requestedAt(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.REQUESTED_AT))
 				.resolvedAt(record.get(ARTIFACT_OWNERSHIP_TRANSFERS.RESOLVED_AT))
+				.privateArtifacts(privateArtifacts)
 				.build();
 	}
 

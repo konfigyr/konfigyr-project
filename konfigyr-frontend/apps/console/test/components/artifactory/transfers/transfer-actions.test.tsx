@@ -42,6 +42,7 @@ describe('components | transfers | <AcceptTransferButton/>', () => {
     state: 'PENDING',
     requestedAt: '2026-07-10T00:00:00Z',
     resolvedAt: null,
+    privateArtifacts: null,
   };
 
   afterEach(() => {
@@ -131,6 +132,7 @@ describe('components | transfers | <RejectTransferButton/>', () => {
     state: 'PENDING',
     requestedAt: '2026-07-10T00:00:00Z',
     resolvedAt: null,
+    privateArtifacts: null,
   };
 
   afterEach(() => {
@@ -172,6 +174,7 @@ describe('components | transfers | <CancelTransferButton/>', () => {
     state: 'PENDING',
     requestedAt: '2026-07-10T00:00:00Z',
     resolvedAt: null,
+    privateArtifacts: null,
   };
 
   afterEach(() => {

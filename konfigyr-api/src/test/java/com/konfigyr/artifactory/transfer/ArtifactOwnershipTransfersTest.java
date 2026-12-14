@@ -368,4 +368,117 @@ class ArtifactOwnershipTransfersTest extends AbstractIntegrationTest {
 				.returns(ArtifactLimitReachedException.ErrorCode.TRANSFER_NOT_ALLOWED, ArtifactLimitReachedException::getCode);
 	}
 
+	@Test
+	@Transactional
+	@DisplayName("should fail to request a transfer that only fits without another pending transfer to the same namespace")
+	void shouldFailToRequestTransferOverLimitReservedByPendingTransfer() {
+		final var to = Owners.konfigyr();
+
+		limitPrivateArtifacts(to, 2);
+
+		transfers.request(to, "com.konfigyr", Owners.johnDoe());
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> transfers.request(to, "com.konfigyr", Owners.ebf()))
+				.returns(ArtifactLimitReachedException.ErrorCode.TRANSFER_LIMIT_REACHED, ArtifactLimitReachedException::getCode);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should request a transfer that fits next to another pending transfer to the same namespace")
+	void shouldRequestTransferWithinLimitWithPendingTransfer() {
+		final var to = Owners.konfigyr();
+
+		limitPrivateArtifacts(to, 3);
+
+		transfers.request(to, "com.konfigyr", Owners.johnDoe());
+
+		assertThat(transfers.request(to, "com.konfigyr", Owners.ebf()).state()).isEqualTo(TransferState.PENDING);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should release the reserved private artifacts when a pending transfer is rejected or cancelled")
+	void shouldReleaseReservationWhenTransferIsResolved() {
+		final var to = Owners.konfigyr();
+
+		limitPrivateArtifacts(to, 2);
+
+		final var rejected = transfers.request(to, "com.konfigyr", Owners.johnDoe());
+		transfers.reject(rejected);
+
+		final var cancelled = transfers.request(to, "com.konfigyr", Owners.ebf());
+		transfers.cancel(cancelled);
+
+		assertThat(transfers.request(to, "com.konfigyr", Owners.johnDoe()).state()).isEqualTo(TransferState.PENDING);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should report the duplicate request when the same transfer is already pending at the limit")
+	void shouldReportDuplicateRequestBeforeReservedLimit() {
+		final var to = Owners.konfigyr();
+
+		limitPrivateArtifacts(to, 2);
+
+		transfers.request(to, "com.konfigyr", Owners.johnDoe());
+
+		assertThatExceptionOfType(ArtifactOwnershipTransferAlreadyRequestedException.class)
+				.isThrownBy(() -> transfers.request(to, "com.konfigyr", Owners.johnDoe()));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should accept every pending transfer that fits on its own when they are accepted one by one")
+	void shouldAcceptPendingTransfersIndividually() {
+		final var to = Owners.konfigyr();
+
+		limitPrivateArtifacts(to, 3);
+
+		final var first = transfers.request(to, "com.konfigyr", Owners.johnDoe());
+		final var second = transfers.request(to, "com.konfigyr", Owners.ebf());
+
+		assertThat(transfers.accept(first).state()).isEqualTo(TransferState.ACCEPTED);
+		assertThat(transfers.accept(second).state()).isEqualTo(TransferState.ACCEPTED);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should never block a transfer of public artifacts only because of reserved private artifacts")
+	void shouldNotBlockPublicOnlyTransferWithReservedArtifacts() {
+		final var to = Owners.konfigyr();
+
+		limitPrivateArtifacts(to, 2);
+
+		transfers.request(to, "com.konfigyr", Owners.johnDoe());
+
+		context.update(ARTIFACTS)
+				.set(ARTIFACTS.VISIBILITY, "PUBLIC")
+				.where(ARTIFACTS.GROUP_ID.eq("com.konfigyr"), ARTIFACTS.NAMESPACE_ID.eq(Owners.ebf().id().get()))
+				.execute();
+
+		assertThat(transfers.request(to, "com.konfigyr", Owners.ebf()).privateArtifacts()).isZero();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should expose the reserved private artifacts only for pending transfers")
+	void shouldExposeReservedPrivateArtifactsOfPendingTransfers() {
+		final var to = Owners.konfigyr();
+
+		final var pending = transfers.request(to, "com.konfigyr", Owners.johnDoe());
+
+		assertThat(pending.privateArtifacts()).isEqualTo(1);
+		assertThat(transfers.findById(to, pending.id())).get()
+				.returns(1, ArtifactOwnershipTransfer::privateArtifacts);
+		assertThat(transfers.findOutgoing(to, SearchQuery.of(Pageable.ofSize(20))))
+				.filteredOn(it -> it.id().equals(pending.id()))
+				.singleElement()
+				.returns(1, ArtifactOwnershipTransfer::privateArtifacts);
+
+		assertThat(transfers.reject(pending).privateArtifacts()).isNull();
+		assertThat(transfers.findById(to, pending.id())).get()
+				.returns(null, ArtifactOwnershipTransfer::privateArtifacts);
+	}
+
 }

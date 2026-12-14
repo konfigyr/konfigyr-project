@@ -10,6 +10,7 @@ export const incomingPending: ArtifactOwnershipTransfer = {
   state: 'PENDING',
   requestedAt: '2026-07-10T00:00:00Z',
   resolvedAt: null,
+  privateArtifacts: 1,
 };
 
 export const outgoingPending: ArtifactOwnershipTransfer = {
@@ -20,6 +21,7 @@ export const outgoingPending: ArtifactOwnershipTransfer = {
   state: 'PENDING',
   requestedAt: '2026-07-11T00:00:00Z',
   resolvedAt: null,
+  privateArtifacts: 1,
 };
 
 export const resolvedTransfer: ArtifactOwnershipTransfer = {
@@ -30,6 +32,7 @@ export const resolvedTransfer: ArtifactOwnershipTransfer = {
   state: 'ACCEPTED',
   requestedAt: '2026-07-05T00:00:00Z',
   resolvedAt: '2026-07-06T00:00:00Z',
+  privateArtifacts: null,
 };
 
 export const forbiddenTransfer: ArtifactOwnershipTransfer = {
@@ -40,4 +43,5 @@ export const forbiddenTransfer: ArtifactOwnershipTransfer = {
   state: 'PENDING',
   requestedAt: '2026-07-12T00:00:00Z',
   resolvedAt: null,
+  privateArtifacts: 1,
 };
