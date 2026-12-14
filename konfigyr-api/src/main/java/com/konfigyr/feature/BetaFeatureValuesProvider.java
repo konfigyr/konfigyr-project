@@ -17,6 +17,7 @@ final class BetaFeatureValuesProvider implements FeatureValuesProvider {
 			.add("audit.retention", FeatureValue.limited(180))
 			.add("kms.keysets_count", FeatureValue.unlimited())
 			.add("vault.change_history_retention", FeatureValue.limited(365))
+			.add("artifactory.private_artifacts_count", FeatureValue.unlimited())
 			.build();
 
 	@NonNull

@@ -42,6 +42,7 @@ public class DefaultPublications implements Publications {
 
 	private final MetadataStore store;
 	private final ArtifactoryQueries queries;
+	private final ArtifactLimits limits;
 	private final GroupVerifications verifications;
 	private final ApplicationEventPublisher eventPublisher;
 
@@ -165,6 +166,10 @@ public class DefaultPublications implements Publications {
 
 		assertSameOwner(owner, coordinates);
 
+		if (!exists(owner, ArtifactKey.of(coordinates.groupId(), coordinates.artifactId()))) {
+			limits.assertPrivateCapacity(owner, 1);
+		}
+
 		final ByteArray checksum;
 		final Resource resource;
 
@@ -268,8 +273,11 @@ public class DefaultPublications implements Publications {
 	@Override
 	@Transactional(label = "artifactory.publications.update-artifact-visibility")
 	public void changeVisibility(Owner owner, ArtifactKey key, ArtifactVisibility visibility) {
-		if (!exists(owner, key)) {
-			throw new ArtifactDefinitionNotFoundException(key);
+		final ArtifactDefinition definition = get(owner, key)
+				.orElseThrow(() -> new ArtifactDefinitionNotFoundException(key));
+
+		if (visibility == ArtifactVisibility.PRIVATE && definition.visibility() != ArtifactVisibility.PRIVATE) {
+			limits.assertPrivateCapacity(owner, 1);
 		}
 
 		final EntityId artifactId = queries.context().update(ARTIFACTS)

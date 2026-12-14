@@ -1,10 +1,13 @@
 package com.konfigyr.artifactory.transfer;
 
+import com.konfigyr.artifactory.ArtifactLimitReachedException;
 import com.konfigyr.artifactory.ArtifactoryEvent;
+import com.konfigyr.artifactory.ArtifactoryFeatures;
 import com.konfigyr.artifactory.Owner;
 import com.konfigyr.artifactory.Owners;
 import com.konfigyr.artifactory.ownership.GroupIdNotVerifiedException;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.test.AbstractIntegrationTest;
 import org.assertj.core.api.OptionalAssert;
@@ -16,8 +19,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.modulith.test.AssertablePublishedEvents;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
+import static com.konfigyr.data.tables.ArtifactOwnershipTransfers.ARTIFACT_OWNERSHIP_TRANSFERS;
 import static com.konfigyr.data.tables.Artifacts.ARTIFACTS;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 
 class ArtifactOwnershipTransfersTest extends AbstractIntegrationTest {
 
@@ -226,6 +233,139 @@ class ArtifactOwnershipTransfersTest extends AbstractIntegrationTest {
 				.isPresent()
 				.get()
 				.actual();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to accept a transfer when the private artifacts would exceed the limit of the receiving namespace")
+	void shouldFailToAcceptTransferOverPrivateArtifactLimit(AssertablePublishedEvents events) {
+		final var to = Owners.konfigyr();
+		final var from = Owners.johnDoe();
+		final var groupId = "com.konfigyr";
+
+		final var pending = transfers.request(to, groupId, from);
+
+		limitPrivateArtifacts(to, 1);
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> transfers.accept(pending))
+				.returns(ArtifactLimitReachedException.ErrorCode.TRANSFER_LIMIT_REACHED, ArtifactLimitReachedException::getCode);
+
+		assertThat(context.select(ARTIFACTS.NAMESPACE_ID).from(ARTIFACTS)
+				.where(ARTIFACTS.GROUP_ID.eq(groupId), ARTIFACTS.ARTIFACT_ID.eq("reclaimed-artifact"))
+				.fetchOne(ARTIFACTS.NAMESPACE_ID))
+				.as("the artifact must stay with the original namespace")
+				.isEqualTo(from.id().get());
+
+		assertThat(context.select(ARTIFACT_OWNERSHIP_TRANSFERS.STATE).from(ARTIFACT_OWNERSHIP_TRANSFERS)
+				.where(ARTIFACT_OWNERSHIP_TRANSFERS.ID.eq(pending.id().get()))
+				.fetchOne(ARTIFACT_OWNERSHIP_TRANSFERS.STATE))
+				.as("the transfer must stay pending")
+				.isEqualTo(TransferState.PENDING.name());
+
+		assertThat(events.ofType(ArtifactoryEvent.OwnershipTransferAccepted.class)).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should accept a transfer when the private artifacts fit into the limit of the receiving namespace")
+	void shouldAcceptTransferWithinPrivateArtifactLimit() {
+		final var to = Owners.konfigyr();
+		final var from = Owners.johnDoe();
+
+		limitPrivateArtifacts(to, 2);
+
+		final var accepted = transfers.accept(transfers.request(to, "com.konfigyr", from));
+
+		assertThat(accepted.state()).isEqualTo(TransferState.ACCEPTED);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should accept a transfer of public artifacts only for a receiving namespace without a private artifact value")
+	void shouldAcceptPublicOnlyTransferWithoutPrivateArtifactValue() {
+		final var to = Owners.konfigyr();
+		final var from = Owners.johnDoe();
+
+		context.update(ARTIFACTS)
+				.set(ARTIFACTS.VISIBILITY, "PUBLIC")
+				.where(ARTIFACTS.GROUP_ID.eq("com.konfigyr"), ARTIFACTS.NAMESPACE_ID.eq(from.id().get()))
+				.execute();
+
+		doReturn(Optional.empty()).when(features).get(to.slug(), ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+
+		final var accepted = transfers.accept(transfers.request(to, "com.konfigyr", from));
+
+		assertThat(accepted.state()).isEqualTo(TransferState.ACCEPTED);
+	}
+
+	private void limitPrivateArtifacts(Owner owner, int limit) {
+		doReturn(Optional.of(FeatureValue.limited(limit))).when(features)
+				.get(owner.slug(), ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should report the invalid state of a resolved transfer before checking the private artifact limit")
+	void shouldReportInvalidStateBeforePrivateArtifactLimit() {
+		final var to = Owners.konfigyr();
+		final var from = Owners.johnDoe();
+
+		final var pending = transfers.request(to, "com.konfigyr", from);
+		final var rejected = transfers.reject(pending);
+
+		limitPrivateArtifacts(to, 1);
+
+		assertThatIllegalStateException().isThrownBy(() -> transfers.accept(rejected));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to accept a transfer when the receiving namespace has no private artifact value")
+	void shouldFailToAcceptTransferWithoutPrivateArtifactValue() {
+		final var to = Owners.konfigyr();
+
+		final var pending = transfers.request(to, "com.konfigyr", Owners.johnDoe());
+
+		doReturn(Optional.empty()).when(features).get(to.slug(), ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> transfers.accept(pending))
+				.returns(ArtifactLimitReachedException.ErrorCode.TRANSFER_NOT_ALLOWED, ArtifactLimitReachedException::getCode);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to request a transfer when the private artifacts exceed the limit of the receiving namespace")
+	void shouldFailToRequestTransferOverPrivateArtifactLimit(AssertablePublishedEvents events) {
+		final var to = Owners.konfigyr();
+		final var from = Owners.johnDoe();
+
+		limitPrivateArtifacts(to, 1);
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> transfers.request(to, "com.konfigyr", from))
+				.returns(ArtifactLimitReachedException.ErrorCode.TRANSFER_LIMIT_REACHED, ArtifactLimitReachedException::getCode);
+
+		assertThat(transfers.findOutgoing(to, SearchQuery.of(Pageable.ofSize(20))))
+				.as("no transfer should be created for the rejected request")
+				.noneMatch(it -> it.groupId().equals("com.konfigyr") && it.from().equals(from)
+						&& it.state() == TransferState.PENDING);
+
+		assertThat(events.ofType(ArtifactoryEvent.OwnershipTransferRequested.class)).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to request a transfer when the receiving namespace has no private artifact value")
+	void shouldFailToRequestTransferWithoutPrivateArtifactValue() {
+		final var to = Owners.konfigyr();
+
+		doReturn(Optional.empty()).when(features).get(to.slug(), ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> transfers.request(to, "com.konfigyr", Owners.johnDoe()))
+				.returns(ArtifactLimitReachedException.ErrorCode.TRANSFER_NOT_ALLOWED, ArtifactLimitReachedException::getCode);
 	}
 
 }

@@ -3,6 +3,7 @@ package com.konfigyr.artifactory;
 import com.konfigyr.artifactory.ownership.GroupIdNotVerifiedException;
 import com.konfigyr.artifactory.store.MetadataStore;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.test.AbstractIntegrationTest;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -16,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 
 class PublicationsTest extends AbstractIntegrationTest {
 
@@ -494,6 +497,151 @@ class PublicationsTest extends AbstractIntegrationTest {
 				.isPresent()
 				.get(InstanceOfAssertFactories.type(ArtifactDefinition.class))
 				.returns(ArtifactVisibility.PRIVATE, ArtifactDefinition::visibility);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should publish a new artifact as private when the namespace is under its private artifact limit")
+	void shouldPublishNewArtifactUnderPrivateLimit() {
+		limitPrivateArtifacts(2);
+
+		final var coordinates = ArtifactCoordinates.parse("com.konfigyr:limit-new-artifact:1.0.0");
+
+		assertThat(publications.publish(Owners.konfigyr(), TestArtifacts.metadata(coordinates)))
+				.returns(ArtifactVisibility.PRIVATE, VersionedArtifact::visibility);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to publish a new artifact when the namespace is at its private artifact limit")
+	void shouldFailToPublishNewArtifactAtPrivateLimit(AssertablePublishedEvents events) {
+		limitPrivateArtifacts(1);
+
+		final var coordinates = ArtifactCoordinates.parse("com.konfigyr:limit-new-artifact:1.0.0");
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> publications.publish(Owners.konfigyr(), TestArtifacts.metadata(coordinates)))
+				.returns(ArtifactLimitReachedException.ErrorCode.LIMIT_REACHED, ArtifactLimitReachedException::getCode)
+				.returns(HttpStatus.BAD_REQUEST, ArtifactLimitReachedException::getStatusCode);
+
+		assertThat(publications.exists(Owners.konfigyr(), ArtifactKey.of(coordinates.groupId(), coordinates.artifactId())))
+				.as("no artifact definition should be created for the rejected publication")
+				.isFalse();
+
+		assertThat(events.ofType(ArtifactoryEvent.PublicationCreated.class)).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should publish a new version of an existing artifact when the namespace is at its private artifact limit")
+	void shouldPublishNewVersionAtPrivateLimit() {
+		limitPrivateArtifacts(1);
+
+		final var coordinates = ArtifactCoordinates.parse("com.konfigyr:konfigyr-internal-secrets:9.0.0");
+
+		assertThatNoException()
+				.isThrownBy(() -> publications.publish(Owners.konfigyr(), TestArtifacts.metadata(coordinates)));
+
+		assertThat(publications.exists(Owners.konfigyr(), coordinates)).isTrue();
+	}
+
+	@Test
+	@DisplayName("should fail to publish a new artifact when the plan has no private artifact value")
+	void shouldFailToPublishNewArtifactWithoutPrivateArtifactValue() {
+		doReturn(Optional.empty()).when(features).get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+
+		final var coordinates = ArtifactCoordinates.parse("com.konfigyr:limit-new-artifact:1.0.0");
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> publications.publish(Owners.konfigyr(), TestArtifacts.metadata(coordinates)))
+				.returns(ArtifactLimitReachedException.ErrorCode.NOT_ALLOWED, ArtifactLimitReachedException::getCode);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should never block publishing or visibility changes for an unlimited private artifact value")
+	void shouldNeverBlockForUnlimitedPrivateArtifactValue() {
+		doReturn(Optional.of(FeatureValue.unlimited())).when(features)
+				.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+
+		final var coordinates = ArtifactCoordinates.parse("com.konfigyr:limit-new-artifact:1.0.0");
+		final var key = ArtifactKey.of("com.konfigyr", "konfigyr-api");
+
+		assertThatNoException().isThrownBy(() -> {
+			publications.publish(Owners.konfigyr(), TestArtifacts.metadata(coordinates));
+			publications.changeVisibility(Owners.konfigyr(), key, ArtifactVisibility.PRIVATE);
+		});
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should change an artifact to private when the namespace is under its private artifact limit")
+	void shouldChangeVisibilityToPrivateUnderLimit() {
+		limitPrivateArtifacts(2);
+
+		final var key = ArtifactKey.of("com.konfigyr", "konfigyr-api");
+
+		publications.changeVisibility(Owners.konfigyr(), key, ArtifactVisibility.PRIVATE);
+
+		assertThat(publications.get(Owners.konfigyr(), key))
+				.isPresent()
+				.get(InstanceOfAssertFactories.type(ArtifactDefinition.class))
+				.returns(ArtifactVisibility.PRIVATE, ArtifactDefinition::visibility);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to change an artifact to private at the limit and leave its visibility unchanged")
+	void shouldFailToChangeVisibilityToPrivateAtLimit(AssertablePublishedEvents events) {
+		limitPrivateArtifacts(1);
+
+		final var key = ArtifactKey.of("com.konfigyr", "konfigyr-api");
+
+		assertThatExceptionOfType(ArtifactLimitReachedException.class)
+				.isThrownBy(() -> publications.changeVisibility(Owners.konfigyr(), key, ArtifactVisibility.PRIVATE))
+				.returns(ArtifactLimitReachedException.ErrorCode.LIMIT_REACHED, ArtifactLimitReachedException::getCode);
+
+		assertThat(publications.get(Owners.konfigyr(), key))
+				.isPresent()
+				.get(InstanceOfAssertFactories.type(ArtifactDefinition.class))
+				.returns(ArtifactVisibility.PUBLIC, ArtifactDefinition::visibility);
+
+		assertThat(events.ofType(ArtifactoryEvent.VisibilityChanged.class)).isEmpty();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not fail when an already private artifact is changed to private at the limit")
+	void shouldNotFailToKeepArtifactPrivateAtLimit() {
+		limitPrivateArtifacts(1);
+
+		final var key = ArtifactKey.of("com.konfigyr", "konfigyr-internal-secrets");
+
+		assertThatNoException()
+				.isThrownBy(() -> publications.changeVisibility(Owners.konfigyr(), key, ArtifactVisibility.PRIVATE));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should free a private artifact slot when an artifact is changed to public")
+	void shouldFreeSlotWhenChangedToPublic() {
+		limitPrivateArtifacts(1);
+
+		final var secrets = ArtifactKey.of("com.konfigyr", "konfigyr-internal-secrets");
+		final var api = ArtifactKey.of("com.konfigyr", "konfigyr-api");
+
+		publications.changeVisibility(Owners.konfigyr(), secrets, ArtifactVisibility.PUBLIC);
+		publications.changeVisibility(Owners.konfigyr(), api, ArtifactVisibility.PRIVATE);
+
+		assertThat(publications.get(Owners.konfigyr(), api))
+				.isPresent()
+				.get(InstanceOfAssertFactories.type(ArtifactDefinition.class))
+				.returns(ArtifactVisibility.PRIVATE, ArtifactDefinition::visibility);
+	}
+
+	private void limitPrivateArtifacts(int limit) {
+		doReturn(Optional.of(FeatureValue.limited(limit))).when(features)
+				.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
 	}
 
 }

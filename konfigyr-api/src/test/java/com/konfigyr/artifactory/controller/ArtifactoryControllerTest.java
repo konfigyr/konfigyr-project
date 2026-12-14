@@ -4,6 +4,7 @@ import com.konfigyr.artifactory.*;
 import com.konfigyr.artifactory.ownership.GroupIdNotVerifiedException;
 import com.konfigyr.artifactory.store.MetadataStore;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.io.ByteArray;
 import com.konfigyr.security.KonfigyrClaimNames;
 import com.konfigyr.security.OAuthScope;
@@ -30,8 +31,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
 
 class ArtifactoryControllerTest extends AbstractControllerTest {
@@ -504,6 +507,31 @@ class ArtifactoryControllerTest extends AbstractControllerTest {
 	}
 
 	@Test
+	@DisplayName("should fail to upload a new artifact when the private artifact limit has been reached")
+	void uploadNewArtifactAtPrivateLimit() {
+		given(features.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(1)));
+
+		final var coordinates = ArtifactCoordinates.of("com.konfigyr", "limit-rejected-artifact", "1.0.0");
+
+		mvc.post().uri(uriForArtifact(coordinates).toUri())
+				.with(publishingTo(EntityId.from(2L)))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(TestArtifacts.metadata(coordinates)))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Private artifact limit reached")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("LIMIT_REACHED"))
+				));
+
+		assertThat(store.get(coordinates))
+				.as("Should not store property descriptor when the private artifact limit has been reached")
+				.isEmpty();
+	}
+
+	@Test
 	@DisplayName("should fail to publish an artifact when the artifactory:publish scope is not present")
 	void uploadArtifactWithoutScope() {
 		final var coordinates = ArtifactCoordinates.of("com.konfigyr", "konfigyr-api", "3.0.0");
@@ -594,6 +622,26 @@ class ArtifactoryControllerTest extends AbstractControllerTest {
 				.assertThat()
 				.apply(log())
 				.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should fail to change visibility to private when the private artifact limit has been reached")
+	void shouldFailToChangeVisibilityAtPrivateLimit() {
+		given(features.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(1)));
+
+		mvc.put().uri(uriForVisibility("com.konfigyr", "konfigyr-api").toUri())
+				.with(publishingTo(EntityId.from(2L)))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(jsonMapper.writeValueAsBytes(new ArtifactoryController.ChangeVisibilityRequest(ArtifactVisibility.PRIVATE)))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasTitle("Private artifact limit reached")
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("LIMIT_REACHED"))
+				));
 	}
 
 	@Test

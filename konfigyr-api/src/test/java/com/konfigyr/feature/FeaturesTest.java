@@ -1,5 +1,6 @@
 package com.konfigyr.feature;
 
+import com.konfigyr.artifactory.ArtifactoryFeatures;
 import com.konfigyr.audit.AuditFeatures;
 import com.konfigyr.kms.KmsFeatures;
 import com.konfigyr.namespace.NamespaceFeatures;
@@ -106,6 +107,9 @@ class FeaturesTest {
 
 		assertThat(values.get(VaultFeatures.CHANGE_HISTORY_RETENTION))
 				.hasValue(FeatureValue.limited(365));
+
+		assertThat(values.get(ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.hasValue(FeatureValue.unlimited());
 	}
 
 }

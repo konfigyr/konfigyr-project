@@ -141,6 +141,7 @@ public interface Publications {
 	 * @param owner the namespace publishing the artifact, can't be {@literal null}
 	 * @param metadata the metadata describing the artifact version to publish, can't be {@literal null}
 	 * @return the resulting {@link VersionedArtifact} representing the published artifact
+	 * @throws ArtifactLimitReachedException when the artifact is new and the owner can not own more private artifacts
 	 * @throws ArtifactVersionExistsException when an artifact with the same coordinates already exists
 	 * @throws ArtifactOwnershipMismatchException when the artifact already exists and is owned by a
 	 *         different namespace
@@ -179,6 +180,8 @@ public interface Publications {
 	 * @param owner the namespace requesting the change, can't be {@literal null}
 	 * @param key the {@code groupId}/{@code artifactId} identity of the artifact, can't be {@literal null}
 	 * @param visibility the visibility to apply, can't be {@literal null}
+	 * @throws ArtifactLimitReachedException when the artifact becomes private and the owner can not own more
+	 *         private artifacts
 	 * @throws ArtifactDefinitionNotFoundException when no artifact exists for the given coordinates
 	 * @throws ArtifactOwnershipMismatchException when the given owner does not own the artifact
 	 */

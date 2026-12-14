@@ -73,6 +73,9 @@ public interface ArtifactOwnershipTransfers {
 	 * <p>
 	 * The request only takes effect once the current owner explicitly {@link #accept(ArtifactOwnershipTransfer) accepts}
 	 * it.
+	 * <p>
+	 * The private artifacts that would move must fit into the private artifact limit of the {@code to} namespace,
+	 * otherwise the request is rejected. The same check is repeated when the transfer is accepted.
 	 *
 	 * @param to the namespace requesting the transfer of ownership; must hold an active claim on {@code groupId}
 	 * @param groupId the Maven group identifier whose artifacts should be transferred
@@ -81,6 +84,8 @@ public interface ArtifactOwnershipTransfers {
 	 * @throws com.konfigyr.artifactory.ownership.GroupIdNotVerifiedException when {@code to} does not hold an
 	 *         active claim covering {@code groupId}
 	 * @throws NoArtifactsToTransferException when {@code from} owns no artifacts under {@code groupId}
+	 * @throws com.konfigyr.artifactory.ArtifactLimitReachedException when the {@code to} namespace can not own
+	 *         the private artifacts that would move
 	 * @throws ArtifactOwnershipTransferAlreadyRequestedException when a pending request already exists for the
 	 *         same {@code groupId}, {@code from} and {@code to} combination
 	 */
@@ -93,10 +98,14 @@ public interface ArtifactOwnershipTransfers {
 	 * Moves every artifact the {@code from} namespace holds under the transfer's {@code groupId} to the
 	 * {@code to} namespace in one atomic action. Artifact
 	 * {@link com.konfigyr.artifactory.ArtifactVisibility visibility} is untouched.
+	 * <p>
+	 * The private artifacts that move count against the private artifact limit of the {@code to} namespace.
 	 *
 	 * @param transfer the transfer request to accept
 	 * @return the accepted transfer with {@code resolvedAt} populated
 	 * @throws IllegalStateException when the transfer is not in a state that can transition to {@link TransferState#ACCEPTED}
+	 * @throws com.konfigyr.artifactory.ArtifactLimitReachedException when the {@code to} namespace can not own
+	 *         the private artifacts that would move, the transfer stays pending
 	 */
 	@DomainEventPublisher(publishes = "artifactory.ownership-transfer.accepted")
 	ArtifactOwnershipTransfer accept(ArtifactOwnershipTransfer transfer);

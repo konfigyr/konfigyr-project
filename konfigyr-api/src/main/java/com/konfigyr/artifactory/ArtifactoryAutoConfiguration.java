@@ -3,6 +3,9 @@ package com.konfigyr.artifactory;
 import com.konfigyr.artifactory.ownership.GroupVerifications;
 import com.konfigyr.artifactory.store.FileSystemMetadataStore;
 import com.konfigyr.artifactory.store.MetadataStore;
+import com.konfigyr.feature.FeatureDefinition;
+import com.konfigyr.feature.FeatureDefinitionConfigurer;
+import com.konfigyr.feature.Features;
 import com.konfigyr.version.Version;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -20,11 +23,17 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.Collection;
 
 @AutoConfiguration
 @RequiredArgsConstructor
 @AutoConfigureAfter(JooqAutoConfiguration.class)
-public class ArtifactoryAutoConfiguration implements WebMvcConfigurer {
+public class ArtifactoryAutoConfiguration implements WebMvcConfigurer, FeatureDefinitionConfigurer {
+
+	@Override
+	public void configure(Collection<FeatureDefinition<?>> definitions) {
+		definitions.add(ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT);
+	}
 
 	@Override
 	public void addFormatters(@NonNull FormatterRegistry registry) {
@@ -56,6 +65,11 @@ public class ArtifactoryAutoConfiguration implements WebMvcConfigurer {
 	}
 
 	@Bean
+	ArtifactLimits artifactLimits(Features features, ArtifactoryQueries queries) {
+		return new ArtifactLimits(features, queries);
+	}
+
+	@Bean
 	@ConditionalOnMissingBean(Artifactory.class)
 	Artifactory defaultArtifactory(ArtifactoryQueries queries) {
 		return new DefaultArtifactory(queries);
@@ -66,9 +80,10 @@ public class ArtifactoryAutoConfiguration implements WebMvcConfigurer {
 	Publications defaultPublications(
 			MetadataStore store,
 			ArtifactoryQueries queries,
+			ArtifactLimits limits,
 			ApplicationEventPublisher eventPublisher,
 			GroupVerifications groupVerifications
 	) {
-		return new DefaultPublications(store, queries, groupVerifications, eventPublisher);
+		return new DefaultPublications(store, queries, limits, groupVerifications, eventPublisher);
 	}
 }
