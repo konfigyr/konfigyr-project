@@ -1,8 +1,7 @@
-package com.konfigyr.namespace.controller;
+package com.konfigyr.dashboard;
 
 import com.konfigyr.feature.FeatureValue;
 import com.konfigyr.namespace.NamespaceFeatures;
-import com.konfigyr.namespace.dashboard.DashboardSummary;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.test.AbstractControllerTest;
 import com.konfigyr.test.TestPrincipals;

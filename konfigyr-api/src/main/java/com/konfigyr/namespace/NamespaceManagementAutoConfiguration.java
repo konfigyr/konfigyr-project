@@ -6,7 +6,6 @@ import com.konfigyr.feature.FeatureDefinitionConfigurer;
 import com.konfigyr.feature.Features;
 import com.konfigyr.http.OutboundPolicyValidator;
 import com.konfigyr.namespace.catalog.ServiceCatalogSource;
-import com.konfigyr.namespace.dashboard.Dashboards;
 import com.konfigyr.namespace.preset.TrustedIssuerPresetProperties;
 import com.konfigyr.namespace.preset.TrustedIssuerPresets;
 import com.konfigyr.security.PasswordEncoders;
@@ -76,11 +75,6 @@ public class NamespaceManagementAutoConfiguration implements FeatureDefinitionCo
 	@Bean
 	OwnerResolver namespaceOwnerResolver(NamespaceManager namespaces) {
 		return new NamespaceOwnerResolver(namespaces);
-	}
-
-	@Bean
-	Dashboards namespaceDashboards(Features features) {
-		return new Dashboards(context, features);
 	}
 
 }

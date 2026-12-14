@@ -1,4 +1,4 @@
-package com.konfigyr.namespace.dashboard;
+package com.konfigyr.dashboard;
 
 import com.konfigyr.feature.FeatureDefinition;
 import com.konfigyr.feature.Features;

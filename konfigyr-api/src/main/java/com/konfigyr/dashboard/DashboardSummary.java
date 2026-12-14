@@ -1,4 +1,4 @@
-package com.konfigyr.namespace.dashboard;
+package com.konfigyr.dashboard;
 
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.NullMarked;

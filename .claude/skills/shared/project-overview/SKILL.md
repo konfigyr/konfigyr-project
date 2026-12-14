@@ -67,6 +67,7 @@ Key responsibilities:
 | **kms** | Encryption | KeysetMetadata, KeyMetadata |
 | **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
+| **dashboard** | Namespace overview | Dashboards, DashboardSummary (see *Service Catalog, Manifest & Dashboard Subsystems*) |
 | **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `AuditFeatures.AUDIT_RETENTION`) |
 
 ## Key Design Decisions
@@ -134,7 +135,7 @@ Two deliberate exceptions to "modules communicate via events, never direct depen
 
 - `DefaultNamespaceManager.create()` inserts the initial administrator directly into the `NAMESPACE_MEMBERS`
   table (owned by `membership`) rather than calling `Memberships` — see the Data Flow example below.
-- `Dashboards` (`namespace/dashboard`) reads `VAULT_CHANGE_REQUESTS`/`VAULT_PROPERTIES` (owned by `vault`)
+- `Dashboards` (`dashboard`) reads `VAULT_CHANGE_REQUESTS`/`VAULT_PROPERTIES` (owned by `vault`)
   and `ARTIFACTS` (owned by `artifactory`) directly via jOOQ to build a cross-module summary, rather than
   calling those modules' service interfaces.
 
@@ -569,7 +570,7 @@ API requests of a namespace are rate limited according to `NamespaceFeatures.API
 
 ### Service Catalog, Manifest & Dashboard Subsystems
 
-Three subpackages under `namespace/` back functionality that isn't a simple CRUD entity:
+Two subpackages under `namespace/` back functionality that isn't a simple CRUD entity, and the dashboard has a module of its own:
 
 - **`namespace/catalog`** — `ConfigurationCatalogService`/`ServiceCatalog` materialize a per-service
   configuration-property catalog into a Postgres table partitioned per-service
@@ -579,7 +580,7 @@ Three subpackages under `namespace/` back functionality that isn't a simple CRUD
 - **`namespace/manifest`** — `ServiceManifests`/`DefaultServiceManifests` implement the resolve → upload
   artifacts → complete protocol behind the `POST /releases/{service}...` REST contract (documented below),
   built on the SDK's `ServiceRelease` (`PENDING → RELEASED/FAILED`, see the Artifactory SDK table above).
-- **`namespace/dashboard`** — `Dashboards`/`DashboardSummary` back `GET /namespaces/{slug}/dashboard`, a
+- **`dashboard`** (its own module, so it can depend on `namespace` and other modules without a cycle) — `Dashboards`/`DashboardSummary` back `GET /namespaces/{slug}/dashboard`, a
   read-only cross-module aggregation (service count/limit, member count/limit, open change requests, active
   properties, owned artifacts) computed via direct jOOQ reads spanning `namespace`, `membership`, `vault`,
   and `artifactory` tables — a documented exception to event-only cross-module communication.

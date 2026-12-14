@@ -1,10 +1,8 @@
-package com.konfigyr.namespace.controller;
+package com.konfigyr.dashboard;
 
 import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.namespace.NamespaceNotFoundException;
-import com.konfigyr.namespace.dashboard.DashboardSummary;
-import com.konfigyr.namespace.dashboard.Dashboards;
 import com.konfigyr.security.OAuthScope;
 import com.konfigyr.security.oauth.RequiresScope;
 import lombok.RequiredArgsConstructor;
