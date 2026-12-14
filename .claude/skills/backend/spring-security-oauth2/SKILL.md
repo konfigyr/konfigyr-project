@@ -438,34 +438,10 @@ principal has no namespace id also gets 403, from the controller.
 
 ### API Rate Limit per Namespace
 
-`RateLimitFilter` (`com.konfigyr.security.ratelimit`) is added after `AuthenticatedPrincipalContextFilter` in both
-filter chains, `/configs/**` and everything else, so it runs after authentication and authorization. A request
-that the chain rejects keeps its 401 or 403 and is never counted.
-
-- Only a principal that is a `NamespacedPrincipal` with a namespace id is limited: OAuth clients, MCP agents,
-  workload tokens and Basic config clients. A user session, an account endpoint and an anonymous request such as
-  health pass through with no limit and no rate limit headers.
-- `RateLimiter` is the strategy the filter calls with the request, the response and a supplier of the `Authentication`.
-  It returns a `RateLimitDecision`, or `RateLimitDecision.UNLIMITED` for a request that is not limited. The filter only
-  answers `429` when the decision is not granted.
-  It fails open: when the limiter throws, the filter logs a warning and lets the request through.
-- `NamespaceRateLimiter` is the `RateLimiter` implementation. It resolves the namespace from the principal, adds the
-  `RateLimit-*` headers to the response and keeps one in-memory `TokenBucket` per namespace id and takes the rate from
-  `NamespaceFeatures.API_RATE_LIMIT` (`namespace.api_rate_limit`). `/configs/**` shares the bucket of the namespace.
-  The rate is resolved through `NamespaceManager.findById` and `Features` and cached for one minute, so a changed plan
-  applies without a restart. A missing value, or an unknown namespace, gets the default of 1000 requests per minute
-  (`NamespaceRateLimiter.DEFAULT_LIMIT`), so a namespace-bound request is never left unlimited. A bucket whose rate limit
-  changed is resized in place: used tokens stay used, and a bigger capacity adds the difference.
-- Both caches are Spring `CaffeineCache`s with statistics. `NamespaceRateLimiter` is a `MeterBinder` that binds them as
-  `security.rate-limits` and `security.rate-limit-buckets` (`cache.*` metrics tagged with `cache`).
-- A rejected request does not reach the controller. It gets a `429` problem detail
-  (`RateLimitExceededException`, an `ErrorResponse`) written through the `RateLimitExceededHandler` that
-  `WebSecurityConfiguration` backs with `ProblemDetailsAuthenticationExceptionHandler.write`, with `Retry-After` in seconds. Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining` and
-  `RateLimit-Reset`, in whole seconds rounded up.
-- The buckets are per API instance, so with several instances the effective limit is multiplied by their count.
-  The beta plan allows 1000 requests per minute (`BetaFeatureValuesProvider`).
-- The conversion of a `RateLimitFeatureValue` into a refill lives only in `TokenBucket`, and `RateLimitDecision.headers()`
-  creates the headers.
+API requests of machine clients that are bound to a namespace are rate limited by `RateLimitFilter`
+(`com.konfigyr.security.ratelimit`). The limit comes from the `NamespaceFeatures.API_RATE_LIMIT` feature of the
+namespace, and the filter runs after authentication and authorization in both filter chains. The behavior and its
+caveats are documented in the Javadoc of the types in that package.
 
 ### Accessing Token Claims
 

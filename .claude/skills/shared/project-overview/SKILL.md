@@ -564,21 +564,8 @@ by one, as with the member limit. `BetaFeatureValuesProvider` returns an unlimit
 
 ### API Rate Limit
 
-`RateLimitFilter` (`com.konfigyr.security.ratelimit`, in both security filter chains) limits the API requests of a namespace
-according to `NamespaceFeatures.API_RATE_LIMIT`. It runs after authentication and authorization, so 401 and 403
-responses are never counted. Details of the filter are in `spring-security-oauth2`.
-
-- Only machine clients are limited: a principal that is bound to a namespace, through the `namespace` claim or the
-  Basic application. A user session, an account endpoint and requests without a principal are never limited.
-- `/configs/**` has no limit of its own and shares the bucket of its namespace.
-- The beta plan gives each namespace 1000 requests per minute. A namespace without a value, or an unknown one, gets
-  the same default (`NamespaceRateLimiter.DEFAULT_LIMIT`), so there is no unlimited namespace.
-- Over the limit the API responds with a `429` problem detail, `Retry-After` and the `RateLimit-*` headers, and the
-  request does not reach the controller.
-- The limiter exposes cache metrics for its rate limit and bucket caches (`security.rate-limits`,
-  `security.rate-limit-buckets`).
-- The buckets live in memory of each API instance, so with several instances the effective limit is multiplied by
-  their count. A shared store is not implemented.
+API requests of a namespace are rate limited according to `NamespaceFeatures.API_RATE_LIMIT`, see the
+`com.konfigyr.security.ratelimit` package and the rate limit section of `spring-security-oauth2`.
 
 ### Service Catalog, Manifest & Dashboard Subsystems
 
