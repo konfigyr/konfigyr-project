@@ -6,6 +6,8 @@ import com.konfigyr.feature.Features;
 import com.konfigyr.namespace.Namespace;
 import com.konfigyr.namespace.NamespaceFeatures;
 import com.konfigyr.namespace.NamespaceManager;
+import com.konfigyr.security.basic.NamespaceApplicationPrincipal;
+import com.konfigyr.security.oauth.AuthenticatedPrincipalAuthenticationToken;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Tags;
@@ -16,8 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -198,6 +205,77 @@ class NamespaceRateLimiterTest {
 		assertThat(limiter.acquire(FIRST))
 				.returns(true, RateLimitDecision::granted)
 				.returns(NamespaceRateLimiter.DEFAULT_LIMIT.rate(), RateLimitDecision::limit);
+	}
+
+	@Test
+	@DisplayName("should not limit requests without an authentication")
+	void shouldNotLimitUnauthenticatedRequests() {
+		final var response = new MockHttpServletResponse();
+
+		assertThat(limiter.acquire(new MockHttpServletRequest(), response, () -> null))
+				.isSameAs(RateLimitDecision.UNLIMITED);
+
+		assertThat(response.getHeaderNames()).isEmpty();
+		verifyNoInteractions(namespaces, features);
+	}
+
+	@Test
+	@DisplayName("should not limit requests of a principal that is not bound to a namespace")
+	void shouldNotLimitPrincipalWithoutNamespace() {
+		final var jwt = Jwt.withTokenValue("token")
+				.header("alg", "none")
+				.subject(EntityId.from(7).serialize())
+				.build();
+		final var response = new MockHttpServletResponse();
+
+		assertThat(limiter.acquire(new MockHttpServletRequest(), response,
+				() -> AuthenticatedPrincipalAuthenticationToken.of(jwt)))
+				.isSameAs(RateLimitDecision.UNLIMITED);
+
+		assertThat(response.getHeaderNames()).isEmpty();
+		verifyNoInteractions(namespaces, features);
+	}
+
+	@Test
+	@DisplayName("should not limit requests of a principal with a malformed namespace claim")
+	void shouldNotLimitPrincipalWithMalformedNamespace() {
+		final var jwt = Jwt.withTokenValue("token")
+				.header("alg", "none")
+				.subject("kfg-AQEAAAAAAAAAAQAAAABqJTlVR1CkT_FEO73p4fHqlYM")
+				.claim("namespace", "invalid")
+				.build();
+		final var response = new MockHttpServletResponse();
+
+		assertThat(limiter.acquire(new MockHttpServletRequest(), response,
+				() -> AuthenticatedPrincipalAuthenticationToken.of(jwt)))
+				.isSameAs(RateLimitDecision.UNLIMITED);
+
+		assertThat(response.getHeaderNames()).isEmpty();
+		verifyNoInteractions(namespaces, features);
+	}
+
+	@Test
+	@DisplayName("should limit a namespace principal and add the rate limit headers")
+	void shouldLimitNamespacePrincipal() {
+		limitOf(FIRST, "first", 2, TimeUnit.HOURS);
+
+		final var principal = NamespaceApplicationPrincipal.builder()
+				.namespaceId(FIRST)
+				.namespace("first")
+				.clientId("kfg-client")
+				.password("secret")
+				.build();
+		final var response = new MockHttpServletResponse();
+
+		assertThat(limiter.acquire(new MockHttpServletRequest(), response,
+				() -> UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of())))
+				.returns(true, RateLimitDecision::granted)
+				.returns(2L, RateLimitDecision::limit)
+				.returns(1L, RateLimitDecision::remaining);
+
+		assertThat(response.getHeader(RateLimitDecision.LIMIT_HEADER)).isEqualTo("2");
+		assertThat(response.getHeader(RateLimitDecision.REMAINING_HEADER)).isEqualTo("1");
+		assertThat(response.getHeader(RateLimitDecision.RESET_HEADER)).isNotNull();
 	}
 
 	@Test

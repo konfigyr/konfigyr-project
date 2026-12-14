@@ -29,6 +29,13 @@ public record RateLimitDecision(
 	@Serial
 	private static final long serialVersionUID = 3162847159604829518L;
 
+	/**
+	 * Decision for a request that is not subject to any rate limit.
+	 */
+	public static final RateLimitDecision UNLIMITED = new RateLimitDecision(
+			true, Long.MAX_VALUE, Long.MAX_VALUE, Duration.ZERO, Duration.ZERO
+	);
+
 	static final String LIMIT_HEADER = "RateLimit-Limit";
 	static final String REMAINING_HEADER = "RateLimit-Remaining";
 	static final String RESET_HEADER = "RateLimit-Reset";

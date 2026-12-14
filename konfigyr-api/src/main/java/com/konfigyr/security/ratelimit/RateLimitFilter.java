@@ -1,8 +1,5 @@
 package com.konfigyr.security.ratelimit;
 
-import com.konfigyr.entity.EntityId;
-import com.konfigyr.security.AuthenticatedPrincipal;
-import com.konfigyr.security.NamespacedPrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,20 +7,23 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Optional;
 
 /**
  * Filter that applies the API rate limit of the namespace that sent the request.
  * <p>
  * It runs after the request was authenticated and authorized, so requests that are rejected by the
- * security filter chain are never counted and keep their {@code 401} or {@code 403} status. Only principals
- * that are bound to a namespace are limited, any other request passes through untouched.
+ * security filter chain are never counted and keep their {@code 401} or {@code 403} status. Which requests
+ * are limited is decided by the {@link RateLimiter}.
  * <p>
  * A rejected request does not reach the rest of the filter chain and is answered with a {@code 429}
- * problem detail. A request that is allowed gets the rate limit headers.
+ * problem detail.
+ * <p>
+ * The filter fails open. When the {@link RateLimiter} throws, the failure is logged as a warning and the request
+ * proceeds, as the rate limit protects the capacity of the API and is not an access control.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -33,42 +33,31 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class RateLimitFilter extends OncePerRequestFilter {
 
-	private final NamespaceRateLimiter limiter;
+	private final RateLimiter limiter;
 	private final RateLimitExceededHandler handler;
 
 	@Override
 	protected void doFilterInternal(
 			HttpServletRequest request, HttpServletResponse response, FilterChain chain
 	) throws ServletException, IOException {
-		final Optional<RateLimitDecision> decision = resolveNamespace().map(limiter::acquire);
+		final RateLimitDecision decision = acquire(request, response);
 
-		if (decision.isPresent()) {
-			if (!decision.get().granted()) {
-				handler.handle(request, response, new RateLimitExceededException(decision.get()));
-				return;
-			}
-
-			decision.get().headers().forEach((name, values) -> response.setHeader(name, values.getFirst()));
+		if (!decision.granted()) {
+			handler.handle(request, response, new RateLimitExceededException(decision));
+			return;
 		}
 
 		chain.doFilter(request, response);
 	}
 
-	private static Optional<EntityId> resolveNamespace() {
-		return AuthenticatedPrincipal.fromSecurityContext()
-				.filter(NamespacedPrincipal.class::isInstance)
-				.map(NamespacedPrincipal.class::cast)
-				.flatMap(RateLimitFilter::namespaceOf);
-	}
-
-	private static Optional<EntityId> namespaceOf(NamespacedPrincipal principal) {
+	private RateLimitDecision acquire(HttpServletRequest request, HttpServletResponse response) {
 		try {
-			return principal.getNamespaceId();
-		} catch (IllegalArgumentException ex) {
-			// a malformed namespace identifier can't be attributed, the endpoint decides how to reject it
-			log.debug("Principal has a malformed namespace identifier, the request is not rate limited", ex);
-			return Optional.empty();
+			return limiter.acquire(request, response, () -> SecurityContextHolder.getContext().getAuthentication());
+		} catch (RuntimeException ex) {
+			log.warn("Failed to apply the API rate limit, the request is not rate limited", ex);
 		}
+
+		return RateLimitDecision.UNLIMITED;
 	}
 
 }

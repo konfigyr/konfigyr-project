@@ -9,17 +9,29 @@ import com.konfigyr.feature.DurationUnit;
 import com.konfigyr.feature.RateLimitFeatureValue;
 import com.konfigyr.namespace.NamespaceFeatures;
 import com.konfigyr.namespace.NamespaceManager;
+import com.konfigyr.security.AuthenticatedPrincipal;
+import com.konfigyr.security.NamespacedPrincipal;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.cache.caffeine.CaffeineCache;
+import org.springframework.security.core.Authentication;
 import org.springframework.util.Assert;
 
 import java.time.Duration;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Limits the API requests of a namespace according to its {@link NamespaceFeatures#API_RATE_LIMIT rate limit}.
+ * <p>
+ * Only principals that are bound to a namespace are limited, any other request is
+ * {@link RateLimitDecision#UNLIMITED unlimited}. The rate limit headers are added to the response of a limited request.
  * <p>
  * Every namespace has its own {@link TokenBucket} that lives in memory of this instance only. When several
  * API instances run, each of them keeps its own buckets, so the effective limit is multiplied by their count.
@@ -41,8 +53,9 @@ import java.time.Duration;
  * @author Vladimir Spasic
  * @since 1.0.0
  */
+@Slf4j
 @NullMarked
-public final class NamespaceRateLimiter implements MeterBinder {
+public final class NamespaceRateLimiter implements RateLimiter, MeterBinder {
 
 	/**
 	 * The rate limit that applies to a namespace that has no {@link NamespaceFeatures#API_RATE_LIMIT} value,
@@ -91,6 +104,22 @@ public final class NamespaceRateLimiter implements MeterBinder {
 				.build());
 	}
 
+	@Override
+	public RateLimitDecision acquire(
+			HttpServletRequest request, HttpServletResponse response,
+			Supplier<@Nullable Authentication> authentication
+	) {
+		final Optional<EntityId> namespace = resolveNamespace(authentication.get());
+
+		if (namespace.isEmpty()) {
+			return RateLimitDecision.UNLIMITED;
+		}
+
+		final RateLimitDecision decision = acquire(namespace.get());
+		decision.headers().forEach((name, values) -> response.setHeader(name, values.getFirst()));
+		return decision;
+	}
+
 	/**
 	 * Takes one request from the bucket of the namespace.
 	 *
@@ -120,6 +149,24 @@ public final class NamespaceRateLimiter implements MeterBinder {
 		return namespaces.findById(namespace)
 				.flatMap(it -> features.get(it.slug(), NamespaceFeatures.API_RATE_LIMIT))
 				.orElse(DEFAULT_LIMIT);
+	}
+
+	private static Optional<EntityId> resolveNamespace(@Nullable Authentication authentication) {
+		return Optional.ofNullable(authentication)
+				.flatMap(AuthenticatedPrincipal::fromAuthentication)
+				.filter(NamespacedPrincipal.class::isInstance)
+				.map(NamespacedPrincipal.class::cast)
+				.flatMap(NamespaceRateLimiter::namespaceOf);
+	}
+
+	private static Optional<EntityId> namespaceOf(NamespacedPrincipal principal) {
+		try {
+			return principal.getNamespaceId();
+		} catch (IllegalArgumentException ex) {
+			// a malformed namespace identifier can't be attributed, the endpoint decides how to reject it
+			log.debug("Principal has a malformed namespace identifier, the request is not rate limited", ex);
+			return Optional.empty();
+		}
 	}
 
 }

@@ -445,7 +445,12 @@ that the chain rejects keeps its 401 or 403 and is never counted.
 - Only a principal that is a `NamespacedPrincipal` with a namespace id is limited: OAuth clients, MCP agents,
   workload tokens and Basic config clients. A user session, an account endpoint and an anonymous request such as
   health pass through with no limit and no rate limit headers.
-- `NamespaceRateLimiter` keeps one in-memory `TokenBucket` per namespace id and takes the rate from
+- `RateLimiter` is the strategy the filter calls with the request, the response and a supplier of the `Authentication`.
+  It returns a `RateLimitDecision`, or `RateLimitDecision.UNLIMITED` for a request that is not limited. The filter only
+  answers `429` when the decision is not granted.
+  It fails open: when the limiter throws, the filter logs a warning and lets the request through.
+- `NamespaceRateLimiter` is the `RateLimiter` implementation. It resolves the namespace from the principal, adds the
+  `RateLimit-*` headers to the response and keeps one in-memory `TokenBucket` per namespace id and takes the rate from
   `NamespaceFeatures.API_RATE_LIMIT` (`namespace.api_rate_limit`). `/configs/**` shares the bucket of the namespace.
   The rate is resolved through `NamespaceManager.findById` and `Features` and cached for one minute, so a changed plan
   applies without a restart. A missing value, or an unknown namespace, gets the default of 1000 requests per minute
