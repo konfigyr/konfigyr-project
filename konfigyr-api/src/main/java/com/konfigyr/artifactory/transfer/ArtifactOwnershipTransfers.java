@@ -75,7 +75,9 @@ public interface ArtifactOwnershipTransfers {
 	 * it.
 	 * <p>
 	 * The private artifacts that would move must fit into the private artifact limit of the {@code to} namespace,
-	 * otherwise the request is rejected. The same check is repeated when the transfer is accepted.
+	 * otherwise the request is rejected. The private artifacts of the other {@link TransferState#PENDING} transfers
+	 * to the {@code to} namespace are reserved and count against the limit. The check is repeated when the
+	 * transfer is accepted, without the reserved artifacts.
 	 *
 	 * @param to the namespace requesting the transfer of ownership; must hold an active claim on {@code groupId}
 	 * @param groupId the Maven group identifier whose artifacts should be transferred
@@ -100,6 +102,7 @@ public interface ArtifactOwnershipTransfers {
 	 * {@link com.konfigyr.artifactory.ArtifactVisibility visibility} is untouched.
 	 * <p>
 	 * The private artifacts that move count against the private artifact limit of the {@code to} namespace.
+	 * The artifacts of other pending transfers are not counted, as they are not accepted yet.
 	 *
 	 * @param transfer the transfer request to accept
 	 * @return the accepted transfer with {@code resolvedAt} populated

@@ -34,6 +34,8 @@ import java.time.OffsetDateTime;
  * @param state       the current transfer lifecycle state; never {@literal null}
  * @param requestedAt timestamp when the request was submitted; {@literal null} before persistence
  * @param resolvedAt  timestamp when the request transitioned to a resolved state; {@literal null} while {@link TransferState#PENDING}
+ * @param privateArtifacts the number of private artifacts that the transfer would move, which are reserved for
+ *                         the {@code to} namespace; {@literal null} unless the transfer is {@link TransferState#PENDING}
  * @author Vladimir Spasic
  * @since 1.0.0
  * @see TransferState
@@ -48,7 +50,8 @@ public record ArtifactOwnershipTransfer(
 	Owner to,
 	TransferState state,
 	@Nullable OffsetDateTime requestedAt,
-	@Nullable OffsetDateTime resolvedAt
+	@Nullable OffsetDateTime resolvedAt,
+	@Nullable Integer privateArtifacts
 ) implements Serializable {
 
 	@Serial
@@ -77,7 +80,8 @@ public record ArtifactOwnershipTransfer(
 				.to(this.to)
 				.state(this.state)
 				.requestedAt(this.requestedAt)
-				.resolvedAt(this.resolvedAt);
+				.resolvedAt(this.resolvedAt)
+				.privateArtifacts(this.privateArtifacts);
 	}
 
 	/**
@@ -92,6 +96,7 @@ public record ArtifactOwnershipTransfer(
 		private @Nullable TransferState state;
 		private @Nullable OffsetDateTime requestedAt;
 		private @Nullable OffsetDateTime resolvedAt;
+		private @Nullable Integer privateArtifacts;
 
 		private Builder() {
 		}
@@ -184,6 +189,17 @@ public record ArtifactOwnershipTransfer(
 		}
 
 		/**
+		 * Specify the number of private artifacts that this request reserves for the receiving namespace.
+		 *
+		 * @param privateArtifacts reserved private artifacts; {@literal null} when the request is not pending
+		 * @return artifact ownership transfer builder
+		 */
+		public Builder privateArtifacts(@Nullable Integer privateArtifacts) {
+			this.privateArtifacts = privateArtifacts;
+			return this;
+		}
+
+		/**
 		 * Creates a new {@link ArtifactOwnershipTransfer} from the values set on this builder.
 		 *
 		 * @return artifact ownership transfer, never {@literal null}
@@ -196,7 +212,7 @@ public record ArtifactOwnershipTransfer(
 			Assert.notNull(to, "Artifact ownership transfer 'to' owner must not be null");
 			Assert.notNull(state, "Artifact ownership transfer state must not be null");
 
-			return new ArtifactOwnershipTransfer(id, groupId, from, to, state, requestedAt, resolvedAt);
+			return new ArtifactOwnershipTransfer(id, groupId, from, to, state, requestedAt, resolvedAt, privateArtifacts);
 		}
 	}
 }

@@ -12,6 +12,9 @@ import org.jspecify.annotations.NullMarked;
  * <p>
  * The count of the private artifacts and the later insert or update are not atomic, so concurrent
  * requests can exceed the limit by one.
+ * <p>
+ * Private artifacts that are reserved by pending ownership transfers can be passed to the check, so they count
+ * against the limit together with the artifacts that the owner already holds.
  *
  * @author Vladimir Spasic
  * @since 1.0.0
@@ -32,7 +35,7 @@ public class ArtifactLimits {
 	 * @throws ArtifactLimitReachedException when the plan has no value or the limit would be exceeded.
 	 */
 	public void assertPrivateCapacity(Owner owner, int additional) {
-		assertPrivateCapacity(owner, additional,
+		assertPrivateCapacity(owner, additional, 0,
 				ArtifactLimitReachedException.ErrorCode.NOT_ALLOWED,
 				ArtifactLimitReachedException.ErrorCode.LIMIT_REACHED
 		);
@@ -44,6 +47,7 @@ public class ArtifactLimits {
 	 *
 	 * @param owner the namespace that would own the artifacts, cannot be {@literal null}.
 	 * @param additional the number of artifacts that would become private for the owner.
+	 * @param reserved the number of private artifacts that are reserved for the owner by pending transfers.
 	 * @param notAllowed the error code used when the plan has no value, cannot be {@literal null}.
 	 * @param limitReached the error code used when the limit would be exceeded, cannot be {@literal null}.
 	 * @throws ArtifactLimitReachedException when the plan has no value or the limit would be exceeded.
@@ -51,6 +55,7 @@ public class ArtifactLimits {
 	public void assertPrivateCapacity(
 			Owner owner,
 			int additional,
+			int reserved,
 			ArtifactLimitReachedException.ErrorCode notAllowed,
 			ArtifactLimitReachedException.ErrorCode limitReached
 	) {
@@ -67,7 +72,7 @@ public class ArtifactLimits {
 			return;
 		}
 
-		if (queries.countPrivateArtifacts(owner) + additional > feature.get()) {
+		if (queries.countPrivateArtifacts(owner) + reserved + additional > feature.get()) {
 			throw new ArtifactLimitReachedException(limitReached, owner.slug());
 		}
 	}

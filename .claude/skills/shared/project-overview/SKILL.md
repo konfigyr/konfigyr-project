@@ -349,6 +349,13 @@ Both codes respond with a 400 and the `code` problem property, and have their ow
   transfer is `PENDING`. The check at accept runs after the pending-state guard and before the transition. Both fail with the
   `TRANSFER_NOT_ALLOWED` or `TRANSFER_LIMIT_REACHED` code, whose detail speaks about the receiving namespace because the
   sender accepts the transfer. A rejected request creates no transfer, and a rejected accept leaves it `PENDING`. A transfer of public artifacts is never blocked.
+- A `PENDING` transfer reserves the private artifacts it would move for the receiving namespace. `request` adds the private
+  artifacts of the other `PENDING` transfers to the same receiver to its count, and fails with `TRANSFER_LIMIT_REACHED`
+  when the sum exceeds the limit. A pending transfer for the same sender and `groupId` is not counted, so a duplicate is
+  still reported as already requested. The reservation is evaluated live and ends when the transfer is accepted,
+  rejected or cancelled. `accept` stays authoritative and counts only its own transfer, so every pending transfer that fits on its
+  own can still be accepted. `ArtifactOwnershipTransfer.privateArtifacts` exposes the reserved count of a pending transfer
+  and is `null` once it is resolved.
 
 Deregistering an artifact frees its slot. A namespace that is already above its limit keeps its artifacts, only new private
 ones are rejected. The count and the write are not atomic, so concurrent requests can exceed the limit by one.

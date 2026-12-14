@@ -209,6 +209,44 @@ class ArtifactOwnershipTransfersControllerTest extends AbstractControllerTest {
 
 	@Test
 	@Transactional
+	@DisplayName("should fail to request a transfer when the private artifacts are reserved by another pending transfer")
+	void shouldFailRequestOverReservedPrivateArtifacts() {
+		given(features.get("konfigyr", ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
+				.willReturn(Optional.of(FeatureValue.limited(2)));
+
+		request("konfigyr", "john-doe", "com.konfigyr");
+
+		mvc.post().uri("/namespaces/{namespace}/artifact-transfers", "konfigyr")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"groupId\":\"com.konfigyr\",\"fromNamespace\":\"ebf\"}")
+				.with(authentication(TestPrincipals.john(), OAuthScope.WRITE_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.satisfies(problemDetailFor(HttpStatus.BAD_REQUEST, problem -> problem
+						.hasPropertySatisfying("code", code -> assertThat(code).isEqualTo("TRANSFER_LIMIT_REACHED"))
+				));
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should expose the reserved private artifacts of a pending transfer")
+	void shouldExposeReservedPrivateArtifacts() {
+		final var transfer = request("konfigyr", "john-doe", "com.konfigyr");
+
+		mvc.get().uri("/namespaces/{namespace}/artifact-transfers/{id}", "konfigyr", transfer.id().serialize())
+				.with(authentication(TestPrincipals.john(), OAuthScope.READ_NAMESPACES))
+				.exchange()
+				.assertThat()
+				.apply(log())
+				.hasStatusOk()
+				.bodyJson()
+				.convertTo(ArtifactOwnershipTransfer.class)
+				.returns(1, ArtifactOwnershipTransfer::privateArtifacts);
+	}
+
+	@Test
+	@Transactional
 	@DisplayName("should fail to accept a transfer when the private artifact limit of the receiver would be exceeded")
 	void shouldFailAcceptOverPrivateArtifactLimit() {
 		final var transfer = request("konfigyr", "john-doe", "com.konfigyr");

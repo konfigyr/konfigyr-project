@@ -4,7 +4,7 @@ import {
   CheckIcon,
   XIcon,
 } from 'lucide-react';
-import { FormattedDate } from 'react-intl';
+import { FormattedDate, FormattedNumber } from 'react-intl';
 import { Button } from '@konfigyr/ui/components/button';
 import {
   Card,
@@ -21,6 +21,7 @@ import {
   RejectTransferLabel,
   RequestedAtLabel,
   RequestingNamespaceLabel,
+  ReservedPrivateArtifactsLabel,
   ResolvedAtLabel,
   StateLabel,
   TransferDetailsLabel,
@@ -115,6 +116,12 @@ export function TransferDetails({ namespace, transfer }: {
                 )}
               </dd>
             </div>
+            {transfer.privateArtifacts !== null && (
+              <div>
+                <dt className="text-muted-foreground"><ReservedPrivateArtifactsLabel/></dt>
+                <dd><FormattedNumber value={transfer.privateArtifacts}/></dd>
+              </div>
+            )}
           </dl>
         </CardContent>
 

@@ -15,6 +15,7 @@ export interface ArtifactOwnershipTransfer {
   state: TransferState;
   requestedAt: string | null;
   resolvedAt: string | null;
+  privateArtifacts: number | null;
 }
 
 export interface ArtifactOwnershipTransferQuery extends Pageable {

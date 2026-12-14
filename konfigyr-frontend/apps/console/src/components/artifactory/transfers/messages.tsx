@@ -35,6 +35,13 @@ export const RequestedAtLabel = () => (
   />
 );
 
+export const ReservedPrivateArtifactsLabel = () => (
+  <FormattedMessage
+    defaultMessage="Reserved private artifacts"
+    description="Label for the number of private artifacts that a pending ownership transfer reserves for the receiving namespace."
+  />
+);
+
 export const ResolvedAtLabel = () => (
   <FormattedMessage
     defaultMessage="Resolved at"
