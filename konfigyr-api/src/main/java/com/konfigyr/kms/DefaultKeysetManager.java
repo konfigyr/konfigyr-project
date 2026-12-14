@@ -4,6 +4,8 @@ import com.konfigyr.crypto.*;
 import com.konfigyr.data.PageableExecutor;
 import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
+import com.konfigyr.feature.Features;
+import com.konfigyr.feature.LimitedFeatureValue;
 import com.konfigyr.namespace.Namespace;
 import com.konfigyr.support.SearchQuery;
 import com.konfigyr.support.Slug;
@@ -100,6 +102,7 @@ class DefaultKeysetManager implements KeysetManager {
 			.build();
 
 	private final DSLContext context;
+	private final Features features;
 	private final KeysetStore keysetStore;
 	private final ApplicationEventPublisher eventPublisher;
 
@@ -175,6 +178,7 @@ class DefaultKeysetManager implements KeysetManager {
 	public KeysetMetadata create(Namespace namespace, KeysetMetadataDefinition definition) {
 		log.debug("Creating KMS keyset with: {}", definition);
 
+		assertKeysetCount(namespace);
 		assertUniqueNamespaceKeysetMetadata(namespace, definition);
 
 		final Keyset keyset = keysetStore.create(CryptoProperties.PROVIDER_NAME, CryptoProperties.KEK_ID,
@@ -340,6 +344,29 @@ class DefaultKeysetManager implements KeysetManager {
 			}
 			throw new InactiveKeysetException(information.id());
 		});
+	}
+
+	private void assertKeysetCount(Namespace namespace) {
+		log.debug("Checking if Namespace({}) can create additional keysets", namespace.slug());
+
+		final LimitedFeatureValue feature = features.get(namespace.slug(), KmsFeatures.KEYSETS_COUNT)
+				.orElseThrow(() -> new KeysetLimitReachedException(
+						KeysetLimitReachedException.ErrorCode.NOT_ALLOWED, namespace.slug()
+				));
+
+		if (feature.isUnlimited()) {
+			return;
+		}
+
+		final int count = context.fetchCount(
+				KMS_KEYSET_METADATA, KMS_KEYSET_METADATA.NAMESPACE_ID.eq(namespace.id().get())
+		);
+
+		if (count >= feature.get()) {
+			throw new KeysetLimitReachedException(
+					KeysetLimitReachedException.ErrorCode.LIMIT_REACHED, namespace.slug()
+			);
+		}
 	}
 
 	private void assertUniqueNamespaceKeysetMetadata(Namespace namespace, KeysetMetadataDefinition definition) {

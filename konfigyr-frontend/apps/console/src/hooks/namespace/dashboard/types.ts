@@ -7,6 +7,10 @@ export interface DashboardSummary {
     count: number;
     limit: number | null;
   };
+  keysets: {
+    count: number;
+    limit: number | null;
+  };
   openChangeRequests: number;
   activeConfigurations: number;
   artifactsOwned: number;
