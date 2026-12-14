@@ -60,8 +60,29 @@
       "name": "konfigyr.vault.change-history.partitioning-cron",
       "type": "java.lang.String",
       "defaultValue": "0 0 0 * * *",
-      "description": "Specifies the cron interval for the change history table partitioning task. Defaults to every second.",
+      "description": "Specifies the cron interval for the change history table partitioning task. Defaults to every day at midnight.",
       "sourceType": "com.konfigyr.vault.history.ChangeHistoryService"
+    },
+    {
+      "name": "konfigyr.vault.history-retention.purge-cron",
+      "type": "java.lang.String",
+      "defaultValue": "0 30 3 * * *",
+      "description": "Specifies the cron interval of the task that schedules the purge of vault change history that is older than the change history retention of a namespace. Set it to '-' to disable the task. Defaults to every day at 03:30, an hour after the audit retention purge.",
+      "sourceType": "com.konfigyr.vault.history.ChangeHistoryService"
+    },
+    {
+      "name": "konfigyr.vault.history-retention.purge-batch-size",
+      "type": "java.lang.Integer",
+      "defaultValue": 1000,
+      "description": "Specifies how many expired vault changes are deleted in one transaction when a namespace is purged. The property history of a change is deleted with it.",
+      "sourceType": "com.konfigyr.vault.history.ChangeHistoryConfiguration"
+    },
+    {
+      "name": "konfigyr.vault.history-retention.purge-timeout",
+      "type": "java.time.Duration",
+      "defaultValue": "PT10M",
+      "description": "Specifies the maximum time that the purge of the expired vault change history of one namespace can take. The purge stops after this time and the remaining history is deleted by the next purge.",
+      "sourceType": "com.konfigyr.vault.history.ChangeHistoryConfiguration"
     }
   ]
 }

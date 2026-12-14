@@ -3,6 +3,7 @@ package com.konfigyr.feature;
 import com.konfigyr.audit.AuditFeatures;
 import com.konfigyr.kms.KmsFeatures;
 import com.konfigyr.namespace.NamespaceFeatures;
+import com.konfigyr.vault.VaultFeatures;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,6 +103,9 @@ class FeaturesTest {
 
 		assertThat(values.get(KmsFeatures.KEYSETS_COUNT))
 				.hasValue(FeatureValue.unlimited());
+
+		assertThat(values.get(VaultFeatures.CHANGE_HISTORY_RETENTION))
+				.hasValue(FeatureValue.limited(365));
 	}
 
 }

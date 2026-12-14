@@ -7,6 +7,7 @@ import com.konfigyr.data.SettableRecord;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.io.ByteArray;
 import com.konfigyr.markdown.MarkdownContents;
+import com.konfigyr.queue.QueuedTaskState;
 import com.konfigyr.security.AuthenticatedPrincipal;
 import com.konfigyr.vault.*;
 import lombok.RequiredArgsConstructor;
@@ -16,21 +17,21 @@ import org.jooq.Record;
 import org.jooq.impl.DSL;
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.*;
 
 import static com.konfigyr.data.Keys.VAULT_PROPERTIES_PKEY;
+import static com.konfigyr.data.tables.Namespaces.NAMESPACES;
 import static com.konfigyr.data.tables.Services.SERVICES;
 import static com.konfigyr.data.tables.VaultChangeHistory.VAULT_CHANGE_HISTORY;
 import static com.konfigyr.data.tables.VaultProfiles.VAULT_PROFILES;
 import static com.konfigyr.data.tables.VaultProperties.VAULT_PROPERTIES;
 import static com.konfigyr.data.tables.VaultPropertyHistory.VAULT_PROPERTY_HISTORY;
+import static com.konfigyr.data.tables.WorkerQueue.WORKER_QUEUE;
 
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class ChangeHistoryService implements VaultChronicle {
 
@@ -331,6 +332,75 @@ public class ChangeHistoryService implements VaultChronicle {
 
 		return createPropertyHistoryQuery(VAULT_PROPERTY_HISTORY.CHANGE_ID.eq(id))
 				.fetch(ChangeHistoryService::toPropertyHistory);
+	}
+
+	/**
+	 * Deletes the change history of a namespace that is older than the given timestamp.
+	 * <p>
+	 * The {@link PropertyHistory property history} of a deleted change is removed by the foreign key cascade, so
+	 * the limit counts the deleted changes.
+	 *
+	 * @param namespace the namespace identifier, can't be {@literal null}
+	 * @param before the timestamp before which the history is deleted, can't be {@literal null}
+	 * @param limit the maximum number of changes to delete
+	 * @return the number of deleted changes
+	 */
+	@Transactional(label = "vault.purge-change-history")
+	int purge(EntityId namespace, OffsetDateTime before, int limit) {
+		return context.deleteFrom(VAULT_CHANGE_HISTORY)
+				.where(DSL.row(VAULT_CHANGE_HISTORY.ID, VAULT_CHANGE_HISTORY.CREATED_AT).in(
+						context.select(VAULT_CHANGE_HISTORY.ID, VAULT_CHANGE_HISTORY.CREATED_AT)
+								.from(VAULT_CHANGE_HISTORY)
+								.where(DSL.and(
+										VAULT_CHANGE_HISTORY.NAMESPACE_ID.eq(namespace.get()),
+										VAULT_CHANGE_HISTORY.CREATED_AT.lessThan(before)
+								))
+								.limit(limit)
+				))
+				.execute();
+	}
+
+	/**
+	 * Schedules the purge of the expired change history for every namespace.
+	 * <p>
+	 * A namespace that already has a pending purge is not scheduled again. A namespace that is being purged
+	 * is purged once more when that purge completes.
+	 * <p>
+	 * To change the execution interval, set the {@code konfigyr.vault.history-retention.purge-cron}
+	 * configuration property to a valid cron expression. To disable this task, set it to {@code '-'}.
+	 *
+	 * @see org.springframework.scheduling.support.CronExpression
+	 * @see org.springframework.scheduling.config.ScheduledTaskRegistrar#CRON_DISABLED
+	 */
+	@Transactional(label = "vault.schedule-history-retention-purge")
+	@Scheduled(cron = "${konfigyr.vault.history-retention.purge-cron:0 30 3 * * *}")
+	void schedulePurge() {
+		final OffsetDateTime timestamp = OffsetDateTime.now();
+
+		final long rows = context.insertInto(WORKER_QUEUE,
+						WORKER_QUEUE.QUEUE_NAME,
+						WORKER_QUEUE.ENTITY_ID,
+						WORKER_QUEUE.STATUS,
+						WORKER_QUEUE.SCHEDULED_AT,
+						WORKER_QUEUE.CREATED_AT
+				)
+				.select(
+						DSL.select(
+								DSL.val(ChangeHistoryRetentionPurger.QUEUE_NAME),
+								NAMESPACES.ID,
+								DSL.val(QueuedTaskState.PENDING.name()),
+								DSL.val(timestamp),
+								DSL.val(timestamp)
+						).from(NAMESPACES)
+				)
+				.onDuplicateKeyUpdate()
+				.set(WORKER_QUEUE.STATUS, DSL.when(WORKER_QUEUE.STATUS.eq(QueuedTaskState.RUNNING.name()), QueuedTaskState.RUNNING.name())
+						.otherwise(QueuedTaskState.PENDING.name()))
+				.set(WORKER_QUEUE.SCHEDULED_AT, timestamp)
+				.set(WORKER_QUEUE.NEEDS_RESCHEDULE, true)
+				.execute();
+
+		log.info("Scheduled {} vault history retention purge task(s)", rows);
 	}
 
 	@Transactional(label = "vault.create-revision-change-partitions")

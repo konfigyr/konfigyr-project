@@ -5,6 +5,7 @@ import com.konfigyr.data.CursorPageable;
 import com.konfigyr.entity.EntityId;
 import com.konfigyr.io.ByteArray;
 import com.konfigyr.markdown.MarkdownContents;
+import com.konfigyr.queue.QueuedTaskState;
 import com.konfigyr.security.AuthenticatedPrincipal;
 import com.konfigyr.test.AbstractIntegrationTest;
 import com.konfigyr.test.TestPrincipals;
@@ -22,10 +23,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 
+import static com.konfigyr.data.tables.Namespaces.NAMESPACES;
+import static com.konfigyr.data.tables.VaultChangeHistory.VAULT_CHANGE_HISTORY;
 import static com.konfigyr.data.tables.VaultProperties.VAULT_PROPERTIES;
+import static com.konfigyr.data.tables.VaultPropertyHistory.VAULT_PROPERTY_HISTORY;
+import static com.konfigyr.data.tables.WorkerQueue.WORKER_QUEUE;
 import static org.assertj.core.api.Assertions.*;
 
 class ChangeHistoryServiceTest extends AbstractIntegrationTest {
+
+	// ids of the history from data/vault.sql, other tests can leave their own history behind
+	static final String SEEDED_ID_PREFIX = "019690a1-";
 
 	@Autowired
 	DSLContext context;
@@ -516,6 +524,99 @@ class ChangeHistoryServiceTest extends AbstractIntegrationTest {
 		return context.selectFrom(VAULT_PROPERTIES)
 				.where(VAULT_PROPERTIES.PROFILE_ID.eq(profileId), VAULT_PROPERTIES.NAME.eq(name))
 				.fetchOne();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should purge change history of a namespace that is older than the given timestamp")
+	void purgeExpiredHistory() {
+		// konfigyr has 4 changes older than 10 days with 5 property changes, see data/vault.sql
+		assertThat(chronicle.purge(EntityId.from(2), OffsetDateTime.now().minusDays(10), 100))
+				.isEqualTo(4);
+
+		assertThat(context.select(VAULT_CHANGE_HISTORY.CREATED_AT).from(VAULT_CHANGE_HISTORY)
+				.where(VAULT_CHANGE_HISTORY.NAMESPACE_ID.eq(2L))
+				.and(VAULT_CHANGE_HISTORY.ID.cast(String.class).startsWith(SEEDED_ID_PREFIX))
+				.fetch(VAULT_CHANGE_HISTORY.CREATED_AT))
+				.hasSize(4)
+				.allSatisfy(timestamp -> assertThat(timestamp).isAfter(OffsetDateTime.now().minusDays(10)));
+
+		assertThat(context.fetchCount(VAULT_CHANGE_HISTORY, VAULT_CHANGE_HISTORY.NAMESPACE_ID.eq(1L)
+				.and(VAULT_CHANGE_HISTORY.ID.cast(String.class).startsWith(SEEDED_ID_PREFIX))))
+				.as("History of other namespaces should not be purged")
+				.isOne();
+
+		assertThat(context.fetchCount(VAULT_PROPERTY_HISTORY,
+				VAULT_PROPERTY_HISTORY.CHANGE_ID.cast(String.class).startsWith(SEEDED_ID_PREFIX)))
+				.as("Property history of purged changes should be deleted by the cascade")
+				.isEqualTo(4);
+
+		assertThat(chronicle.purge(EntityId.from(2), OffsetDateTime.now().minusDays(10), 100))
+				.isZero();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should purge no more change history than the batch limit")
+	void purgeExpiredHistoryInBatches() {
+		assertThat(chronicle.purge(EntityId.from(2), OffsetDateTime.now().minusDays(10), 3))
+				.isEqualTo(3);
+
+		assertThat(chronicle.purge(EntityId.from(2), OffsetDateTime.now().minusDays(10), 3))
+				.isOne();
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should schedule one history retention purge task for every namespace")
+	void schedulePurgeForEveryNamespace() {
+		chronicle.schedulePurge();
+
+		assertThat(context.select(WORKER_QUEUE.ENTITY_ID).from(WORKER_QUEUE)
+				.where(WORKER_QUEUE.QUEUE_NAME.eq(ChangeHistoryRetentionPurger.QUEUE_NAME))
+				.fetch(WORKER_QUEUE.ENTITY_ID))
+				.isNotEmpty()
+				.containsExactlyInAnyOrderElementsOf(context.select(NAMESPACES.ID).from(NAMESPACES).fetch(NAMESPACES.ID));
+
+		assertThat(context.select(WORKER_QUEUE.STATUS).from(WORKER_QUEUE)
+				.where(WORKER_QUEUE.QUEUE_NAME.eq(ChangeHistoryRetentionPurger.QUEUE_NAME))
+				.fetch(WORKER_QUEUE.STATUS))
+				.containsOnly(QueuedTaskState.PENDING.name());
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should not schedule a second history retention purge task for a namespace that is already scheduled")
+	void doNotDuplicateScheduledPurge() {
+		chronicle.schedulePurge();
+		final int count = context.fetchCount(WORKER_QUEUE);
+
+		chronicle.schedulePurge();
+
+		assertThat(context.fetchCount(WORKER_QUEUE)).isEqualTo(count);
+	}
+
+	@Test
+	@Transactional
+	@DisplayName("should reschedule the history retention purge task of a namespace that is being purged")
+	void rescheduleRunningPurge() {
+		chronicle.schedulePurge();
+
+		context.update(WORKER_QUEUE)
+				.set(WORKER_QUEUE.STATUS, QueuedTaskState.RUNNING.name())
+				.where(WORKER_QUEUE.QUEUE_NAME.eq(ChangeHistoryRetentionPurger.QUEUE_NAME))
+				.execute();
+
+		chronicle.schedulePurge();
+
+		assertThat(context.select(WORKER_QUEUE.STATUS, WORKER_QUEUE.NEEDS_RESCHEDULE).from(WORKER_QUEUE)
+				.where(WORKER_QUEUE.QUEUE_NAME.eq(ChangeHistoryRetentionPurger.QUEUE_NAME))
+				.fetch())
+				.isNotEmpty()
+				.allSatisfy(record -> {
+					assertThat(record.get(WORKER_QUEUE.STATUS)).isEqualTo(QueuedTaskState.RUNNING.name());
+					assertThat(record.get(WORKER_QUEUE.NEEDS_RESCHEDULE)).isTrue();
+				});
 	}
 
 	private Profile profileFor(long id) {

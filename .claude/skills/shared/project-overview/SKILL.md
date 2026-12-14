@@ -68,7 +68,7 @@ Key responsibilities:
 | **audit** | Event logging | AuditEvent, AuditRecord, AuditFeatures (see *Audit Retention*) |
 | **account** | User management | Account (from OAuth) |
 | **dashboard** | Namespace overview | Dashboards, DashboardSummary (see *Service Catalog, Manifest & Dashboard Subsystems*) |
-| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `AuditFeatures.AUDIT_RETENTION`) |
+| **feature** | Feature flags | FeatureDefinition, FeatureValue (per-namespace limits, e.g. `NamespaceFeatures.MEMBERS_COUNT`, `NamespaceFeatures.API_RATE_LIMIT`, `KmsFeatures.KEYSETS_COUNT`, `AuditFeatures.AUDIT_RETENTION`, `VaultFeatures.CHANGE_HISTORY_RETENTION`) |
 
 ## Key Design Decisions
 
@@ -806,6 +806,32 @@ card show whatever has not been purged yet. A purged record can't come back when
   the next purge. The queue does not interrupt a task that times out, so the loop has to stop itself.
 - Records are deleted per namespace, because a monthly partition holds the events of every namespace. Dropping a partition
   is only possible when all namespaces have a bounded retention, which is not the case today.
+
+### Vault History Retention
+
+`VaultFeatures.CHANGE_HISTORY_RETENTION` (`vault.change_history_retention`, a `LimitedFeatureValue`) is the number of days
+that the change history of a namespace is kept. `BetaFeatureValuesProvider` returns 365 days. An unlimited or a missing
+value keeps the history forever.
+
+Retention is enforced by deleting rows, not by filtering reads, so `fetchHistory`, `examine` and `traceProperty` show whatever
+has not been purged yet. Purged history can't come back when the retention is raised later. Only `vault_change_history` and
+`vault_property_history` are purged, the change request trail (`ChangeRequestHistory`) is not.
+
+- `ChangeHistoryService.schedulePurge` (cron `konfigyr.vault.history-retention.purge-cron`, default `0 30 3 * * *`, `-` disables
+  it) adds one `vault.history-retention-purge` worker queue task per namespace, keyed by the namespace id. The default
+  differs from the audit purge so that the two per-namespace backlogs do not stack in the shared queue. A namespace whose
+  task is already pending is not added twice, and one whose task is running is purged again afterwards.
+- `ChangeHistoryRetentionPurger` is the queue processor, registered by `ChangeHistoryConfiguration`. It resolves the cutoff
+  from the namespace slug and calls `ChangeHistoryService.purge` until a batch comes back short.
+  `konfigyr.vault.history-retention.purge-batch-size` (default 1000, at least 1) sets the batch size. Each batch is its own
+  transaction. `konfigyr.vault.history-retention.purge-timeout` (default `PT10M`) is the queue task timeout and the deadline of
+  the loop, which stops after it and leaves the rest for the next purge. At least one batch always runs. The queue does not
+  interrupt a task that times out, so the loop has to stop itself.
+- Rows are deleted per namespace, because a monthly partition holds the history of every namespace. The batch limit counts
+  `vault_change_history` rows, the `vault_property_history` rows go with them through the `ON DELETE CASCADE` foreign key.
+- Recording new history (`ChangeHistoryListener`) does not look at the retention.
+- Queue throughput is shared: `WorkerQueue.consume()` claims at most 20 tasks per second across all queues and the default
+  executor is unbounded, so a large first purge can run many deletes at once.
 
 ### Artifactory / Publications Endpoints
 
