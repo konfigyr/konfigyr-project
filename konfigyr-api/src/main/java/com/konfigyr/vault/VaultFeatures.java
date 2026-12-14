@@ -20,4 +20,13 @@ public interface VaultFeatures {
 	 */
 	FeatureDefinition<LimitedFeatureValue> CHANGE_HISTORY_RETENTION = FeatureDefinition.of("vault.change_history_retention", LimitedFeatureValue.class);
 
+	/**
+	 * Feature definition that defines how many {@link Profile profiles} a single
+	 * {@link com.konfigyr.namespace.Service} of a {@link com.konfigyr.namespace.Namespace} can have.
+	 * <p>
+	 * The limit applies to each service on its own. An unlimited value never blocks the creation of a profile,
+	 * while a missing value does not allow it.
+	 */
+	FeatureDefinition<LimitedFeatureValue> PROFILES_COUNT = FeatureDefinition.of("vault.profiles_count", LimitedFeatureValue.class);
+
 }

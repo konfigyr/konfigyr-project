@@ -108,6 +108,9 @@ class FeaturesTest {
 		assertThat(values.get(VaultFeatures.CHANGE_HISTORY_RETENTION))
 				.hasValue(FeatureValue.limited(365));
 
+		assertThat(values.get(VaultFeatures.PROFILES_COUNT))
+				.hasValue(FeatureValue.unlimited());
+
 		assertThat(values.get(ArtifactoryFeatures.PRIVATE_ARTIFACTS_COUNT))
 				.hasValue(FeatureValue.unlimited());
 	}

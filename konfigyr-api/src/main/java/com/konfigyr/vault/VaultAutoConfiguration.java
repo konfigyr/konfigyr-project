@@ -3,6 +3,8 @@ package com.konfigyr.vault;
 import com.konfigyr.crypto.KeysetOperationsFactory;
 import com.konfigyr.feature.FeatureDefinition;
 import com.konfigyr.feature.FeatureDefinitionConfigurer;
+import com.konfigyr.feature.Features;
+import com.konfigyr.namespace.NamespaceManager;
 import com.konfigyr.namespace.Services;
 import com.konfigyr.vault.changes.ChangeRequestManager;
 import com.konfigyr.vault.state.StateRepositoryFactory;
@@ -33,12 +35,13 @@ public class VaultAutoConfiguration implements FeatureDefinitionConfigurer {
 	@Override
 	public void configure(Collection<FeatureDefinition<?>> definitions) {
 		definitions.add(VaultFeatures.CHANGE_HISTORY_RETENTION);
+		definitions.add(VaultFeatures.PROFILES_COUNT);
 	}
 
 	@Bean
 	@ConditionalOnMissingBean
-	ProfileManager defaultProfileManager() {
-		return new DefaultProfileManager(context, applicationEventPublisher);
+	ProfileManager defaultProfileManager(Features features, NamespaceManager namespaces) {
+		return new DefaultProfileManager(context, applicationEventPublisher, features, namespaces);
 	}
 
 	@Bean

@@ -63,6 +63,9 @@ public interface ProfileManager {
 	 * @return created profile, never {@literal null}
 	 * @throws ServiceExistsException when there is already a {@link Service} with the same slug
 	 * @throws NamespaceNotFoundException when a {@link Namespace} does not exist
+	 * @throws ServiceNotFoundException when the {@link Service} of the definition does not exist
+	 * @throws ProfileLimitReachedException when the {@link Service} can not have more profiles
+	 * because of the {@link VaultFeatures#PROFILES_COUNT} feature
 	 */
 	@DomainEventPublisher(publishes = "vault.profile-created")
 	Profile create(ProfileDefinition definition);
