@@ -2,7 +2,8 @@
 .nitro
 .output
 .tanstack
-.env
+**/.env
+**/.env.*
 .editorconfig
 node_modules
 README.md
