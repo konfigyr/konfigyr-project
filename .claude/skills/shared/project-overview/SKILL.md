@@ -72,12 +72,13 @@ Key responsibilities:
 
 ## Key Design Decisions
 
-### 1. Per-Namespace Encryption
+### 1. Per-Service Vault Encryption
 
-- Each namespace owns a `KeysetMetadata` in KMS
-- Vault data encrypted with the namespace's DEK keyset
-- Key compromise in one namespace doesn't expose others
-- Benefits: tenant isolation, regulatory compliance
+- Vault data is encrypted with one internal keyset per service (`vault/{serviceId}`, AES-256-GCM), created on first use
+- A compromised service keyset doesn't expose the data of other services
+- KMS keysets (`KeysetMetadata`) are separate: customers create and manage them for their own data, and they never
+  encrypt vault data
+- One master key (KEK) per deployment wraps every keyset, there is no KEK per namespace
 
 ### 2. JSON Schema for Property Metadata
 
@@ -989,13 +990,10 @@ REST API - audit module
   7. @TransactionalEventListener catches event
   8. Insert audit record
   ↓
-REST API - KMS module
-  9. Listener creates KeysetMetadata for new namespace
-  ↓
 Frontend
-  10. Receive 201 Created response
-  11. Redirect to /namespace/$namespace
-  12. Load namespace data (already cached server-side from loader)
+  9. Receive 201 Created response
+  10. Redirect to /namespace/$namespace
+  11. Load namespace data (already cached server-side from loader)
 ```
 
 ## Environment-Specific Deployments
@@ -1041,7 +1039,7 @@ application authenticates.
 - [ ] Understand namespace = tenant boundary
 - [ ] Know which module owns each domain entity
 - [ ] Understand cross-module event flow
-- [ ] Aware of per-namespace encryption (KEK/DEK two-tier model)
+- [ ] Aware of per-service vault encryption (KEK/DEK two-tier model)
 - [ ] Know KMS key purposes and lifecycle states
 - [ ] Know REST API contracts
 - [ ] Understand frontend-to-API communication

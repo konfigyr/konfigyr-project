@@ -53,7 +53,7 @@ A Gradle/Maven plugin layer handles build-time metadata ingestion: plugins extra
 | `namespace` | Multi-tenancy — namespaces are the top-level tenant container; members have `ADMIN` or `USER` roles |
 | `vault` | Per-service configuration — profiles, entries, change requests with optional approval workflow, change history |
 | `artifactory` | Metadata registry — artifact versions, property descriptors as JSON Schema, provenance tracking |
-| `kms` | Per-namespace encryption — keyset lifecycle backed by [konfigyr-crypto](https://github.com/konfigyr/konfigyr-crypto) |
+| `kms` | Customer-managed keysets, owned by a namespace, for encryption and signing — keyset lifecycle backed by [konfigyr-crypto](https://github.com/konfigyr/konfigyr-crypto) |
 | `audit` | Centralised audit log — listens to all domain events via `@TransactionalEventListener` |
 | `account` | User account management — provisioned from external OAuth providers |
 | `feature` | Per-namespace feature flags and limits |

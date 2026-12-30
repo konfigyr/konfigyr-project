@@ -60,12 +60,12 @@ const PILLARS: Array<BenefitPillar> = [
       },
       {
         title: defineMessage({
-          defaultMessage: 'Isolated by namespace.',
-          description: 'Title for the `Isolated by namespace` benefit card',
+          defaultMessage: 'Encrypted per service.',
+          description: 'Title for the `Encrypted per service` benefit card',
         }),
         description: defineMessage({
-          defaultMessage: 'Each namespace gets its own encrypted keyset, backed by Google Tink. A key compromise in one team\'s vault doesn\'t expose another\'s.',
-          description: 'Description for the `Isolated by namespace` benefit card',
+          defaultMessage: 'Each service\'s configuration is encrypted with its own key, backed by Google Tink. A compromised service key doesn\'t expose another service\'s configuration.',
+          description: 'Description for the `Encrypted per service` benefit card',
         }),
       },
     ],
