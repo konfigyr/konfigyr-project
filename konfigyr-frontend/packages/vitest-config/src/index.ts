@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import viteReact from '@vitejs/plugin-react-swc';
+import { reactCompiler } from '@konfigyr/config/react-compiler';
 
 import type { UserConfig } from 'vite';
 
@@ -21,6 +22,7 @@ export function createVitestConfig({ resolve = {}, plugins = [], react, test = {
       ...resolve,
     },
     plugins: [
+      reactCompiler(),
       viteReact(react),
       ...plugins,
     ],

@@ -5,10 +5,14 @@
   "type": "module",
   "exports": {
     "./eslint": "./eslint.mjs",
+    "./react-compiler": "./react-compiler.mjs",
     "./tsconfig.base.json": "./tsconfig.base.json"
   },
   "dependencies": {
+    "@babel/core": "^7.29.0",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@stylistic/eslint-plugin": "^5.10.0",
-    "@tanstack/eslint-config": "^0.4.0"
+    "@tanstack/eslint-config": "^0.5.0",
+    "babel-plugin-react-compiler": "^1.0.0"
   }
 }
