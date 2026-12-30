@@ -1,5 +1,5 @@
 [versions]
-spring-boot          = "4.2.0"
+spring-boot          = "4.2.1"
 spring-cloud         = "2026.0.0"
 spring-modulith      = "2.2.0"
 jmolecules           = "2026.0.0"
