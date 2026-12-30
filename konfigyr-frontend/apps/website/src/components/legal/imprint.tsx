@@ -8,9 +8,28 @@ import {
 } from '@konfigyr/components/section';
 
 import type { ReactNode } from 'react';
-import type { MessageDescriptor } from 'react-intl';
+import type { MessageDescriptor,MessageTag, MessageValue, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'lead': NoMessageValues,
+  readonly 'companyTitle': NoMessageValues,
+  readonly 'usaRepresentation': NoMessageValues,
+  readonly 'website': { readonly 'domain': MessageValue },
+  readonly 'email': { readonly 'address': MessageValue },
+  readonly 'registrationTitle': NoMessageValues,
+  readonly 'directors': { readonly 'names': MessageValue },
+  readonly 'court': { readonly 'court': MessageValue },
+  readonly 'registerNumber': { readonly 'number': MessageValue },
+  readonly 'vat': { readonly 'number': MessageValue },
+  readonly 'insurance': { readonly 'insurer': MessageValue },
+  readonly 'contentTitle': NoMessageValues,
+  readonly 'contentResponsibility': { readonly 'names': MessageValue },
+  readonly 'contentResponsibilityReview': { readonly 'placeholder': MessageTag },
+  readonly 'disputeTitle': NoMessageValues,
+  readonly 'dispute': NoMessageValues,
+  readonly 'copyrightTitle': NoMessageValues,
+  readonly 'copyright': NoMessageValues,
+}>({
   lead: {
     defaultMessage: 'Imprint',
     description: 'The imprint page lead',

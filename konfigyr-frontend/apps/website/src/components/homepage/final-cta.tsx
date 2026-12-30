@@ -7,8 +7,12 @@ import {
   SectionHeader,
   SectionTitle,
 } from '@konfigyr/components/section';
+import type { MessageTag, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'lead': NoMessageValues,
+  readonly 'subtitle': { readonly 'link': MessageTag },
+}>({
   lead: {
     defaultMessage: 'We\'re taking on a small number of design partners.',
     description: 'The final call to action section lead',

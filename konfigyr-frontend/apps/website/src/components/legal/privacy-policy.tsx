@@ -9,8 +9,33 @@ import {
 } from '@konfigyr/components/section';
 
 import type { ReactNode } from 'react';
+import type { MessageTag, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'lead': NoMessageValues,
+  readonly 'effectiveDate': { readonly 'placeholder': MessageTag },
+  readonly 'scope': NoMessageValues,
+  readonly 'operator': NoMessageValues,
+  readonly 'controllerTitle': NoMessageValues,
+  readonly 'controller': NoMessageValues,
+  readonly 'dataProtectionOfficer': { readonly 'b': MessageTag; readonly 'placeholder': MessageTag },
+  readonly 'ukRepresentative': { readonly 'b': MessageTag; readonly 'placeholder': MessageTag },
+  readonly 'collectTitle': NoMessageValues,
+  readonly 'collectForm': NoMessageValues,
+  readonly 'collectTechnical': { readonly 'placeholder': MessageTag },
+  readonly 'useTitle': NoMessageValues,
+  readonly 'use': NoMessageValues,
+  readonly 'useRetention': { readonly 'placeholder': MessageTag },
+  readonly 'sharingTitle': NoMessageValues,
+  readonly 'sharing': { readonly 'placeholder': MessageTag },
+  readonly 'rightsTitle': NoMessageValues,
+  readonly 'rights': NoMessageValues,
+  readonly 'rightsComplaint': { readonly 'placeholder': MessageTag },
+  readonly 'changesTitle': NoMessageValues,
+  readonly 'changes': NoMessageValues,
+  readonly 'contactTitle': NoMessageValues,
+  readonly 'contact': NoMessageValues,
+}>({
   lead: {
     defaultMessage: 'Privacy Policy',
     description: 'The privacy policy page lead',

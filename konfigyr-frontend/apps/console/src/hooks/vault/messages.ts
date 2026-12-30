@@ -1,6 +1,24 @@
 import { defineMessages } from 'react-intl';
+import type { MessageValue, NoMessageValues } from 'react-intl';
 
-export const VALIDATION_MESSAGES = defineMessages({
+export const VALIDATION_MESSAGES = defineMessages<{
+  readonly 'type': { readonly 'type': MessageValue },
+  readonly 'enum': { readonly 'values': MessageValue },
+  readonly 'required': { readonly 'property': MessageValue },
+  readonly 'minimum': { readonly 'limit': MessageValue },
+  readonly 'exclusiveMinimum': { readonly 'limit': MessageValue },
+  readonly 'maximum': { readonly 'limit': MessageValue },
+  readonly 'exclusiveMaximum': { readonly 'limit': MessageValue },
+  readonly 'multipleOf': { readonly 'limit': MessageValue },
+  readonly 'minLength': { readonly 'limit': MessageValue },
+  readonly 'maxLength': { readonly 'limit': MessageValue },
+  readonly 'pattern': NoMessageValues,
+  readonly 'format': { readonly 'format': MessageValue },
+  readonly 'minItems': { readonly 'limit': MessageValue },
+  readonly 'maxItems': { readonly 'limit': MessageValue },
+  readonly 'uniqueItems': NoMessageValues,
+  readonly 'invalid': NoMessageValues,
+}>({
   type: {
     defaultMessage: 'Must be a valid {type}',
     description: 'Validation error shown when a configuration property value has the wrong type according to its JSON Schema.',

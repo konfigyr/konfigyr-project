@@ -58,14 +58,12 @@ const mapAjvError = (error: SchemaErrorDetail, schema: PropertyJsonSchema, intl:
         keyword,
         message: intl.formatMessage(VALIDATION_MESSAGES.type, {
           type: String(error.params[0]),
-          value: String(error.params[1]),
         }),
       };
     case 'enum':
       return {
         keyword,
         message: intl.formatMessage(VALIDATION_MESSAGES.enum, {
-          value: String(error.params[0]),
           values: toValueList(schema.enum),
         }),
       };
@@ -86,7 +84,6 @@ const mapAjvError = (error: SchemaErrorDetail, schema: PropertyJsonSchema, intl:
       return {
         keyword,
         message: intl.formatMessage(VALIDATION_MESSAGES[keyword], {
-          value: String(error.params[0]),
           limit: String(error.params[1]),
         }),
       };
@@ -97,7 +94,6 @@ const mapAjvError = (error: SchemaErrorDetail, schema: PropertyJsonSchema, intl:
         keyword,
         message: intl.formatMessage(VALIDATION_MESSAGES.format, {
           format: String(error.params[0]),
-          value: String(error.params[1]),
         }),
       };
     case 'uniqueItems':

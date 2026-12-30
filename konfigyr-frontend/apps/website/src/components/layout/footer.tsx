@@ -1,8 +1,14 @@
 import { FormattedMessage, defineMessages } from 'react-intl';
 import { Link } from '@tanstack/react-router';
 import { callToActionMessage } from '@konfigyr/components/cta';
+import type { MessageValue, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'copyright': { readonly 'year': MessageValue },
+  readonly 'about': NoMessageValues,
+  readonly 'privacy': NoMessageValues,
+  readonly 'imprint': NoMessageValues,
+}>({
   copyright: {
     defaultMessage: '© {year} EBF-EDV Beratung Föllmer GmbH',
     description: 'Footer copyright line naming the legal entity operating Konfigyr',

@@ -6,8 +6,20 @@ import {
   SectionHeader,
   SectionTitle,
 } from '@konfigyr/components/section';
+import type { MessageTag, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'lead': NoMessageValues,
+  readonly 'problem': NoMessageValues,
+  readonly 'problemFraming': NoMessageValues,
+  readonly 'metadata': { readonly 'code': MessageTag },
+  readonly 'antiPersona': NoMessageValues,
+  readonly 'stage': NoMessageValues,
+  readonly 'commitments': NoMessageValues,
+  readonly 'ctaLead': NoMessageValues,
+  readonly 'ctaSubtitle': NoMessageValues,
+  readonly 'cta': NoMessageValues,
+}>({
   lead: {
     defaultMessage: 'Why we\'re building Konfigyr',
     description: 'The about page lead',
