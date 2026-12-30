@@ -31,7 +31,7 @@ A Gradle/Maven plugin layer handles build-time metadata ingestion: plugins extra
 | **Namespaces & Accounts** | `account`, `namespace`, `membership` | Multi-tenancy: namespaces are the top-level tenant container. Members have roles (`ADMIN`, `USER`). Services (Spring Boot apps) are owned by namespaces. |
 | **Vault** | `vault` | Per-service configuration: profiles (dev/staging/prod), change sets, change requests with optional approval workflows, and change history. |
 | **Artifactory** | `artifactory` | Metadata registry: indexes artifact versions and their configuration property descriptors (as JSON Schema). Powers type-safe UI, diff/change analysis, and provenance tracking. |
-| **KMS** | `kms` | Per-namespace cryptographic keyset management. Each namespace gets an isolated keyset (backed by Google Tink) used to encrypt vault contents. Supports encrypt, key-encapsulation, and signing purposes. |
+| **KMS** | `kms` | Customer-managed keysets, owned by a namespace (backed by Google Tink), for encryption and signing. Vault contents use a separate internal keyset per service. |
 | **Identity** | `konfigyr-identity` module | User account provisioning from external OAuth providers, JWT token customisation, authorization consent. |
 | **Audit** | `audit` | Centralized audit log. Listens to domain events from all other modules via `@TransactionalEventListener` and persists structured records. |
 | **Feature flags** | `feature` | Per-namespace feature limits and toggles (e.g. max member count, max services). |

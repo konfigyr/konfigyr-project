@@ -20,7 +20,7 @@ describe('components | homepage | benefits-section', () => {
     expect(getByRole('heading', { level: 4, name: 'Type-safe, before it ships.' })).toBeInTheDocument();
     expect(getByRole('heading', { level: 4, name: 'A full audit trail, by default.' })).toBeInTheDocument();
     expect(getByRole('heading', { level: 4, name: 'Review where it matters, not everywhere.' })).toBeInTheDocument();
-    expect(getByRole('heading', { level: 4, name: 'Isolated by namespace.' })).toBeInTheDocument();
+    expect(getByRole('heading', { level: 4, name: 'Encrypted per service.' })).toBeInTheDocument();
     expect(getByRole('heading', { level: 4, name: 'No schema to hand-write.' })).toBeInTheDocument();
     expect(getByRole('heading', { level: 4, name: 'Deployed your way.' })).toBeInTheDocument();
   });

@@ -1,14 +1,14 @@
 # Product Marketing Context
 
-**Document version:** v4
-**Last updated:** 2026-09-09
+**Document version:** v5
+**Last updated:** 2026-12-30
 
 ## Product Overview
 **One-liner:**
 Konfigyr is a Spring Boot-native configuration management platform that eliminates config drift and gives teams auditable, access-controlled control over application configuration across environments.
 
 **What it does:**
-Konfigyr ingests the configuration metadata Spring Boot already generates at build time (`spring-configuration-metadata.json`, via a Gradle/Maven plugin) and uses it to power a type-safe UI for managing per-service configuration ("vaults") across profiles like dev/staging/prod. It validates property values against their real JSON Schema before they reach production, surfaces deprecated properties, tracks how configuration evolves version-to-version, and — unlike a generic secret store — enforces multi-tenant namespace boundaries, per-namespace encryption (via Google Tink-backed keysets), role-based access, optional change-request/approval workflows, and a full audit trail on every change.
+Konfigyr ingests the configuration metadata Spring Boot already generates at build time (`spring-configuration-metadata.json`, via a Gradle/Maven plugin) and uses it to power a type-safe UI for managing per-service configuration ("vaults") across profiles like dev/staging/prod. It validates property values against their real JSON Schema before they reach production, surfaces deprecated properties, tracks how configuration evolves version-to-version, and — unlike a generic secret store — enforces multi-tenant namespace boundaries, per-service encryption (via Google Tink-backed keysets), role-based access, optional change-request/approval workflows, and a full audit trail on every change.
 
 **Product category:**
 Spring Boot configuration management. Deliberately narrow: the category itself signals the core differentiator (opinionated on Spring Boot, not a generic secrets/config tool) and matches the anti-persona (non-Spring-Boot teams aren't a fit). Broader terms ("app configuration platform," "config-as-code") can still be used in top-of-funnel content, but the primary category claim is Spring Boot-specific.
@@ -49,7 +49,7 @@ Confirmed with user (2026-09-08) — drafted from architecture/feature inference
 | Platform/DevOps Engineer (likely champion) | Reducing config drift across environments, standardizing how services are configured, integrating config publishing into CI/CD | Manually reconciling `application.yml` across services and environments; no single source of truth for what config exists or who changed it | A type-safe, centrally auditable config registry that plugs into the existing Gradle/Maven build, no new secrets infrastructure to run |
 | Engineering Manager (likely decision maker for team adoption) | Change safety, reduced production incidents from bad config, visibility into who changed what | Config-related production incidents traced back to manual, unreviewed edits; no audit trail for compliance asks | Approval workflows (`PROTECTED` profiles) and a full audit log tied to identity, reducing incident risk and answering compliance questions directly |
 | Backend Developer (primary day-to-day user) | Not breaking prod with a typo or wrong type in a config value; understanding what a property does and whether it's deprecated | Config errors caught only at runtime, or not caught at all; no descriptions/types available at the point of editing | A UI that validates values against the real Spring Boot metadata (types, defaults, deprecation) before they're applied |
-| Security/Compliance stakeholder (likely influencer, not confirmed) | Access control over sensitive properties, encryption, tenant isolation, auditability | Secrets and sensitive config spread across ad hoc tools/files with inconsistent access control | Per-namespace encrypted keysets (KMS), RBAC (ADMIN/USER), and a centralized audit log covering every domain event |
+| Security/Compliance stakeholder (likely influencer, not confirmed) | Access control over sensitive properties, encryption, tenant isolation, auditability | Secrets and sensitive config spread across ad hoc tools/files with inconsistent access control | Per-service encryption, customer-managed keysets (KMS), RBAC (ADMIN/USER), and a centralized audit log covering every domain event |
 | Financial Buyer / Decision Maker for on-prem deployments | Total cost and control — able to self-host in a regulated environment | Vendor lock-in or inability to run a SaaS tool inside their own network | Same platform, same codebase, deployable on-premise behind their firewall |
 
 ## Problems & Pain Points
@@ -75,13 +75,13 @@ Researched 2026-09-08 via web/comparison-site search (see Sources below).
 **Secondary:**
 - **HashiCorp Vault** — generic secret store (OSS free; HCP Vault Dedicated from ~$22/mo + $72.92/mo per client; Enterprise custom-quoted, reportedly low six figures). Solves secure storage and access control for secrets but has no concept of Spring Boot configuration metadata, property types, or schema-based validation. Falls short because it treats config as opaque data rather than typed, described properties tied to a specific artifact version.
 - **Infisical** — framework-agnostic secrets/config management tool (free tier: 5 identities/3 projects; Pro $18/identity/month with RBAC, versioning, SSO; Enterprise custom with approval workflows, HSM). Same gap as Vault: no build-time metadata ingestion, no Spring Boot-specific type safety, deprecation surfacing, or version-to-version config evolution tracking.
-- **Doppler** — polished SaaS secrets/config UI with strong developer-experience focus (environments, change hooks). Same core gap: generic key/value store, no Spring Boot metadata awareness, no per-namespace KMS-style tenant isolation, no approval-gated profiles.
+- **Doppler** — polished SaaS secrets/config UI with strong developer-experience focus (environments, change hooks). Same core gap: generic key/value store, no Spring Boot metadata awareness, no namespace-owned, customer-managed keysets, no approval-gated profiles.
 - **Azure App Configuration** — feature-flag/config-value store for cloud apps (free tier: 10MB/1K req per day; Premium adds geo-replication, private link). Generic key-value pairs, no Spring metadata/type schema awareness, no artifact-version provenance, no approval-gated `PROTECTED` profile workflow — just RBAC via Entra ID.
 - **AWS AppConfig** — config rollout/validation service with gradual deployment and rollback safety (pay-per-deployment, no free tier). Validation is generic (JSON schema/Lambda validators authored by the customer), not derived from real Spring Boot property metadata; no cross-service namespace/tenant model; AWS-locked.
 - **AWS Secrets Manager** — credential/secret store with automatic rotation ($0.40/secret/month + API calls). Distinct enough from AppConfig to list separately (rotation vs. config rollout are different jobs). Opaque secret blobs, no config-schema or type validation, no deprecation/version tracking, AWS-only.
 - **Azure Key Vault / Google Cloud Secret Manager** — collapsed into one entry; both are generic, IAM-gated, per-operation-billed cloud secret stores (Key Vault: $0.03–$3.2 per 10K ops; Secret Manager: $0.03 per 10K access + $0.06 per version/month) with no config-schema, Spring metadata, or approval-workflow concept. Too similar in positioning to profile separately.
 
-Common gap across every cloud PaaS/secrets-store competitor above: none reads Spring Boot build-time metadata, none offers a type-safe property UI, none has per-namespace Tink-backed encryption or approval-gated profiles, and all are single-cloud-locked with no on-prem option matching Konfigyr's same-codebase SaaS+on-prem model.
+Common gap across every cloud PaaS/secrets-store competitor above: none reads Spring Boot build-time metadata, none offers a type-safe property UI, none has per-service Tink-backed encryption or approval-gated profiles, and all are single-cloud-locked with no on-prem option matching Konfigyr's same-codebase SaaS+on-prem model.
 
 **Indirect:** Manual configuration management (`application.yml` files edited directly, environment variables set by hand, no tooling at all) — the default approach many teams start with. Falls short because it has no validation, no audit trail, and no access control, and doesn't scale past a small number of services/environments.
 
@@ -103,7 +103,7 @@ Common gap across every cloud PaaS/secrets-store competitor above: none reads Sp
 - Reads real Spring Boot build-time metadata (`spring-configuration-metadata.json`) rather than treating configuration as opaque key/value data
 - Type-safe UI that validates values against each property's actual JSON Schema before they reach production
 - Surfaces deprecated properties and tracks how configuration evolves across artifact versions (provenance/diff tracking via the Artifactory metadata registry)
-- Per-namespace encryption (isolated keysets, so a key compromise in one tenant doesn't expose others) combined with RBAC and optional approval workflows (`PROTECTED` profiles: submit → review → merge) in one platform, rather than needing separate tools for secrets, RBAC, and change management
+- Per-service encryption (a separate internal keyset per service, so a compromised service key doesn't expose other services) combined with RBAC and optional approval workflows (`PROTECTED` profiles: submit → review → merge) in one platform, rather than needing separate tools for secrets, RBAC, and change management
 - Available as both managed SaaS and on-premise, same codebase
 - Architecturally ecosystem-agnostic: the Artifactory registry is built on Konfigyr's own JSON Schema, not literally `spring-configuration-metadata.json` — Spring Boot is the flagship integration today, but the platform isn't architecturally locked to it. Confirmed with user (2026-09-08); no committed roadmap for other ecosystems yet, but worth surfacing as forward-looking positioning rather than a hard boundary.
 
@@ -201,7 +201,7 @@ Unchanged from v2 — still a hypothesis, not customer-validated either way by t
 | Vault | Per-service configuration: profiles (dev/staging/prod), change sets, change requests, change history |
 | Artifactory | Metadata registry indexing artifact versions and their configuration property descriptors (as JSON Schema) |
 | Profile | A named configuration environment for a service (e.g. dev/staging/prod), with a policy: `UNPROTECTED` (direct apply), `PROTECTED` (submit → review → merge), or `IMMUTABLE` (no changes permitted) |
-| KMS | Per-namespace cryptographic keyset management (backed by Google Tink) used to encrypt vault contents |
+| KMS | Customer-managed keysets (backed by Google Tink), owned by a namespace, for encryption and signing. Vault contents use a separate internal keyset per service |
 | Change Request | A proposed configuration change requiring review/approval before being merged into a `PROTECTED` profile |
 
 ## Brand Voice
@@ -209,7 +209,7 @@ Confirmed with user (2026-09-08). Inferred from the tone of the README/CLAUDE.md
 
 **Tone:** Technical, direct, precise. Comfortable stating what Konfigyr is *not* (not a generic secret store, not framework-agnostic) as part of positioning.
 
-**Style:** Engineer-to-engineer. Leads with concrete mechanics (build-time metadata, JSON Schema validation, per-namespace encryption) rather than abstract benefit language.
+**Style:** Engineer-to-engineer. Leads with concrete mechanics (build-time metadata, JSON Schema validation, per-service encryption) rather than abstract benefit language.
 
 **Personality:** Opinionated, precise, trustworthy, pragmatic, unglamorous-by-design.
 
@@ -243,7 +243,7 @@ The live homepage uses **Option A** for the hero and **"Request Early Access"** 
 |-------|-------|
 | Type-safe configuration | [gap — e.g. before/after incident data] |
 | Full audit trail | [gap] |
-| Per-namespace encryption/isolation | [gap] |
+| Per-service encryption/isolation | [gap] |
 
 ## Goals
 **Primary business goal:**
@@ -257,6 +257,7 @@ Request early access. Chosen specifically because it requires no payment collect
 
 ## Changelog
 *Newest first. One line per revision: what changed and why.*
+- v5 (2026-12-30) — Corrected the encryption wording: vault contents are encrypted with one internal keyset per service, not per namespace, and KMS keysets are customer-managed and separate. No positioning, audience, or competitive research changed.
 - v4 (2026-09-09) — Added "Recorded messaging alternatives" under Brand Voice, relocating the four hero headline/subheadline options and three CTA options from `marketing/homepage-copy.md` as that staging folder was retired (its copy now lives in the built `konfigyr-frontend/apps/website` app). Explicitly labelled as drafted artifacts rather than positioning inputs, so skills reading this document for context don't mistake prior output for source-of-truth strategy. No positioning, audience, or competitive content changed.
 - v3 (2026-09-08) — Ran `customer-research` skill Mode 2 (digital watering hole mining) against HashiCorp Vault, Infisical, and Doppler as proxy evidence (Konfigyr has no customers yet), with every competitor-specific factual claim cross-checked against primary sources before being written into Objections. G2/Capterra/TrustRadius/Gartner Peer Insights all blocked scraping and Reddit was fully unreachable — including targeted attempts at r/springboot and Stack Overflow (the skill's top-recommended source for this ICP, flagged as an open gap, not a disproof) — so real verbatim quotes came only from PeerSpot and Hacker News, with G2 content otherwise limited to search-tool paraphrase. Filled in Customer Language with sourced, confidence-labeled quotes (permission-management friction across company sizes, Vault setup-complexity complaints, dated-but-broad distrust of SaaS-only secret storage, recent HashiCorp-employee commentary on config/secret drift); added validated vocabulary terms — "permission management," "policies," "access control," "vendor lock-in" — drawn from the actual quoted language (not "RBAC," which never appears verbatim in any mined quote). Revised Target companies: permission-friction pain surfaced at teams as small as 1–10 employees as well as 10,001+-employee orgs, but flagged this as two distinct signals (a UX complaint at small orgs vs. a compliance buying-need at large ones) rather than a confirmed broadening of the ICP — the on-prem/compliance-certification pitch specifically stays narrowed to larger/regulated orgs. Sharpened the Doppler objection response with three primary-sourced facts verified directly against Doppler's own docs, pricing page, and its 2026-06-08 on-prem announcement: a plan-tiered (not fully paywalled) audit log, a newly-launched Enterprise-only on-prem option, and a Change Requests feature scoped to secret-value edits only, with no access-grant or time-limited-grant workflow. Left the cloud-PaaS objection flagged unvalidated since it was out of this pass's competitor scope. No Spring Boot/Java-specific pain language was found anywhere despite two rounds of targeted searching — flagged explicitly as the biggest remaining gap given the Reddit access failure, not evidence the differentiator doesn't hold.
 - v2 (2026-09-08) — Resolved all v1 `[needs input]` items with the user: locked category to "Spring Boot configuration management"; confirmed 5 personas and anti-persona as-is; ran competitive research (no direct competitor found; added Doppler and cloud PaaS players — Azure App Configuration, AWS AppConfig, AWS Secrets Manager, Azure Key Vault/GCP Secret Manager — as secondary competitors with pricing); clarified Vault objection (full replacement when Vault is secrets-only) and Spring Boot-only positioning (architecturally ecosystem-agnostic via Konfigyr's own Artifactory JSON Schema, no committed non-Spring roadmap); added two draft objections from competitive research; re-sorted Switching Dynamics Push/Pull as paired reasons and expanded Anxiety (legacy deprecated-property visibility); confirmed brand voice adjectives as-is; set goals to pre-launch/design-partner stage with "request early access" as the conversion action (no payment provider integrated yet). Flagged as remaining gaps (no fabricated data): pricing/business model, customer language, and proof points/metrics/testimonials.
