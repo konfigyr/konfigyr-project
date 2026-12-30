@@ -5,8 +5,13 @@ import {
   SectionHeader,
   SectionTitle,
 } from '@konfigyr/components/section';
+import type { MessageTag, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'lead': NoMessageValues,
+  readonly 'drift': { readonly 'code': MessageTag },
+  readonly 'gap': NoMessageValues,
+}>({
   lead: {
     defaultMessage: 'You already know what this looks like.',
     description: 'The problem section lead',

@@ -43,7 +43,7 @@ function RouteComponent() {
       title: (
         <FormattedMessage
           defaultMessage="The {application} was successfully updated."
-          values={{ application: application!.name }}
+          values={{ application: application?.name }}
           description="Success message"
         />
       ),

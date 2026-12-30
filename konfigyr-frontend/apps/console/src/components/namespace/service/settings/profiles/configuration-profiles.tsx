@@ -29,6 +29,7 @@ import { ProfilePolicyLabel } from '@konfigyr/components/vault/profile/messages'
 import type { ReactNode } from 'react';
 import type { Profile, ProfilePolicy } from '@konfigyr/hooks/vault/types';
 import type { Namespace, Service } from '@konfigyr/hooks/namespace/types';
+import type { MessageValue } from 'react-intl';
 
 export type ProfileItemProps = {
   namespace: Namespace,
@@ -193,7 +194,7 @@ export function ProfileItem ({ namespace, service, profile, onRemove }: ProfileI
             <Button
               variant="outline"
               onClick={() => setOpen(true)}
-              aria-label={intl.formatMessage({
+              aria-label={intl.formatMessage<{ readonly 'name': MessageValue }>({
                 defaultMessage: 'Update policy for {name} profile',
                 description: 'Label for the update profile policy button. This message accepts the profile name as a value.',
               }, {
@@ -220,7 +221,7 @@ export function ProfileItem ({ namespace, service, profile, onRemove }: ProfileI
           size="icon-lg"
           variant="destructive"
           onClick={() => onRemove(profile)}
-          aria-label={intl.formatMessage({
+          aria-label={intl.formatMessage<{ readonly 'name': MessageValue }>({
             defaultMessage: 'Delete {name} profile',
             description: 'Label for the delete profile button. This message accepts the profile name as a value.',
           }, {

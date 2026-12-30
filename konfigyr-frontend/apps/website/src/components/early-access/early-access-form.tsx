@@ -16,8 +16,23 @@ import { TEAM_SIZE_OPTIONS, TeamSizeSelect } from '@konfigyr/components/early-ac
 
 import type { ChangeEvent } from 'react';
 import type { EarlyAccessSubmission, SubmissionResult } from '@konfigyr/routes/early-access/-handler';
+import type { MessageTag, NoMessageValues } from 'react-intl';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+  readonly 'name': NoMessageValues,
+  readonly 'email': NoMessageValues,
+  readonly 'company': NoMessageValues,
+  readonly 'teamSize': NoMessageValues,
+  readonly 'teamSizePlaceholder': NoMessageValues,
+  readonly 'serviceCount': NoMessageValues,
+  readonly 'currentTooling': NoMessageValues,
+  readonly 'currentToolingHint': NoMessageValues,
+  readonly 'notes': NoMessageValues,
+  readonly 'consent': { readonly 'link': MessageTag },
+  readonly 'submit': NoMessageValues,
+  readonly 'submitFailed': NoMessageValues,
+  readonly 'confirmation': NoMessageValues,
+}>({
   name: {
     defaultMessage: 'Name',
     description: 'Label for the name field on the early access form',

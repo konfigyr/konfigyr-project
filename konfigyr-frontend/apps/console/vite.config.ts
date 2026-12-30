@@ -4,6 +4,7 @@ import svgr from 'vite-plugin-svgr';
 import viteReact from '@vitejs/plugin-react-swc';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { reactCompiler } from '@konfigyr/config/react-compiler';
 
 export default defineConfig({
   server: {
@@ -15,6 +16,7 @@ export default defineConfig({
   plugins: [
     tanstackStart(),
     nitro(),
+    reactCompiler(),
     viteReact({
       tsDecorators: true,
       plugins: [

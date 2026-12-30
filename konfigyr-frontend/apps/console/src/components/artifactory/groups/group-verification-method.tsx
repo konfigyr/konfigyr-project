@@ -6,6 +6,7 @@ import { cn } from '@konfigyr/ui/lib/utils';
 
 import type { ReactNode } from 'react';
 import type { VerificationMethod } from '@konfigyr/hooks/types';
+import type { MessageValue } from 'react-intl';
 
 export type SourceHostInformation = {
   label: string;
@@ -99,7 +100,7 @@ export function sourceCodeHostLabel (groupId: string): SourceHostInformation {
       return { label: 'Bitbucket', account };
     default:
       return {
-        label: intl.formatMessage({
+        label: intl.formatMessage<{ readonly 'domain': MessageValue; readonly 'host': MessageValue }>({
           defaultMessage: 'your ${host}.${domain} source control server',
           description: 'Label for a user-managed source control server',
         }, { host, domain }),

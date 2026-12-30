@@ -9,7 +9,6 @@ import {
 } from '@konfigyr/components/messages';
 import { ErrorState } from '@konfigyr/components/error';
 import { buttonVariants } from '@konfigyr/ui/components/button';
-import { Card, CardContent } from '@konfigyr/ui/components/card';
 import { EmptyState } from '@konfigyr/ui/components/empty';
 import { PageResponsePagination } from '@konfigyr/components/pagination';
 import { Skeleton } from '@konfigyr/ui/components/skeleton';
@@ -87,75 +86,71 @@ export function TransferTable ({ namespace, direction, data, error, isPending, p
 }) {
   return (
     <>
-      <Card className="border">
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="min-w-64">
-                  <GroupIdLabel/>
-                </TableHead>
-                <TableHead className="w-40">
-                  <NamespaceLabel/>
-                </TableHead>
-                <TableHead className="w-32">
-                  <StateLabel/>
-                </TableHead>
-                <TableHead className="w-32">
-                  <CreatedAtLabel/>
-                </TableHead>
-                <TableHead className="w-48 text-right">
-                  <ActionsLabel/>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isPending && (
-                <>
-                  <TransferSkeleton/>
-                  <TransferSkeleton/>
-                  <TransferSkeleton/>
-                </>
-              )}
+      <Table variant="card">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="min-w-64">
+              <GroupIdLabel/>
+            </TableHead>
+            <TableHead className="w-40">
+              <NamespaceLabel/>
+            </TableHead>
+            <TableHead className="w-32">
+              <StateLabel/>
+            </TableHead>
+            <TableHead className="w-32">
+              <CreatedAtLabel/>
+            </TableHead>
+            <TableHead className="w-48 text-right">
+              <ActionsLabel/>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isPending && (
+            <>
+              <TransferSkeleton/>
+              <TransferSkeleton/>
+              <TransferSkeleton/>
+            </>
+          )}
 
-              {data?.data.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5}>
-                    <EmptyState
-                      icon={<ArrowLeftRightIcon size="2rem"/>}
-                      title={
-                        <FormattedMessage
-                          defaultMessage="No ownership transfers found"
-                          description="Empty state title when no ownership transfers are found."
-                        />
-                      }
-                      description={
-                        direction === 'incoming' ? (
-                          <FormattedMessage
-                            defaultMessage="No other namespace has asked this namespace to transfer ownership of a groupId."
-                            description="Empty state description when no incoming ownership transfers are found."
-                          />
-                        ) : (
-                          <FormattedMessage
-                            defaultMessage="This namespace has not requested ownership of a groupId from another namespace."
-                            description="Empty state description when no outgoing ownership transfers are found."
-                          />
-                        )
-                      }
+          {data?.data.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={5}>
+                <EmptyState
+                  icon={<ArrowLeftRightIcon size="2rem"/>}
+                  title={
+                    <FormattedMessage
+                      defaultMessage="No ownership transfers found"
+                      description="Empty state title when no ownership transfers are found."
                     />
-                  </TableCell>
-                </TableRow>
-              )}
+                  }
+                  description={
+                    direction === 'incoming' ? (
+                      <FormattedMessage
+                        defaultMessage="No other namespace has asked this namespace to transfer ownership of a groupId."
+                        description="Empty state description when no incoming ownership transfers are found."
+                      />
+                    ) : (
+                      <FormattedMessage
+                        defaultMessage="This namespace has not requested ownership of a groupId from another namespace."
+                        description="Empty state description when no outgoing ownership transfers are found."
+                      />
+                    )
+                  }
+                />
+              </TableCell>
+            </TableRow>
+          )}
 
-              {data?.data.map((transfer) => (
-                <TransferRow key={transfer.id} namespace={namespace} direction={direction} transfer={transfer}/>
-              ))}
-            </TableBody>
-          </Table>
+          {data?.data.map((transfer) => (
+            <TransferRow key={transfer.id} namespace={namespace} direction={direction} transfer={transfer}/>
+          ))}
+        </TableBody>
+      </Table>
 
-          {error && <ErrorState error={error}/>}
-        </CardContent>
-      </Card>
+      {error && <ErrorState error={error}/>}
 
       <PageResponsePagination page={page} size={size} response={data} className="mt-4"/>
     </>
