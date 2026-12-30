@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@konfigyr/ui": "*",
-    "@uiw/react-md-editor": "^4.2.6",
+    "@uiw/react-md-editor": "^4.2.7",
     "react-intl": "^10.2.2",
     "unified": "^11.0.5",
     "rehype-parse": "^9.0.1",
@@ -33,7 +33,7 @@
   "devDependencies": {
     "@konfigyr/config": "*",
     "@konfigyr/vitest-config": "*",
-    "@swc/plugin-formatjs": "9.15.0",
+    "@swc/plugin-formatjs": "9.19.0",
     "eslint": "^10.17.0",
     "typescript": "^6.0.3"
   },

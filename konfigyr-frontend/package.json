@@ -2,7 +2,7 @@
   "name": "konfigyr-frontend",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "npm@11.16.0",
+  "packageManager": "npm@11.21.3",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -13,7 +13,7 @@
     "test:ui": "turbo run test:ui"
   },
   "devDependencies": {
-    "turbo": "^2.11.13"
+    "turbo": "^2.11.17"
   },
   "overrides": {
     "chokidar": "^5.0.0"

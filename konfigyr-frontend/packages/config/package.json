@@ -9,7 +9,7 @@
     "./tsconfig.base.json": "./tsconfig.base.json"
   },
   "dependencies": {
-    "@babel/core": "^7.29.0",
+    "@babel/core": "^7.29.21",
     "@rolldown/plugin-babel": "^0.3.2",
     "@stylistic/eslint-plugin": "^5.10.0",
     "@tanstack/eslint-config": "^0.5.0",
