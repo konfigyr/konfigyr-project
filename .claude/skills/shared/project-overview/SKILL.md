@@ -971,6 +971,27 @@ pathless `_authenticated` layout; `/auth/*`, `/api/$`, and `/error` do not.
 /auth/scopes                                               OAuth scopes
 ```
 
+## Documentation App
+
+`konfigyr-frontend/apps/docs` (`@konfigyr/docs`) is the customer documentation, built with Fumadocs on TanStack Start.
+It runs as its own Node.js server and doesn't call the REST API or the IdP.
+
+```
+/                  Start page
+/docs/$            Guides, MDX files in content/docs
+/docs/api/$        API reference, one page per operation in openapi.json
+```
+
+- `openapi.json` is imported, not read by path, so the build output needs no files from the repository. It is a
+  handwritten placeholder, not the real Konfigyr API.
+- `src/components/api` replaces the default Fumadocs schema and response views. The defaults render nested fields and
+  other response statuses only after a click, which leaves them out of the server's HTML.
+
+## Frontend Docker Images
+
+`konfigyr-frontend/Dockerfile` builds one app per image. The build argument `APP` names the folder under `apps` and
+defaults to `console`. The image contains only the app's `.output`, without `node_modules`.
+
 ## Data Flow Example: Creating a Namespace
 
 ```

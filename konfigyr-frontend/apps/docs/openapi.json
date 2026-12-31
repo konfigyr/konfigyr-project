@@ -1,0 +1,312 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Placeholder API",
+    "version": "0.0.0",
+    "description": "A handwritten placeholder that shows how API pages are rendered. It does not describe the real Konfigyr API."
+  },
+  "servers": [
+    {
+      "url": "https://api.example.com"
+    }
+  ],
+  "tags": [
+    {
+      "name": "services",
+      "description": "Placeholder operations for services."
+    }
+  ],
+  "paths": {
+    "/namespaces/{namespace}/services": {
+      "get": {
+        "operationId": "listServices",
+        "tags": [
+          "services"
+        ],
+        "summary": "List services",
+        "description": "Returns the services of a namespace, one page at a time.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "description": "Slug of the namespace that owns the service.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "acme"
+          },
+          {
+            "name": "term",
+            "in": "query",
+            "description": "Only return services whose name contains this text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Number of services on a page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of services.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The namespace does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createService",
+        "tags": [
+          "services"
+        ],
+        "summary": "Create a service",
+        "description": "Creates a service in a namespace.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "description": "Slug of the namespace that owns the service.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "acme"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateService"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/namespaces/{namespace}/services/{service}": {
+      "get": {
+        "operationId": "getService",
+        "tags": [
+          "services"
+        ],
+        "summary": "Get a service",
+        "description": "Returns a single service.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "description": "Slug of the namespace that owns the service.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "acme"
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "description": "Slug of the service.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "billing"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The service does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Service": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "owner"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier of the service."
+          },
+          "slug": {
+            "type": "string",
+            "description": "Unique name used in URLs."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name of the service."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the service was created."
+          }
+        }
+      },
+      "Owner": {
+        "type": "object",
+        "description": "Who is responsible for the service.",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Email address of the owner."
+          },
+          "team": {
+            "type": "string",
+            "description": "Team the owner belongs to."
+          }
+        }
+      },
+      "CreateService": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 30,
+            "description": "Unique name used in URLs."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name of the service."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Owner"
+          }
+        }
+      },
+      "ServicePage": {
+        "type": "object",
+        "required": [
+          "data",
+          "metadata"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "Services on this page.",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            }
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Position of this page in the result.",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "description": "Number of this page."
+              },
+              "total": {
+                "type": "integer",
+                "description": "Number of matching services."
+              }
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Short summary of the problem."
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation of this occurrence."
+          }
+        }
+      }
+    }
+  }
+}

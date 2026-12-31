@@ -1,0 +1,11 @@
+{
+  "extends": "@konfigyr/config/tsconfig.base.json",
+  "include": ["**/*.ts", "**/*.tsx"],
+  "compilerOptions": {
+    "types": ["@konfigyr/vitest-config/jest-dom"],
+    "paths": {
+      "@konfigyr/*": ["./src/*"],
+      "@konfigyr/test/*": ["./test/*"]
+    }
+  }
+}
