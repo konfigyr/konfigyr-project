@@ -5,7 +5,6 @@ import babel from '@rolldown/plugin-babel';
  */
 export function reactCompiler() {
   return babel({
-    include: /\.[jt]sx?$/,
     plugins: ['babel-plugin-react-compiler'],
   });
 }
