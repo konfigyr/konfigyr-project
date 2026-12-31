@@ -20,7 +20,7 @@ const loadPage = createServerFn({ method: 'GET' })
   .handler(({ data: slugs }) => {
     const page = source.getPage(slugs);
 
-    if (!page) {
+    if (page?.type !== 'docs') {
       throw notFound();
     }
 

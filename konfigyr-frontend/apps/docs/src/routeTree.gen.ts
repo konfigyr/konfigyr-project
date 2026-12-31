@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DocsRouteRouteImport } from './routes/docs/route'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as DocsApiSplatRouteImport } from './routes/docs/api/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,29 +29,37 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => DocsRouteRoute,
 } as any)
+const DocsApiSplatRoute = DocsApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => DocsRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/docs': typeof DocsRouteRouteWithChildren
   '/docs/$': typeof DocsSplatRoute
+  '/docs/api/$': typeof DocsApiSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs': typeof DocsRouteRouteWithChildren
   '/docs/$': typeof DocsSplatRoute
+  '/docs/api/$': typeof DocsApiSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/docs': typeof DocsRouteRouteWithChildren
   '/docs/$': typeof DocsSplatRoute
+  '/docs/api/$': typeof DocsApiSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/docs' | '/docs/$'
+  fullPaths: '/' | '/docs' | '/docs/$' | '/docs/api/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/docs' | '/docs/$'
-  id: '__root__' | '/' | '/docs' | '/docs/$'
+  to: '/' | '/docs' | '/docs/$' | '/docs/api/$'
+  id: '__root__' | '/' | '/docs' | '/docs/$' | '/docs/api/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -81,15 +90,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof DocsRouteRoute
     }
+    '/docs/api/$': {
+      id: '/docs/api/$'
+      path: '/api/$'
+      fullPath: '/docs/api/$'
+      preLoaderRoute: typeof DocsApiSplatRouteImport
+      parentRoute: typeof DocsRouteRoute
+    }
   }
 }
 
 interface DocsRouteRouteChildren {
   DocsSplatRoute: typeof DocsSplatRoute
+  DocsApiSplatRoute: typeof DocsApiSplatRoute
 }
 
 const DocsRouteRouteChildren: DocsRouteRouteChildren = {
   DocsSplatRoute: DocsSplatRoute,
+  DocsApiSplatRoute: DocsApiSplatRoute,
 }
 
 const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(
