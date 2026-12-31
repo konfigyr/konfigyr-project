@@ -1,16 +1,201 @@
 ---
-title: Placeholder guide
-description: A placeholder that is replaced by the first real guide.
+title: Release your first service
+description: Publish the configuration properties of a Spring Boot service to Konfigyr and set a first value.
 ---
 
-## First section
+import { Step, Steps } from 'fumadocs-ui/components/steps';
 
-This page shows that a guide written in MDX is rendered by the docs app.
+Create a service in Konfigyr, release it from your Gradle build and set a first configuration value. At the end,
+Konfigyr lists the configuration properties of your service and its dependencies.
+
+## Before you start
+
+You need:
+
+- A Konfigyr account.
+- A namespace where you have the admin role. You need it to create an application.
+- A Spring Boot service that you build with Gradle 9.5 or later, on Java 21 or later.
+- A `group` in your build file, such as `group = "com.example"`. Without it, the release leaves out your own
+  properties and shows no warning.
+
+If your service has its own `@ConfigurationProperties` classes, add the Spring Boot configuration processor. It
+describes your properties so that Konfigyr can list them.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
+}
+```
+
+## Release your service
+
+<Steps>
+<Step>
+
+### Create a service
+
+In the console, open your namespace and select **Vault** in the icon bar on the left. Then select
+**Create new service** in the sidebar. Fill in the form:
+
+- **Identifier**: a unique name in your namespace with 5 to 30 characters, such as `order-service`. Your build uses it
+  in step 5.
+- **Display name**: the name that people see.
+- **Description**: optional notes.
+
+Select **Create service**.
+
+</Step>
+<Step>
+
+### Create a profile
+
+A profile holds the values of one environment. The console asks you to create one when you open a new service.
+
+1. Enter a **Profile name**, such as `Development`. The console fills in the **Profile identifier**.
+2. Keep the policy **Unprotected**, so that you can apply changes without a review.
+3. Select **Create profile**.
+
+</Step>
+<Step>
+
+### Create an application
+
+An application gives your build the credentials to publish.
+
+1. Select **Namespace management** in the icon bar, then **Applications** in the sidebar.
+2. Select **Create application**.
+3. Select **Service Account**, then **Continue to application configuration**.
+4. Enter an **Application name**.
+5. Under **Select scopes**, select `namespaces:publish-releases` and `artifactory:publish`.
+6. Select **Create application**.
+7. Copy the **Client ID** and the **Client secret**.
+
+<Callout type="warn" title="Copy the secret now">
+The console shows the client secret only once. If you lose it, reset the application to get a new one.
+</Callout>
+
+The Gradle plugin asks for both scopes, even if you only release a service. Without one of them, you get no access
+token.
+
+</Step>
+<Step>
+
+### Set the credentials
+
+Set both values as environment variables in the terminal where you run Gradle:
+
+```bash
+export KONFIGYR_CLIENT_ID="<your client ID>"
+export KONFIGYR_CLIENT_SECRET="<your client secret>"
+```
+
+Don't write the secret into your build file or commit it. In a CI pipeline, use the secret store of the pipeline.
+
+</Step>
+<Step>
+
+### Add the Gradle plugin
+
+Add the plugin to the `plugins` block and configure it below:
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("com.konfigyr.artifactory") version "1.2.3"
+}
+
+konfigyr {
+    registries {
+        konfigyrCentral()
+    }
+
+    service {
+        name = "order-service"
+    }
+}
+
+tasks.named("publishArtifactMetadataToKonfigyrCentral") { enabled = false }
+```
+
+Replace `order-service` with the **Identifier** of your service. The two must match exactly.
+
+<Callout type="info" title="Why the last line is there">
+The plugin can also publish your project to the shared Konfigyr registry, for libraries that other teams use. That
+needs a verified `groupId`, and without it your build fails. The last line turns this off. Keep it below the
+`konfigyr` block, otherwise Gradle doesn't find the task.
+</Callout>
+
+</Step>
+<Step>
+
+### Release the service
 
 ```bash
 ./gradlew konfigyr
 ```
 
-## Second section
+The build sends the configuration properties of your service and its dependencies to Konfigyr. Wait for
+`BUILD SUCCESSFUL`.
 
-A second heading, so that the table of contents has more than one entry.
+</Step>
+</Steps>
+
+## Set the first value
+
+First, check what you released. Select **Vault** in the icon bar. In the sidebar, open your service and select **Manifest**. **Configuration
+properties** lists everything that your service can be configured with. Use the filter to find your own properties. If
+the list is empty, wait a moment and reload the page.
+
+Then set a value:
+
+<Steps>
+<Step>
+
+### Add a property
+
+Select your profile under the service in the sidebar. Select **Add property**, enter `spring.application.name` as the
+**Property name** and `order-service` as the **Value**, then select **Add property**.
+
+</Step>
+<Step>
+
+### Apply the change
+
+1. Select **Apply**.
+2. Enter a **Change subject** of up to 30 characters, such as `Set application name`.
+3. Keep **Apply changes directly** selected.
+4. Select **Propose changes**.
+
+The console confirms with **Your changes were successfully applied**. Your profile now has its first value.
+
+</Step>
+</Steps>
+
+## If the release fails
+
+Find the message under `What went wrong` in the Gradle output.
+
+### "requires at least one registry to be configured"
+
+Gradle can't see your credentials. Set `KONFIGYR_CLIENT_ID` and `KONFIGYR_CLIENT_SECRET` in the same terminal and run
+the build again.
+
+### "invalid_client"
+
+The client ID or the client secret is wrong, or the application has expired. Check both variables. If you no longer
+have the secret, reset the application in the console.
+
+### "invalid_scope"
+
+The application is missing a scope. Give it both `namespaces:publish-releases` and `artifactory:publish`.
+
+### "4xx HTTP Status code" for a `/releases/` address
+
+Konfigyr rejected the release. Check the error response at the end of the message. If its title is
+`Service not found`, compare `service.name` in your build file with the **Identifier** of your service. Also check that
+you created the application in the same namespace as the service.
+
+### "Failed to upload Artifact" to Artifactory
+
+If the error response says `GroupId is not verified`, your build still publishes to the shared registry. Check that
+the line which disables
+`publishArtifactMetadataToKonfigyrCentral` is in the build file of the service.
