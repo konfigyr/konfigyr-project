@@ -48,8 +48,26 @@ const document = {
   },
 } as unknown as Document;
 
-async function renderPage() {
-  const source = await createOpenAPI({ input: { test: document } }).staticSource();
+const node = { $ref: '#/components/schemas/Node' };
+
+function documentWithNode(schema: object) {
+  return {
+    openapi: '3.1.0',
+    info: { title: 'Test', version: '1' },
+    paths: {
+      '/nodes': {
+        get: {
+          operationId: 'getNode',
+          responses: { 200: { description: 'The node.', content: { 'application/json': { schema: node } } } },
+        },
+      },
+    },
+    components: { schemas: { Node: schema } },
+  } as unknown as Document;
+}
+
+async function renderPage(input: Document = document) {
+  const source = await createOpenAPI({ input: { test: input } }).staticSource();
   const page = source.files.find(file => file.type === 'page');
 
   return render(<ApiPage {...page!.data.getOpenAPIPageProps()} />);
@@ -84,8 +102,61 @@ describe('components | api | page', () => {
   });
 
   test('stops at a schema that refers to itself', async () => {
-    const { getByText } = await renderPage();
+    const { getByText, queryByText } = await renderPage();
 
-    expect(getByText('Fields of parent')).toBeInTheDocument();
+    expect(getByText('parent')).toBeInTheDocument();
+    expect(queryByText('Fields of parent')).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ['oneOf', { oneOf: [node, { type: 'null' }] }],
+    ['anyOf', { anyOf: [node, { type: 'null' }] }],
+    ['allOf', { allOf: [node], description: 'The next node.' }],
+    ['array', { type: 'array', items: { oneOf: [node, { type: 'null' }] } }],
+  ])('stops at a schema that refers to itself through %s', async (_, next) => {
+    const { getAllByText } = await renderPage(documentWithNode({ type: 'object', properties: { next } }));
+
+    expect(getAllByText('Fields of next').length).toBeLessThanOrEqual(2);
+  });
+
+  test('stops at an array that contains itself', async () => {
+    const { getByRole } = await renderPage(documentWithNode({ type: 'array', items: node }));
+
+    expect(getByRole('heading', { name: /^200/ })).toBeInTheDocument();
+  });
+
+  test('renders a nullable value without fields', async () => {
+    const { getByText, queryByText } = await renderPage(documentWithNode({
+      type: 'object',
+      properties: { nick: { type: ['string', 'null'], description: 'Name to display.' } },
+    }));
+
+    expect(getByText('Name to display.')).toBeInTheDocument();
+    expect(queryByText('Fields of nick')).not.toBeInTheDocument();
+  });
+
+  test('renders the fields and allowed values of a nullable schema', async () => {
+    const { getByText } = await renderPage(documentWithNode({
+      type: 'object',
+      properties: {
+        role: { oneOf: [{ type: 'string', enum: ['ADMIN', 'USER'] }, { type: 'null' }] },
+        owner: { oneOf: [{ type: 'object', properties: { email: { type: 'string' } } }, { type: 'null' }] },
+      },
+    }));
+
+    expect(getByText('"ADMIN", "USER"')).toBeInTheDocument();
+    expect(getByText('Fields of owner').closest('details')).toHaveTextContent('email');
+  });
+
+  test('renders the description and allowed values of array items', async () => {
+    const { getByText } = await renderPage(documentWithNode({
+      type: 'object',
+      properties: {
+        roles: { type: 'array', items: { type: 'string', enum: ['ADMIN', 'USER'], description: 'Role of a member.' } },
+      },
+    }));
+
+    expect(getByText('Role of a member.')).toBeInTheDocument();
+    expect(getByText('"ADMIN", "USER"')).toBeInTheDocument();
   });
 });
