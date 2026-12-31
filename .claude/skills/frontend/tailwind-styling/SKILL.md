@@ -5,7 +5,7 @@ description: Tailwind CSS v4 conventions - CSS-first theme config via @theme, de
 
 # Tailwind Styling
 
-This project is on **Tailwind CSS v4** — CSS-first config, no `tailwind.config.ts`. Each app (`apps/console`, `apps/website`) has a single `src/styles.css` entry point; the shared design system lives in `packages/ui`.
+This project is on **Tailwind CSS v4** — CSS-first config, no `tailwind.config.ts`. Each app (`apps/console`, `apps/website`, `apps/docs`) has a single `src/styles.css` entry point; the shared design system lives in `packages/ui`. The docs app is built on Fumadocs, see [Docs App (Fumadocs)](#docs-app-fumadocs).
 
 ## Entry Stylesheet
 
@@ -111,6 +111,16 @@ Consuming apps just import it:
 Do this for **every** workspace package whose components are consumed outside their own package and carry Tailwind classes (e.g. `packages/markdown-editor/src/tailwind.css`, exported and imported by `console` the same way). A package that ships components but never exports its `@source` file will silently lose generated classes for anyone consuming it outside its own directory tree.
 
 The shared design tokens follow the same pattern: `packages/ui/src/theme.css` holds the `@custom-variant`, `@theme inline` mapping, `:root`/`.dark` palette, and base layer shared by every app. Apps `@import` it and then layer only their own additions (fonts, extra chart/sidebar tokens, etc.) after it — see `apps/console/src/styles.css` vs `apps/website/src/styles.css` for a worked example of shared-theme + app-specific-extension.
+
+## Docs App (Fumadocs)
+
+`apps/docs/src/styles.css` imports the shared theme before the Fumadocs stylesheets, so that Fumadocs keeps its base layer and `dark` variant.
+
+- Fumadocs reads its own `--color-fd-*` variables. Map them as `hsl(var(--token))`. Don't import `fumadocs-ui/css/shadcn.css`: it expects complete colors, not HSL triplets.
+- `neutral.css` hard-codes some colors under `.dark #nd-sidebar`; map them with the same selector.
+- Use the font family names that the packages register (`Rubik Variable`, `JetBrains Mono Variable`).
+- The radius steps `md`, `lg` and `xl` are one step lower than in the shared theme. Shared components used here follow this scale.
+- Set variables only. Don't override Fumadocs components with selectors.
 
 ## Component Composition
 

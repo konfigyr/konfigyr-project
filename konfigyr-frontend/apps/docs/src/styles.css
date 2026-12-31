@@ -1,4 +1,59 @@
 @import "tailwindcss";
+
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/rubik";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* before Fumadocs, so that its base layer and `dark` variant win */
+@import "@konfigyr/ui/theme.css";
+@import "@konfigyr/ui/tailwind.css";
+
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 @import "fumadocs-openapi/css/preset.css";
+
+/* The shared theme stores HSL channels, so `fumadocs-ui/css/shadcn.css` can not be used */
+:root,
+.dark {
+  --color-fd-background: hsl(var(--background));
+  --color-fd-foreground: hsl(var(--foreground));
+  --color-fd-muted: hsl(var(--muted));
+  --color-fd-muted-foreground: hsl(var(--muted-foreground));
+  --color-fd-popover: hsl(var(--popover));
+  --color-fd-popover-foreground: hsl(var(--popover-foreground));
+  --color-fd-card: hsl(var(--card));
+  --color-fd-card-foreground: hsl(var(--card-foreground));
+  --color-fd-border: hsl(var(--border));
+  --color-fd-primary: hsl(var(--primary));
+  --color-fd-primary-foreground: hsl(var(--primary-foreground));
+  --color-fd-secondary: hsl(var(--secondary));
+  --color-fd-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-fd-accent: hsl(var(--accent));
+  --color-fd-accent-foreground: hsl(var(--accent-foreground));
+  --color-fd-ring: hsl(var(--ring));
+
+  --color-fd-info: hsl(var(--info));
+  --color-fd-warning: hsl(var(--warning));
+  --color-fd-error: hsl(var(--destructive));
+  --color-fd-success: hsl(var(--success));
+}
+
+/* `neutral.css` sets fixed greys on the dark sidebar */
+.dark #nd-sidebar {
+  --color-fd-muted: hsl(var(--muted));
+  --color-fd-muted-foreground: hsl(var(--muted-foreground));
+  --color-fd-secondary: hsl(var(--secondary));
+}
+
+:root {
+  /* the names that the font packages register */
+  --font-heading: "Rubik Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", monospace;
+}
+
+/* Fumadocs uses larger radius steps than the shared components, shift them down */
+@theme inline {
+  --radius-md: calc(var(--radius) - 8px);
+  --radius-lg: calc(var(--radius) - 4px);
+  --radius-xl: var(--radius);
+}
