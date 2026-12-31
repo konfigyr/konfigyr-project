@@ -1,4 +1,5 @@
 import { createOpenAPIPage } from 'fumadocs-openapi/ui';
+import { ApiParameters } from './parameters';
 import { ApiResponses } from './responses';
 import { ApiSchema } from './schema';
 
@@ -17,7 +18,7 @@ export const ApiPage = createOpenAPIPage({
           {slots.description}
           {slots.apiPlayground}
           {slots.authSchemes}
-          {slots.parameters}
+          <ApiParameters />
           {slots.body}
           <ApiResponses />
           {slots.callbacks}

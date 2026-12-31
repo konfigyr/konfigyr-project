@@ -77,9 +77,10 @@ describe('components | api | page', () => {
   afterEach(() => cleanup());
 
   test('renders the limits and the default value of a parameter', async () => {
-    const { getByText } = await renderPage();
+    const { getByRole, getByText } = await renderPage();
     const parameter = getByText('Services on a page.').closest<HTMLElement>('.border-t')!;
 
+    expect(getByRole('heading', { name: /^Query Parameters/ })).toBeInTheDocument();
     expect(parameter).toHaveTextContent('size');
     expect(parameter).toHaveTextContent('100');
     expect(parameter).toHaveTextContent('Default: 20');
@@ -99,6 +100,24 @@ describe('components | api | page', () => {
     expect(getByRole('heading', { name: /^200/ })).toBeInTheDocument();
     expect(getByRole('heading', { name: /^404/ })).toBeInTheDocument();
     expect(getByText('What went wrong.')).toBeInTheDocument();
+  });
+
+  test('skips a parameter without a schema', async () => {
+    const { queryByText } = await renderPage({
+      openapi: '3.1.0',
+      info: { title: 'Test', version: '1' },
+      paths: {
+        '/services': {
+          get: {
+            operationId: 'listServices',
+            parameters: [{ name: 'size', in: 'query' }],
+            responses: { 200: { description: 'The services.' } },
+          },
+        },
+      },
+    } as unknown as Document);
+
+    expect(queryByText('size')).not.toBeInTheDocument();
   });
 
   test('stops at a schema that refers to itself', async () => {

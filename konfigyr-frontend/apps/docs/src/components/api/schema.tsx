@@ -1,4 +1,6 @@
 import { generateSchemaUI } from '@fumadocs/json-schema/react';
+import { Badge } from '@konfigyr/ui/components/badge';
+import { Card, CardContent, CardHeader } from '@konfigyr/ui/components/card';
 
 import type { InfoTag, SchemaData, SchemaDataObjectProperty, SchemaUIGeneratedData } from '@fumadocs/json-schema/react';
 import type { OpenAPIComponents } from 'fumadocs-openapi';
@@ -46,26 +48,28 @@ export function ApiSchema({ client, renderMarkdown, ...options }: ComponentProps
   }
 
   return (
-    <div id={client.rootId} className="rounded-xl border bg-fd-card px-3">
-      <div className="flex items-center justify-between border-b py-2 text-xs">
+    <Card id={client.rootId} className="rounded-xl">
+      <CardHeader className="flex items-center justify-between border-b text-xs">
         {client.selector}
         <span className="font-mono text-fd-muted-foreground">{refs[$root].typeName}</span>
-      </div>
-      {fields.length === 0 ? root : (
-        <>
-          <FieldDetails details={details} renderMarkdown={renderMarkdown} />
-          {fields.map(field => (
-            <Field
-              key={field.name}
-              schemas={refs}
-              renderMarkdown={renderMarkdown}
-              parents={[shapeOf(refs, type)]}
-              {...field}
-            />
-          ))}
-        </>
-      )}
-    </div>
+      </CardHeader>
+      <CardContent className="wrap-anywhere *:first:pt-0 *:last:pb-0">
+        {fields.length === 0 ? root : (
+          <>
+            <FieldDetails details={details} renderMarkdown={renderMarkdown} />
+            {fields.map(field => (
+              <Field
+                key={field.name}
+                schemas={refs}
+                renderMarkdown={renderMarkdown}
+                parents={[shapeOf(refs, type)]}
+                {...field}
+              />
+            ))}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -77,12 +81,12 @@ function Field({ schemas, renderMarkdown, name, $type, required, parents = [] }:
   const fields = parents.includes(shape) ? [] : fieldsOf(schemas, type);
 
   return (
-    <div className="border-t py-2.5 text-sm first:border-t-0">
+    <div className="border-t py-3 text-sm first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
         <code>{name}</code>
         <span className="font-mono text-xs text-fd-muted-foreground">{schema.typeName}</span>
-        {required && <span className="text-xs text-fd-muted-foreground">required</span>}
-        {schema.deprecated && <span className="text-xs text-fd-muted-foreground">deprecated</span>}
+        {required && <Badge variant="outline" size="xs">required</Badge>}
+        {schema.deprecated && <Badge variant="secondary" size="xs">deprecated</Badge>}
       </div>
       <FieldDetails details={details} renderMarkdown={renderMarkdown} />
       {fields.length > 0 && (
